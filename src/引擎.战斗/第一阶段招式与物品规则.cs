@@ -138,6 +138,9 @@ public sealed class 第一阶段招式与物品规则
                     在场 = HP > 0,
                     累计受击次数 = 目标.累计受击次数 + 1,
                 };
+                单位[位置] = 第一阶段行动效果规则.增加SP(
+                    单位[位置],
+                    本次伤害);
                 伤害.Add(
                     new 命名整数状态(
                         目标.记录号.ToString(CultureInfo.InvariantCulture),
@@ -157,7 +160,9 @@ public sealed class 第一阶段招式与物品规则
             }
         }
 
-        单位[施法位置] = 单位[施法位置] with { MP = 施法者.MP - 招式.MP消耗 };
+        单位[施法位置] = 第一阶段行动效果规则.增加SP(
+            单位[施法位置] with { MP = 施法者.MP - 招式.MP消耗 },
+            招式.MP消耗 * 2);
         return new 第一阶段招式结算(
             招式号,
             招式.MP消耗,
@@ -229,7 +234,9 @@ public sealed class 第一阶段招式与物品规则
         var 职业 = 模组.DATA.职业详细[目标.职业号];
         var HP上限 = 人物.初始HP + 目标.等级 * 职业.HP成长;
         var 实际恢复 = Math.Min(物品.初始能力, Math.Max(0, HP上限 - 目标.HP));
-        单位[目标位置] = 目标 with { HP = 目标.HP + 实际恢复 };
+        单位[目标位置] = 第一阶段行动效果规则.增加SP(
+            目标 with { HP = 目标.HP + 实际恢复 },
+            实际恢复);
         var 剩余 = 背包[背包位置].数量 - 1;
         if (剩余 == 0)
         {

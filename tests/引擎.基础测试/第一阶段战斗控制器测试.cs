@@ -8,6 +8,24 @@ namespace 引擎.基础测试;
 public sealed class 第一阶段战斗控制器测试
 {
     [Fact]
+    public void SP按阵营折算正输入且封顶255()
+    {
+        var 我方 = 建立SP测试单位(战场阵营.我军);
+        var 友军 = 建立SP测试单位(战场阵营.友军);
+        var 敌军 = 建立SP测试单位(战场阵营.敌军);
+        var 援军 = 建立SP测试单位(战场阵营.援军);
+
+        Assert.Equal(3, 第一阶段行动效果规则.增加SP(我方, 14).SP);
+        Assert.Equal(3, 第一阶段行动效果规则.增加SP(友军, 14).SP);
+        Assert.Equal(17, 第一阶段行动效果规则.增加SP(敌军, 34).SP);
+        Assert.Equal(17, 第一阶段行动效果规则.增加SP(援军, 34).SP);
+        Assert.Equal(1, 第一阶段行动效果规则.增加SP(我方, 1).SP);
+        Assert.Equal(
+            255,
+            第一阶段行动效果规则.增加SP(敌军 with { SP = 250 }, 100).SP);
+    }
+
+    [Fact]
     [Trait("类别", "真实模组")]
     public void S00真实部署能建立首战地图双方和主将()
     {
@@ -134,6 +152,7 @@ public sealed class 第一阶段战斗控制器测试
             单位[目标位置].记录号);
 
         Assert.Equal(22, 第一次.单位[主角位置].MP);
+        Assert.Equal(4, 第一次.单位[主角位置].SP);
         Assert.Equal(第一次.命中目标记录号, 第二次.命中目标记录号);
         Assert.Equal(第一次.未命中目标记录号, 第二次.未命中目标记录号);
         Assert.Equal(第一次.目标伤害, 第二次.目标伤害);
@@ -141,6 +160,13 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Equal(第一次.随机数.全局随机状态, 第二次.随机数.全局随机状态);
         Assert.Equal(第一次.随机数.我方表位置, 第二次.随机数.我方表位置);
         Assert.Single(第一次.命中目标记录号.Concat(第一次.未命中目标记录号));
+        if (第一次.命中目标记录号.Count == 1)
+        {
+            var 目标伤害 = 第一次.目标伤害.Single().值;
+            Assert.Equal(
+                Math.Max(1, 目标伤害 / 2),
+                第一次.单位[目标位置].SP);
+        }
         Assert.True(第一次.随机数.随机消耗序号 > 状态.随机数.随机消耗序号);
     }
 
@@ -179,6 +205,7 @@ public sealed class 第一阶段战斗控制器测试
 
         Assert.Equal(80, 结算.实际恢复HP);
         Assert.Equal(81, 结算.单位[主角位置].HP);
+        Assert.Equal(20, 结算.单位[主角位置].SP);
         Assert.Equal(1, 结算.背包和金钱.物品.Single(项 => 项.物品号 == 87).数量);
     }
 
@@ -629,6 +656,30 @@ public sealed class 第一阶段战斗控制器测试
             队伍与人物 = new 队伍与人物状态([0, 12], 人物),
         };
     }
+
+    private static 战场单位状态 建立SP测试单位(战场阵营 阵营) =>
+        new(
+            1,
+            0,
+            阵营,
+            new 坐标(0, 0),
+            0,
+            true,
+            100,
+            10,
+            true,
+            0,
+            1,
+            -1,
+            -1,
+            -1,
+            "原脚本方针0",
+            null,
+            null,
+            0,
+            0,
+            0,
+            []);
 
     private static 游戏状态 建立S00战前完成状态(只读模组包 模组)
     {
