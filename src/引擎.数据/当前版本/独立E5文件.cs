@@ -58,3 +58,25 @@ public sealed record 索引色图片(
     int 宽,
     int 高,
     byte[] 像素);
+
+public sealed record 分帧索引色资源(
+    int 条目号,
+    string 用途,
+    int 帧宽,
+    int 帧高,
+    int 帧数,
+    byte[] 帧像素,
+    byte[] 原始尾部)
+{
+    public int 单帧字节数 => 帧宽 * 帧高;
+
+    public ReadOnlyMemory<byte> 取得帧(int 帧号)
+    {
+        if (帧号 < 0 || 帧号 >= 帧数)
+        {
+            throw new ArgumentOutOfRangeException(nameof(帧号));
+        }
+
+        return 帧像素.AsMemory(帧号 * 单帧字节数, 单帧字节数);
+    }
+}
