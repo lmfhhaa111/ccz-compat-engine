@@ -247,8 +247,8 @@ public sealed class MonoGame运行外壳测试
         Assert.Equal((240, 240), (Mcall.宽, Mcall.高));
         Assert.Equal((16, 16), (字模.宽, 字模.高));
         Assert.Equal((640, 400), (标题.宽, 标题.高));
-        Assert.Equal(12, 资源.音频视频.第一阶段音乐.Count);
-        Assert.Equal(11, 资源.音频视频.第一阶段音效.Count);
+        Assert.Equal(13, 资源.音频视频.第一阶段音乐.Count);
+        Assert.Equal(14, 资源.音频视频.第一阶段音效.Count);
         Assert.Equal(3, 资源.音频视频.音效格式验收样本.Count);
         Assert.Equal("资源/视频/logo.avi", 资源.音频视频.片头视频.包内相对路径);
     }

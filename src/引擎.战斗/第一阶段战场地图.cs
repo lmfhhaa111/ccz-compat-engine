@@ -56,7 +56,8 @@ public sealed record 第一阶段战场地图(
 public sealed record 第一阶段移动图(
     IReadOnlyDictionary<坐标, int> 到达代价,
     IReadOnlyDictionary<坐标, 坐标> 前一格,
-    IReadOnlyList<坐标> 发现顺序)
+    IReadOnlyList<坐标> 发现顺序,
+    IReadOnlySet<坐标> 可停留坐标)
 {
     public IReadOnlyList<坐标> 取得路径(坐标 起点, 坐标 终点)
     {
@@ -97,7 +98,22 @@ public static class 第一阶段原生移动图
         坐标 起点,
         int 移动预算,
         IReadOnlyList<byte> 地形移动消耗,
-        IReadOnlySet<坐标> 占用)
+        IReadOnlySet<坐标> 占用) =>
+        建立(
+            地图,
+            起点,
+            移动预算,
+            地形移动消耗,
+            占用,
+            占用);
+
+    public static 第一阶段移动图 建立(
+        第一阶段战场地图 地图,
+        坐标 起点,
+        int 移动预算,
+        IReadOnlyList<byte> 地形移动消耗,
+        IReadOnlySet<坐标> 不可停留,
+        IReadOnlySet<坐标> 不可经过)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(移动预算);
         if (地形移动消耗.Count != 30)
@@ -122,12 +138,16 @@ public static class 第一阶段原生移动图
                     }
 
                     var 来源 = new 坐标(x, y);
+                    if (来源 != 起点 && 不可经过.Contains(来源))
+                    {
+                        continue;
+                    }
+
                     foreach (var 偏移 in 方向)
                     {
                         var 目标 = new 坐标(x + 偏移.X, y + 偏移.Y);
                         if (目标.X < 0 || 目标.X >= 地图.宽
-                            || 目标.Y < 0 || 目标.Y >= 地图.高
-                            || 占用.Contains(目标))
+                            || 目标.Y < 0 || 目标.Y >= 地图.高)
                         {
                             continue;
                         }
@@ -147,7 +167,10 @@ public static class 第一阶段原生移动图
 
                         距离[索引] = 当前代价 + 消耗;
                         前一格[目标] = 来源;
-                        发现顺序.Add(目标);
+                        if (!不可停留.Contains(目标))
+                        {
+                            发现顺序.Add(目标);
+                        }
                     }
                 }
             }
@@ -166,6 +189,10 @@ public static class 第一阶段原生移动图
             }
         }
 
-        return new 第一阶段移动图(到达, 前一格, 发现顺序);
+        return new 第一阶段移动图(
+            到达,
+            前一格,
+            发现顺序,
+            发现顺序.ToHashSet());
     }
 }

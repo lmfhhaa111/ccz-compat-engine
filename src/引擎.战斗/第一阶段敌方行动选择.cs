@@ -340,20 +340,14 @@ public sealed class 第一阶段敌方行动选择
         第一阶段移动图 当前移动图)
     {
         var 导航目标 = 指定坐标;
+        var 最大预算 = checked(地图.宽 * 地图.高 * byte.MaxValue);
+        var 导航图 = 建立移动图(全部单位, 行动者, 最大预算);
         if (导航目标 is null)
         {
-            var 最大预算 = checked(地图.宽 * 地图.高 * byte.MaxValue);
             var 最佳代价 = int.MaxValue;
             foreach (var 目标 in 对手)
             {
-                var 占用 = 全部单位
-                    .Where(项 => 项.在场
-                        && 项.记录号 != 行动者.记录号
-                        && 项.记录号 != 目标.记录号)
-                    .Select(项 => 项.坐标)
-                    .ToHashSet();
-                var 全图 = 建立移动图(行动者, 最大预算, 占用);
-                if (全图.到达代价.TryGetValue(目标.坐标, out var 代价)
+                if (导航图.到达代价.TryGetValue(目标.坐标, out var 代价)
                     && 代价 < 最佳代价)
                 {
                     最佳代价 = 代价;
@@ -374,16 +368,6 @@ public sealed class 第一阶段敌方行动选择
                 "没有可到达的导航目标");
         }
 
-        var 导航占用 = 全部单位
-            .Where(项 => 项.在场
-                && 项.记录号 != 行动者.记录号
-                && 项.坐标 != 导航目标)
-            .Select(项 => 项.坐标)
-            .ToHashSet();
-        var 导航图 = 建立移动图(
-            行动者,
-            checked(地图.宽 * 地图.高 * byte.MaxValue),
-            导航占用);
         if (!导航图.到达代价.ContainsKey(导航目标))
         {
             return new 敌方行动选择(
@@ -397,7 +381,7 @@ public sealed class 第一阶段敌方行动选择
         }
 
         var 导航路径 = 导航图.取得路径(行动者.坐标, 导航目标);
-        var 落点 = 导航路径.Last(点 => 当前移动图.到达代价.ContainsKey(点));
+        var 落点 = 导航路径.Last(点 => 当前移动图.可停留坐标.Contains(点));
         return new 敌方行动选择(
             落点,
             当前移动图.取得路径(行动者.坐标, 落点),
@@ -436,33 +420,34 @@ public sealed class 第一阶段敌方行动选择
         IReadOnlyList<战场单位状态> 全部单位,
         战场单位状态 行动者,
         战场单位状态 目标,
-        int 移动力)
-    {
-        var 占用 = 全部单位
-            .Where(项 => 项.在场
-                && 项.记录号 != 行动者.记录号
-                && 项.记录号 != 目标.记录号)
-            .Select(项 => 项.坐标)
-            .ToHashSet();
-        return 建立移动图(行动者, 移动力, 占用).到达代价.ContainsKey(目标.坐标);
-    }
+        int 移动力) =>
+        建立移动图(全部单位, 行动者, 移动力)
+            .到达代价
+            .ContainsKey(目标.坐标);
 
     private 第一阶段移动图 建立移动图(
         IReadOnlyList<战场单位状态> 全部单位,
         战场单位状态 行动者,
         int 移动力)
     {
-        var 占用 = 全部单位
+        var 其他单位 = 全部单位
             .Where(项 => 项.在场 && 项.记录号 != 行动者.记录号)
+            .ToArray();
+        var 不可停留 = 其他单位
             .Select(项 => 项.坐标)
             .ToHashSet();
-        return 建立移动图(行动者, 移动力, 占用);
+        var 不可经过 = 其他单位
+            .Where(项 => !战场阵营关系.同一方(项.阵营, 行动者.阵营))
+            .Select(项 => 项.坐标)
+            .ToHashSet();
+        return 建立移动图(行动者, 移动力, 不可停留, 不可经过);
     }
 
     private 第一阶段移动图 建立移动图(
         战场单位状态 行动者,
         int 移动力,
-        IReadOnlySet<坐标> 占用)
+        IReadOnlySet<坐标> 不可停留,
+        IReadOnlySet<坐标>? 不可经过 = null)
     {
         var 职业系 = 行动者.职业号 < 60 ? 行动者.职业号 / 3 : 行动者.职业号 - 40;
         return 第一阶段原生移动图.建立(
@@ -470,7 +455,8 @@ public sealed class 第一阶段敌方行动选择
             行动者.坐标,
             移动力,
             模组.DATA.职业地形[职业系].三十种地形移动消耗,
-            占用);
+            不可停留,
+            不可经过 ?? 不可停留);
     }
 
     private int 读取运行方针(string 方针)
