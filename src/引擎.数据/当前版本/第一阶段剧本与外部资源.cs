@@ -37,6 +37,7 @@ public sealed record EEX段(
     IReadOnlyList<EEX命令> 命令);
 
 public sealed record EEX命令(
+    string 剧本文件,
     int 全局序号,
     int 段内序号,
     int 指令号,

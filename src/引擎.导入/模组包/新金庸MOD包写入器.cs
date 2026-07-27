@@ -12,10 +12,44 @@ public static class 新金庸MOD包写入器
     public const string 资源索引协议 = "新金庸E5资源索引/1";
     public const string 引擎规则版本 = "新金庸当前引擎规则/1";
     public const string 格式适配器版本 = "新金庸当前57个E5/1";
+    public const string 第一阶段格式适配器版本 = "新金庸第一阶段输入/1";
     public const string 导入器版本 = "0.1.0-dev";
 
     public static 导入结果<模组包清单> 尝试写出(
         新金庸E5数据集 数据集,
+        string 输出目录,
+        DateTimeOffset 导入时间) =>
+        尝试写出内部(
+            数据集,
+            数据集.原始文件,
+            null,
+            [],
+            格式适配器版本,
+            输出目录,
+            导入时间);
+
+    public static 导入结果<模组包清单> 尝试写出(
+        新金庸第一阶段数据集 数据集,
+        string 输出目录,
+        DateTimeOffset 导入时间)
+    {
+        ArgumentNullException.ThrowIfNull(数据集);
+        return 尝试写出内部(
+            数据集.E5,
+            数据集.原始文件,
+            数据集,
+            数据集.警告,
+            第一阶段格式适配器版本,
+            输出目录,
+            导入时间);
+    }
+
+    private static 导入结果<模组包清单> 尝试写出内部(
+        新金庸E5数据集 数据集,
+        IReadOnlyList<原始文件清单项> 原始文件,
+        新金庸第一阶段数据集? 第一阶段,
+        IReadOnlyList<导入问题> 警告,
+        string 当前格式适配器版本,
         string 输出目录,
         DateTimeOffset 导入时间)
     {
@@ -70,6 +104,10 @@ public static class 新金庸MOD包写入器
             写Logo(构建目录, 数据集.地图.Logo, 索引项, 转换数据);
             写动画(构建目录, "Meff.e5", 数据集.动画.Meff, 索引项, 转换数据);
             写动画(构建目录, "Mcall", 数据集.动画.Mcall, 索引项, 转换数据);
+            if (第一阶段 is not null)
+            {
+                写第一阶段内容(构建目录, 第一阶段, 转换数据);
+            }
 
             foreach (var 分区 in 数据集.DATA.原始保留分区)
             {
@@ -101,12 +139,12 @@ public static class 新金庸MOD包写入器
             var 清单 = 模组包清单写入器.创建并核对(
                 "新金庸群侠传2",
                 引擎规则版本,
-                格式适配器版本,
+                当前格式适配器版本,
                 导入器版本,
                 导入时间,
-                数据集.原始文件,
+                原始文件,
                 转换数据,
-                []);
+                警告);
             File.WriteAllBytes(
                 Path.Combine(构建目录, 模组包协议.清单文件名),
                 模组包清单写入器.写成Utf8(清单));
@@ -120,7 +158,7 @@ public static class 新金庸MOD包写入器
                 转换数据
                     .Select(项 => new 导入成功项("写出MOD包", 项.数据类型, 项.相对路径, 项.记录数))
                     .ToArray(),
-                []);
+                警告);
             File.WriteAllBytes(
                 Path.Combine(构建目录, 模组包协议.导入报告文件名),
                 模组包Json.序列化(报告));
@@ -134,6 +172,92 @@ public static class 新金庸MOD包写入器
             return 失败($"写出MOD包失败：{异常.Message}");
         }
     }
+
+    private static void 写第一阶段内容(
+        string 根目录,
+        新金庸第一阶段数据集 数据集,
+        List<转换数据清单项> 清单)
+    {
+        foreach (var 剧本 in 数据集.剧本.文件)
+        {
+            写Json(
+                根目录,
+                $"数据/剧本/{Path.GetFileNameWithoutExtension(剧本.文件)}.json",
+                "标准化EEX剧本",
+                剧本.命令总数,
+                剧本,
+                清单);
+        }
+
+        写Json(
+            根目录,
+            "数据/剧本/第一阶段剧本索引.json",
+            "第一阶段剧本索引",
+            数据集.剧本.文件.Count,
+            new
+            {
+                数据集.剧本.协议,
+                文件 = 数据集.剧本.文件.Select(剧本 => new
+                {
+                    剧本.文件,
+                    场景数 = 剧本.场景.Count,
+                    剧本.命令总数,
+                    剧本.命令种类,
+                }),
+                数据集.剧本.命令总数,
+                数据集.剧本.命令种类数,
+            },
+            清单);
+        写Json(
+            根目录,
+            "数据/剧本/跨文件引用报告.json",
+            "第一阶段跨文件引用报告",
+            数据集.引用报告.引用.Count,
+            数据集.引用报告,
+            清单);
+
+        foreach (var 资源 in 数据集.外部资源.第一阶段音乐
+                     .Concat(数据集.外部资源.第一阶段音效)
+                     .Append(数据集.外部资源.片头视频))
+        {
+            写字节(
+                根目录,
+                资源.包内相对路径,
+                资源.用途,
+                1,
+                资源.数据,
+                清单);
+        }
+
+        var 外部资源元数据 = new
+        {
+            数据集.外部资源.协议,
+            数据集.外部资源.音轨,
+            第一阶段音乐 = 数据集.外部资源.第一阶段音乐.Select(资源 => 资源元数据(资源)),
+            第一阶段音效 = 数据集.外部资源.第一阶段音效.Select(资源 => 资源元数据(资源)),
+            片头视频 = 资源元数据(数据集.外部资源.片头视频),
+        };
+        写Json(
+            根目录,
+            "数据/音频视频资源清单.json",
+            "第一阶段音频视频资源清单",
+            数据集.外部资源.音轨.Count
+            + 数据集.外部资源.第一阶段音乐.Count
+            + 数据集.外部资源.第一阶段音效.Count
+            + 1,
+            外部资源元数据,
+            清单);
+    }
+
+    private static object 资源元数据(外部二进制资源 资源) =>
+        new
+        {
+            资源.来源相对路径,
+            资源.包内相对路径,
+            资源.用途,
+            字节数 = 资源.数据.LongLength,
+            SHA256 = Convert.ToHexStringLower(SHA256.HashData(资源.数据)),
+        };
 
     private static void 写分帧图片(
         string 根目录,

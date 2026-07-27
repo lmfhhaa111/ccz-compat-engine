@@ -201,7 +201,7 @@ public static class 新金庸EEX导入器
                     段.段号,
                     段.偏移,
                     段.长度,
-                    转换命令(段.命令, ref 全局序号))).ToArray()))
+                    转换命令(文件名, 段.命令, ref 全局序号))).ToArray()))
             .ToArray();
         var 所有命令 = 遍历命令(场景).ToArray();
         return new EEX剧本(
@@ -416,6 +416,7 @@ public static class 新金庸EEX导入器
     }
 
     private static List<EEX命令> 转换命令(
+        string 文件名,
         IReadOnlyList<临时命令> 命令,
         ref int 全局序号)
     {
@@ -431,10 +432,11 @@ public static class 新金庸EEX导入器
                     当前.子块.类型,
                     当前.子块.偏移,
                     当前.子块.长度,
-                    转换命令(当前.子块.命令, ref 全局序号));
+                    转换命令(文件名, 当前.子块.命令, ref 全局序号));
             }
 
             结果.Add(new EEX命令(
+                文件名,
                 当前全局序号,
                 当前.段内序号,
                 当前.指令号,

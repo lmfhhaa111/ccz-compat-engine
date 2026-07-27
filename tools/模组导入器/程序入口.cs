@@ -9,7 +9,7 @@ if (args.Length != 2)
     return 2;
 }
 
-var 导入 = 新金庸全部E5导入器.尝试从目录导入(args[0]);
+var 导入 = 新金庸第一阶段导入器.尝试从目录导入(args[0]);
 if (!导入.成功)
 {
     foreach (var 问题 in 导入.问题)
@@ -32,7 +32,7 @@ if (!写出.成功)
 }
 
 Console.WriteLine($"导入成功：{Path.GetFullPath(args[1])}");
-Console.WriteLine($"原始E5文件：{写出.值!.原始文件.Count}");
+Console.WriteLine($"原始输入文件：{写出.值!.原始文件.Count}");
 Console.WriteLine($"转换数据文件：{写出.值.转换数据.Count}");
 Console.WriteLine($"MOD内容SHA256：{写出.值.模组内容SHA256}");
 return 0;
