@@ -379,3 +379,48 @@ public sealed class 游戏状态与新存档测试
         }
     }
 }
+
+internal static class 存档回归工具
+{
+    public static 游戏状态 写出销毁并读回(
+        游戏状态 状态,
+        只读模组包 模组,
+        string 保存原因)
+    {
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎存档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                状态,
+                模组,
+                目录,
+                null,
+                保存原因,
+                "",
+                固定测试时间,
+                Guid.NewGuid());
+            var 回读 = 新引擎存档读取器.尝试读取(写出.文件路径, 模组);
+            Assert.True(回读.成功, 回读.错误?.说明);
+            Assert.NotNull(回读.状态);
+            Assert.True(游戏状态比较器.比较(状态, 回读.状态!).完全一致);
+            return 回读.状态!;
+        }
+        finally
+        {
+            var 完整路径 = Path.GetFullPath(目录);
+            var 临时根 = Path.GetFullPath(Path.GetTempPath());
+            if (Directory.Exists(完整路径)
+                && 完整路径.StartsWith(
+                    $"{临时根}{Path.DirectorySeparatorChar}曹操传兼容引擎存档测试-",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.Delete(完整路径, recursive: true);
+            }
+        }
+    }
+
+    private static readonly DateTimeOffset 固定测试时间 =
+        new(2026, 7, 27, 21, 0, 0, TimeSpan.Zero);
+}

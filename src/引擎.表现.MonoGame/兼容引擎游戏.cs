@@ -81,6 +81,8 @@ public sealed class 兼容引擎游戏 : Game
     private bool 自由R正在点击;
     private bool 自由R等待输入;
     private int 自动R路线位置;
+    private 游戏状态? 最近完成状态;
+    private bool 失败已经稳定返回主菜单;
 
     public 兼容引擎游戏(int? 自动退出帧 = null)
         : this(new 兼容引擎运行配置(自动退出帧))
@@ -182,7 +184,7 @@ public sealed class 兼容引擎游戏 : Game
             && (!配置.验收自动完成Demo
                 && 已更新帧数 >= Math.Min(22, 配置.自动退出帧 ?? 22)
                 || 配置.验收自动完成Demo
-                && (当前游戏?.当前状态.战场.结果 is 战斗结果.胜利 or 战斗结果.失败
+                && (验收路线已经到达稳定结局()
                     || 已更新帧数 >= (配置.自动退出帧 ?? int.MaxValue) - 2)))
         {
             写验收报告();
@@ -190,7 +192,7 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         if (配置.验收自动完成Demo
-            && 当前游戏?.当前状态.战场.结果 is 战斗结果.胜利 or 战斗结果.失败
+            && 验收路线已经到达稳定结局()
             && (配置.验收报告路径 is null || 报告已写)
             && (配置.验收截图路径 is null || 截图已写))
         {
@@ -299,6 +301,8 @@ public sealed class 兼容引擎游戏 : Game
             DateTimeOffset.UtcNow);
         游戏状态核对器.核对(状态, 资源库.模组包);
         当前游戏 = new 游戏状态容器(状态);
+        最近完成状态 = null;
+        失败已经稳定返回主菜单 = false;
         剧本解释器 = new 第一阶段EEX解释器(资源库.模组包);
         自由R派发器 = new 自由R事件派发器(剧本解释器);
         S战场派发器 = new S战场事件派发器(剧本解释器);
@@ -457,6 +461,8 @@ public sealed class 兼容引擎游戏 : Game
     {
         音频?.停止音乐();
         音频?.停止音效();
+        最近完成状态 = 当前游戏?.当前状态;
+        失败已经稳定返回主菜单 = true;
         当前游戏 = null;
         剧本解释器 = null;
         自由R派发器 = null;
@@ -465,6 +471,24 @@ public sealed class 兼容引擎游戏 : Game
         战斗控制器 = null;
         启动流程.返回主菜单();
         刷新菜单画面();
+    }
+
+    private bool 验收路线已经到达稳定结局()
+    {
+        if (失败已经稳定返回主菜单)
+        {
+            return true;
+        }
+
+        var 状态 = 当前游戏?.当前状态;
+        return 状态 is not null
+            && string.Equals(
+                状态.剧本解释器.剧本文件,
+                "R_01.EEX",
+                StringComparison.OrdinalIgnoreCase)
+            && 状态.战场.结果 == 战斗结果.胜利
+            && !状态.战场.进行中
+            && !状态.战场.事件扫描中;
     }
 
     private void 更新自由R(游戏状态 状态)
@@ -1021,7 +1045,7 @@ public sealed class 兼容引擎游戏 : Game
             && 配置.验收截图路径 is not null
             && (!配置.验收自动完成Demo && 已更新帧数 >= 20
                 || 配置.验收自动完成Demo
-                && 当前游戏?.当前状态.战场.结果 is 战斗结果.胜利 or 战斗结果.失败))
+                && 验收路线已经到达稳定结局()))
         {
             写截图(基准画布, 配置.验收截图路径);
             截图已写 = true;
@@ -1117,7 +1141,7 @@ public sealed class 兼容引擎游戏 : Game
     {
         var 路径 = Path.GetFullPath(配置.验收报告路径!);
         Directory.CreateDirectory(Path.GetDirectoryName(路径)!);
-        var 状态 = 当前游戏?.当前状态;
+        var 状态 = 当前游戏?.当前状态 ?? 最近完成状态;
         var 报告 = new
         {
             协议 = 配置.验收自动完成Demo
@@ -1179,7 +1203,7 @@ public sealed class 兼容引擎游戏 : Game
                     等待 = 状态.剧本解释器.等待类型.ToString(),
                     错误 = 状态.错误与诊断.最近错误说明,
                 },
-            第一战 = 状态 is null || !状态.战场.进行中
+            第一战 = 状态 is null || 状态.战场.地图号 < 0
                 ? null
                 : new
                 {
@@ -1192,6 +1216,16 @@ public sealed class 兼容引擎游戏 : Game
                     敌军在场 = 状态.战场.单位.Count(
                         项 => 项.在场 && 项.阵营 == 战场阵营.敌军),
                 },
+            稳定结局 = new
+            {
+                失败已经稳定返回主菜单,
+                胜利已经稳定进入R01 = 状态 is not null
+                    && string.Equals(
+                        状态.剧本解释器.剧本文件,
+                        "R_01.EEX",
+                        StringComparison.OrdinalIgnoreCase)
+                    && !状态.战场.进行中,
+            },
             截图已写,
             帧数 = 已更新帧数,
         };
