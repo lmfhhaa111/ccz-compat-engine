@@ -16,7 +16,7 @@ public sealed record 兼容引擎运行配置(
     string? 验收报告路径 = null,
     bool 跳过片头 = false,
     bool 验收自动开始新游戏 = false,
-    bool 验收自动完成Demo = false,
+    bool 验收自动完整路线 = false,
     string? 存档目录 = null,
     string? 启动读档路径 = null,
     bool 验收稳定后保存 = false);
@@ -208,12 +208,12 @@ public sealed class 兼容引擎游戏 : Game
         if (配置.验收报告路径 is not null
             && !报告已写
             && (配置.验收截图路径 is null || 截图已写)
-            && (!配置.验收自动完成Demo
+            && (!配置.验收自动完整路线
                 && 已更新帧数 >= (
                     配置.启动读档路径 is not null && 配置.自动退出帧 is not null
                         ? Math.Max(1, 配置.自动退出帧.Value - 2)
                         : Math.Min(22, 配置.自动退出帧 ?? 22))
-                || 配置.验收自动完成Demo
+                || 配置.验收自动完整路线
                 && (验收路线已经到达稳定结局()
                     || 已更新帧数 >= (配置.自动退出帧 ?? int.MaxValue) - 2)))
         {
@@ -221,7 +221,7 @@ public sealed class 兼容引擎游戏 : Game
             报告已写 = true;
         }
 
-        if (配置.验收自动完成Demo
+        if (配置.验收自动完整路线
             && 验收路线已经到达稳定结局()
             && (配置.验收报告路径 is null || 报告已写)
             && (配置.验收截图路径 is null || 截图已写))
@@ -526,19 +526,19 @@ public sealed class 兼容引擎游戏 : Game
                 case 剧本等待类型.延时 when 已更新帧数 % 3 == 0:
                     输入 = new 剧本输入(
                         等待.任务ID,
-                        经过兼容时间格: 配置.验收自动完成Demo ? long.MaxValue : 1);
+                        经过兼容时间格: 配置.验收自动完整路线 ? long.MaxValue : 1);
                     break;
                 case 剧本等待类型.文字
                     when 最近输入!.新按键.Contains(游戏输入键.确认)
                          || 最近输入.新鼠标左键
-                         || 配置.验收自动完成Demo && 已更新帧数 % 2 == 0:
+                         || 配置.验收自动完整路线 && 已更新帧数 % 2 == 0:
                     输入 = new 剧本输入(等待.任务ID, 已确认: true);
                     break;
                 case 剧本等待类型.选择:
                     更新选择位置(等待.选项.Count);
                     if (最近输入!.新按键.Contains(游戏输入键.确认)
                         || 最近输入.新鼠标左键
-                        || 配置.验收自动完成Demo)
+                        || 配置.验收自动完整路线)
                     {
                         输入 = new 剧本输入(等待.任务ID, 选择位置: 剧情当前选择);
                     }
@@ -547,8 +547,8 @@ public sealed class 兼容引擎游戏 : Game
                 case 剧本等待类型.姓名输入
                     when 最近输入!.新按键.Contains(游戏输入键.确认)
                          && !string.IsNullOrWhiteSpace(姓名输入)
-                         || 配置.验收自动完成Demo:
-                    if (配置.验收自动完成Demo && string.IsNullOrWhiteSpace(姓名输入))
+                         || 配置.验收自动完整路线:
+                    if (配置.验收自动完整路线 && string.IsNullOrWhiteSpace(姓名输入))
                     {
                         姓名输入 = "金权";
                     }
@@ -564,9 +564,9 @@ public sealed class 兼容引擎游戏 : Game
                         更新选择位置(等待.选项.Count);
                         if (最近输入!.新按键.Contains(游戏输入键.确认)
                             || 最近输入.新鼠标左键
-                            || 配置.验收自动完成Demo)
+                            || 配置.验收自动完整路线)
                         {
-                            var 选择 = 配置.验收自动完成Demo
+                            var 选择 = 配置.验收自动完整路线
                                 ? 选择自动单挑招式(剧本结果.状态)
                                 : 剧情当前选择;
                             var 新状态 = 第一阶段单挑系统.提交选择(剧本结果.状态, 选择);
@@ -577,7 +577,7 @@ public sealed class 兼容引擎游戏 : Game
                     }
                     else if (最近输入!.新按键.Contains(游戏输入键.确认)
                              || 最近输入.新鼠标左键
-                             || 配置.验收自动完成Demo)
+                             || 配置.验收自动完整路线)
                     {
                         输入 = new 剧本输入(等待.任务ID, 外部任务已完成: true);
                     }
@@ -728,7 +728,7 @@ public sealed class 兼容引擎游戏 : Game
         var 对象 = 可点击R对象(状态);
         更新选择位置(对象.Length);
         int? 人物号 = null;
-        if (配置.验收自动完成Demo)
+        if (配置.验收自动完整路线)
         {
             if (自动R路线位置 < 自动R路线.Length
                 && 对象.Any(项 => 项.静态人物号 == 自动R路线[自动R路线位置]))
@@ -822,7 +822,7 @@ public sealed class 兼容引擎游戏 : Game
         {
             新状态 = 战斗控制器.执行下一名敌方行动(新状态);
         }
-        else if (配置.验收自动完成Demo && 已更新帧数 % 3 == 0)
+        else if (配置.验收自动完整路线 && 已更新帧数 % 3 == 0)
         {
             var 动作 = 战斗控制器.选择一次自动我方动作(新状态);
             if (动作 is not null)
@@ -1298,12 +1298,12 @@ public sealed class 兼容引擎游戏 : Game
 
         if (!截图已写
             && 配置.验收截图路径 is not null
-            && (!配置.验收自动完成Demo
+            && (!配置.验收自动完整路线
                 && 已更新帧数 >= (
                     配置.启动读档路径 is not null && 配置.自动退出帧 is not null
                         ? Math.Max(1, 配置.自动退出帧.Value - 3)
                         : 20)
-                || 配置.验收自动完成Demo
+                || 配置.验收自动完整路线
                 && 验收路线已经到达稳定结局()))
         {
             写截图(基准画布, 配置.验收截图路径);
@@ -1404,8 +1404,8 @@ public sealed class 兼容引擎游戏 : Game
         var 状态 = 当前游戏?.当前状态 ?? 最近完成状态;
         var 报告 = new
         {
-            协议 = 配置.验收自动完成Demo
-                ? "第一版可玩Demo验收/1"
+            协议 = 配置.验收自动完整路线
+                ? "第一项可玩成果完整路线验收/1"
                 : "标题主菜单与新游戏验收/1",
             后端 = "WindowsDX",
             基准画布 = new { 宽 = 640, 高 = 480 },
