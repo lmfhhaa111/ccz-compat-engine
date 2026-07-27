@@ -1,0 +1,178 @@
+using 引擎.核心.模组;
+using 引擎.核心.状态;
+
+namespace 引擎.战斗;
+
+public sealed record 敌方行动选择(
+    坐标 落点,
+    IReadOnlyList<坐标> 移动路径,
+    int? 目标记录号,
+    int 分数,
+    string 原因);
+
+/// <summary>
+/// 第一阶段敌方的落点、普通攻击和目标一起枚举。这里不会消耗真实战斗随机数。
+/// </summary>
+public sealed class 第一阶段敌方行动选择
+{
+    private static readonly int[] 剧本方针转运行方针 = [3, 1, 2, 0, 0, 4, 4];
+    private readonly 只读模组包 模组;
+    private readonly 第一阶段战场地图 地图;
+    private readonly 第一阶段普通物理规则 普通物理;
+
+    public 第一阶段敌方行动选择(只读模组包 模组, 第一阶段战场地图 地图)
+    {
+        this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
+        this.地图 = 地图 ?? throw new ArgumentNullException(nameof(地图));
+        普通物理 = new 第一阶段普通物理规则(模组, 地图);
+    }
+
+    public 敌方行动选择 选择(
+        IReadOnlyList<战场单位状态> 全部单位,
+        战场单位状态 行动者)
+    {
+        var 对手 = 全部单位
+            .Where(项 => 项.在场 && 项.阵营 == 战场阵营.我军)
+            .OrderBy(项 => 项.记录号)
+            .ToArray();
+        if (对手.Length == 0)
+        {
+            return new 敌方行动选择(行动者.坐标, [行动者.坐标], null, 0, "没有存活对手");
+        }
+
+        var 运行方针 = 读取运行方针(行动者.AI方针);
+        var 移动力 = 运行方针 == 2 ? 0 : 模组.DATA.职业详细[行动者.职业号].移动力;
+        if (运行方针 == 3 && !对手.Any(目标 => 当前移动预算能够摸到(全部单位, 行动者, 目标, 移动力)))
+        {
+            return new 敌方行动选择(行动者.坐标, [行动者.坐标], null, 0, "被动开关没有打开");
+        }
+
+        var 移动图 = 建立移动图(全部单位, 行动者, 移动力);
+        var 落点顺序 = 移动图.到达代价
+            .OrderBy(项 => 项.Value)
+            .ThenBy(项 => 项.Key.Y)
+            .ThenBy(项 => 项.Key.X)
+            .Select(项 => 项.Key)
+            .ToArray();
+        敌方行动选择? 最佳攻击 = null;
+        foreach (var 落点 in 落点顺序)
+        {
+            foreach (var 目标 in 对手)
+            {
+                if (!在普通攻击范围(行动者.职业号, 落点, 目标.坐标))
+                {
+                    continue;
+                }
+
+                var 站位后的行动者 = 行动者 with { 坐标 = 落点 };
+                var 预计伤害 = 普通物理.预览确定性伤害(站位后的行动者, 目标);
+                var 分数 = 预计伤害 + (预计伤害 >= 目标.HP ? 200 : 0);
+                var 候选 = new 敌方行动选择(
+                    落点,
+                    移动图.取得路径(行动者.坐标, 落点),
+                    目标.记录号,
+                    分数,
+                    "普通攻击候选");
+                if (最佳攻击 is null || 候选.分数 > 最佳攻击.分数)
+                {
+                    最佳攻击 = 候选;
+                }
+            }
+        }
+
+        if (最佳攻击 is not null)
+        {
+            return 最佳攻击;
+        }
+
+        if (运行方针 is 2 or 3)
+        {
+            return new 敌方行动选择(行动者.坐标, [行动者.坐标], null, 0, "当前没有合法攻击");
+        }
+
+        var 导航落点 = 落点顺序
+            .OrderBy(点 => 对手.Min(目标 => 曼哈顿距离(点, 目标.坐标)))
+            .ThenBy(点 => 移动图.到达代价[点])
+            .ThenBy(点 => 点.Y)
+            .ThenBy(点 => 点.X)
+            .First();
+        return new 敌方行动选择(
+            导航落点,
+            移动图.取得路径(行动者.坐标, 导航落点),
+            null,
+            1,
+            "主动出击向接敌位置移动");
+    }
+
+    public bool 在普通攻击范围(int 职业号, 坐标 攻击点, 坐标 目标点)
+    {
+        var 模板 = 模组.DATA.职业详细[职业号].攻击范围模板号;
+        var dx = Math.Abs(攻击点.X - 目标点.X);
+        var dy = Math.Abs(攻击点.Y - 目标点.Y);
+        return 模板 switch
+        {
+            1 => dx + dy == 1,
+            5 => (dx == 0 && dy is 1 or 2) || (dy == 0 && dx is 1 or 2),
+            _ => throw new NotSupportedException(
+                $"第一项成果尚未核对普通攻击范围模板{模板}，不能把它当成相邻攻击。"),
+        };
+    }
+
+    private bool 当前移动预算能够摸到(
+        IReadOnlyList<战场单位状态> 全部单位,
+        战场单位状态 行动者,
+        战场单位状态 目标,
+        int 移动力)
+    {
+        var 占用 = 全部单位
+            .Where(项 => 项.在场
+                && 项.记录号 != 行动者.记录号
+                && 项.记录号 != 目标.记录号)
+            .Select(项 => 项.坐标)
+            .ToHashSet();
+        return 建立移动图(行动者, 移动力, 占用).到达代价.ContainsKey(目标.坐标);
+    }
+
+    private 第一阶段移动图 建立移动图(
+        IReadOnlyList<战场单位状态> 全部单位,
+        战场单位状态 行动者,
+        int 移动力)
+    {
+        var 占用 = 全部单位
+            .Where(项 => 项.在场 && 项.记录号 != 行动者.记录号)
+            .Select(项 => 项.坐标)
+            .ToHashSet();
+        return 建立移动图(行动者, 移动力, 占用);
+    }
+
+    private 第一阶段移动图 建立移动图(
+        战场单位状态 行动者,
+        int 移动力,
+        IReadOnlySet<坐标> 占用)
+    {
+        var 职业系 = 行动者.职业号 < 60 ? 行动者.职业号 / 3 : 行动者.职业号 - 40;
+        return 第一阶段原生移动图.建立(
+            地图,
+            行动者.坐标,
+            移动力,
+            模组.DATA.职业地形[职业系].三十种地形移动消耗,
+            占用);
+    }
+
+    private static int 读取运行方针(string 方针)
+    {
+        const string 前缀 = "原脚本方针";
+        if (!方针.StartsWith(前缀, StringComparison.Ordinal)
+            || !int.TryParse(方针.AsSpan(前缀.Length), out var 剧本方针)
+            || 剧本方针 < 0
+            || 剧本方针 >= 剧本方针转运行方针.Length)
+        {
+            throw new InvalidDataException($"不认识敌方AI方针“{方针}”。");
+        }
+
+        return 剧本方针转运行方针[剧本方针];
+    }
+
+    private static int 曼哈顿距离(坐标 左, 坐标 右) =>
+        Math.Abs(左.X - 右.X) + Math.Abs(左.Y - 右.Y);
+}

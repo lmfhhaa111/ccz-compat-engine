@@ -27,6 +27,15 @@ public sealed class 兼容引擎游戏 : Game
     private readonly 主菜单像素布局 菜单布局 = 主菜单像素布局.建立();
     private readonly 启动流程状态机 启动流程;
     private readonly List<Texture2D> 纹理资源 = [];
+    private readonly Dictionary<Guid, Texture2D> R人物纹理 = [];
+    private readonly int[] 自动R路线 =
+    [
+        1002, 32, 1005,
+        1004, 916, 38, 914,
+        1008, 914, 1005,
+        1003, 4, 1005,
+        1001,
+    ];
     private SpriteBatch? 图像批次;
     private RenderTarget2D? 基准画布;
     private 模组表现资源库? 资源库;
@@ -40,6 +49,7 @@ public sealed class 兼容引擎游戏 : Game
     private Texture2D? 战场界面;
     private 游戏状态容器? 当前游戏;
     private 第一阶段EEX解释器? 剧本解释器;
+    private 自由R事件派发器? 自由R派发器;
     private 剧本推进结果? 剧本结果;
     private 第一版战斗演示器? 战斗演示器;
     private 游戏状态摘要? 新游戏摘要;
@@ -59,6 +69,12 @@ public sealed class 兼容引擎游戏 : Game
     private int 已显示背景编号 = int.MinValue;
     private int? 已同步音乐;
     private int? 已同步音效;
+    private string R人物纹理签名 = "";
+    private bool 自由R需要刷新;
+    private bool 自由R正在无点击刷新;
+    private bool 自由R正在点击;
+    private bool 自由R等待输入;
+    private int 自动R路线位置;
 
     public 兼容引擎游戏(int? 自动退出帧 = null)
         : this(new 兼容引擎运行配置(自动退出帧))
@@ -277,6 +293,7 @@ public sealed class 兼容引擎游戏 : Game
         游戏状态核对器.核对(状态, 资源库.模组包);
         当前游戏 = new 游戏状态容器(状态);
         剧本解释器 = new 第一阶段EEX解释器(资源库.模组包);
+        自由R派发器 = new 自由R事件派发器(剧本解释器);
         战斗演示器 = new 第一版战斗演示器(资源库.模组包);
         剧本结果 = 剧本解释器.推进(状态);
         当前游戏.替换(剧本结果.状态);
@@ -361,7 +378,9 @@ public sealed class 兼容引擎游戏 : Game
 
             if (输入 is not null)
             {
-                剧本结果 = 剧本解释器.推进(剧本结果.状态, 输入);
+                剧本结果 = 剧本结果.状态.R剧情场景.事件扫描中
+                    ? 自由R派发器!.继续(剧本结果.状态, 输入)
+                    : 剧本解释器.推进(剧本结果.状态, 输入);
                 当前游戏.替换(剧本结果.状态);
                 if (剧本结果.等待?.类型 != 剧本等待类型.选择)
                 {
@@ -370,6 +389,20 @@ public sealed class 兼容引擎游戏 : Game
 
                 刷新剧情画面();
             }
+        }
+
+        if (剧本结果.类型 == 剧本推进结果类型.请求切换剧本)
+        {
+            var 请求 = 剧本结果.状态.全局剧情.下一剧本
+                ?? throw new InvalidOperationException("剧本请求切换，但没有保存目标剧本。");
+            var 状态 = 剧本解释器.装入剧本(
+                剧本结果.状态,
+                请求,
+                "执行真实0x11剧本跳转");
+            剧本结果 = 剧本解释器.推进(状态);
+            当前游戏.替换(剧本结果.状态);
+            自由R等待输入 = false;
+            刷新剧情画面();
         }
 
         if (剧本结果.类型 == 剧本推进结果类型.场景结束)
@@ -389,18 +422,9 @@ public sealed class 兼容引擎游戏 : Game
             }
             else if (状态.剧本解释器.类别 == 剧本类别.R剧情
                      && 状态.剧本解释器.场景号 == 5
-                     && 状态.R剧情场景.自由R取得控制权
-                     && (最近输入!.新按键.Contains(游戏输入键.确认)
-                         || 最近输入.新鼠标左键
-                         || 配置.验收自动完成Demo))
+                     && 状态.R剧情场景.自由R取得控制权)
             {
-                状态 = 剧本解释器.装入剧本(
-                    状态,
-                    new 剧本请求(剧本类别.S战场, 0),
-                    "第一版Demo进入首战");
-                剧本结果 = 剧本解释器.推进(状态);
-                当前游戏.替换(剧本结果.状态);
-                刷新剧情画面();
+                更新自由R(状态);
             }
             else if (状态.剧本解释器.类别 == 剧本类别.S战场
                      && 状态.剧本解释器.场景号 == 1)
@@ -411,6 +435,100 @@ public sealed class 兼容引擎游戏 : Game
 
         同步音频和背景();
     }
+
+    private void 更新自由R(游戏状态 状态)
+    {
+        if (自由R派发器 is null || 当前游戏 is null)
+        {
+            throw new InvalidOperationException("自由R派发器没有初始化。");
+        }
+
+        if (自由R正在点击)
+        {
+            自由R正在点击 = false;
+            自由R需要刷新 = true;
+        }
+        else if (自由R正在无点击刷新)
+        {
+            自由R正在无点击刷新 = false;
+            自由R等待输入 = true;
+        }
+        else if (!自由R等待输入)
+        {
+            自由R需要刷新 = true;
+        }
+
+        if (自由R需要刷新)
+        {
+            自由R需要刷新 = false;
+            自由R正在无点击刷新 = true;
+            剧本结果 = 自由R派发器.开始刷新(状态);
+            当前游戏.替换(剧本结果.状态);
+            刷新剧情画面();
+            return;
+        }
+
+        if (!自由R等待输入)
+        {
+            return;
+        }
+
+        var 对象 = 可点击R对象(状态);
+        更新选择位置(对象.Length);
+        int? 人物号 = null;
+        if (配置.验收自动完成Demo)
+        {
+            if (自动R路线位置 < 自动R路线.Length
+                && 对象.Any(项 => 项.静态人物号 == 自动R路线[自动R路线位置]))
+            {
+                人物号 = 自动R路线[自动R路线位置];
+                自动R路线位置 += 1;
+            }
+        }
+        else if (最近输入!.新鼠标左键 && 最近输入.鼠标在画布内)
+        {
+            人物号 = 命中R对象(对象, 最近输入.鼠标逻辑X, 最近输入.鼠标逻辑Y)
+                ?.静态人物号;
+        }
+        else if (最近输入!.新按键.Contains(游戏输入键.确认) && 对象.Length > 0)
+        {
+            人物号 = 对象[Math.Clamp(剧情当前选择, 0, 对象.Length - 1)].静态人物号;
+        }
+
+        if (人物号 is null)
+        {
+            return;
+        }
+
+        自由R等待输入 = false;
+        自由R正在点击 = true;
+        剧本结果 = 自由R派发器.开始点击(状态, 人物号.Value);
+        当前游戏.替换(剧本结果.状态);
+        刷新剧情画面();
+    }
+
+    private static R场景对象状态[] 可点击R对象(游戏状态 状态) =>
+        状态.R剧情场景.对象
+            .Where(项 => 项.可见 && 项.可点击)
+            .OrderBy(项 => R场景投影.地图格转画布(项.坐标).Y)
+            .ThenBy(项 => R场景投影.地图格转画布(项.坐标).X)
+            .ToArray();
+
+    private static R场景对象状态? 命中R对象(
+        IReadOnlyList<R场景对象状态> 对象,
+        int 画布X,
+        int 画布Y) =>
+        对象
+            .Where(
+                项 =>
+                {
+                    var 脚底 = R场景投影.地图格转画布(项.坐标);
+                    return 画布X >= 脚底.X - 24
+                        && 画布X < 脚底.X + 24
+                        && 画布Y >= 脚底.Y - 64
+                        && 画布Y < 脚底.Y + 8;
+                })
+            .LastOrDefault();
 
     private static int 选择自动单挑招式(游戏状态 状态)
     {
@@ -600,11 +718,18 @@ public sealed class 兼容引擎游戏 : Game
             return;
         }
 
+        刷新R人物纹理();
+        var 可点击 = 当前游戏.当前状态.R剧情场景.自由R取得控制权
+            ? 可点击R对象(当前游戏.当前状态)
+            : [];
+        var 选择提示 = 自由R等待输入 && 可点击.Length > 0
+            ? $"方向键选择，Enter或鼠标点击：{当前游戏.当前状态.队伍与人物.人物[可点击[Math.Clamp(剧情当前选择, 0, 可点击.Length - 1)].静态人物号].姓名}"
+            : null;
         var 提示 = 剧本结果?.类型 == 剧本推进结果类型.错误
             ? 剧本结果.状态.错误与诊断.最近错误说明
             : 剧本结果?.类型 == 剧本推进结果类型.场景结束
               && 当前游戏.当前状态.R剧情场景.自由R取得控制权
-                ? "第一版Demo：按 Enter 进入福威镖局第一战（自由R移动将在下一版补齐）"
+                ? 选择提示 ?? 当前游戏.当前状态.R剧情场景.场所名
                 : 当前游戏.当前状态.R剧情场景.场所名;
         替换纹理(
             ref 剧情界面,
@@ -613,6 +738,44 @@ public sealed class 兼容引擎游戏 : Game
                 剧情当前选择,
                 姓名输入,
                 提示));
+    }
+
+    private void 刷新R人物纹理()
+    {
+        if (资源库 is null || 当前游戏 is null)
+        {
+            return;
+        }
+
+        var 状态 = 当前游戏.当前状态;
+        var 可见 = 状态.R剧情场景.对象.Where(项 => 项.可见).ToArray();
+        var 签名 = string.Join(
+            ";",
+            可见.Select(
+                项 => $"{项.对象ID:N}/{项.静态人物号}/{项.朝向}/{项.动作}/{项.动画步}/{状态.R剧情场景.背景原编号}"));
+        if (签名 == R人物纹理签名)
+        {
+            return;
+        }
+
+        foreach (var 纹理 in R人物纹理.Values)
+        {
+            纹理资源.Remove(纹理);
+            纹理.Dispose();
+        }
+
+        R人物纹理.Clear();
+        R人物纹理签名 = 签名;
+        foreach (var 对象 in 可见)
+        {
+            R人物纹理[对象.对象ID] = 建立并登记(
+                资源库.读取R人物帧(
+                    对象.静态人物号,
+                    对象.朝向,
+                    对象.动作,
+                    对象.动画步,
+                    状态.R剧情场景.背景原编号));
+        }
     }
 
     private void 刷新战场画面()
@@ -672,6 +835,17 @@ public sealed class 兼容引擎游戏 : Game
                     剧情背景,
                     new Rectangle(0, 0, 游戏画面规格.基准宽, 游戏画面规格.基准高),
                     Color.White);
+                foreach (var 对象 in 当前游戏.当前状态.R剧情场景.对象
+                             .Where(项 => 项.可见 && R人物纹理.ContainsKey(项.对象ID))
+                             .OrderBy(项 => R场景投影.地图格转画布(项.坐标).Y)
+                             .ThenBy(项 => R场景投影.地图格转画布(项.坐标).X))
+                {
+                    var 脚底 = R场景投影.地图格转画布(对象.坐标);
+                    图像批次.Draw(
+                        R人物纹理[对象.对象ID],
+                        new Vector2(脚底.X - 24, 脚底.Y - 64),
+                        Color.White);
+                }
             }
 
             if (当前游戏.当前状态.战场.阶段 == "战前剧本"

@@ -26,7 +26,7 @@ public static class 新游戏状态工厂
             项 => string.Equals(项.相对路径, "R_00.EEX", StringComparison.OrdinalIgnoreCase)).SHA256;
         var 人物 = 模组.DATA.人物
             .OrderBy(项 => 项.人物号)
-            .Select(建立人物)
+            .Select(项 => 建立人物(项, 模组.DATA.职业详细[项.职业号]))
             .ToArray();
         var 状态 = new 游戏状态(
             new 身份与版本状态(
@@ -177,7 +177,7 @@ public static class 新游戏状态工厂
         return 状态;
     }
 
-    private static 人物运行状态 建立人物(DATA人物 人物) =>
+    private static 人物运行状态 建立人物(DATA人物 人物, DATA职业详细 职业) =>
         new(
             人物.人物号,
             人物加入状态.未加入,
@@ -191,8 +191,8 @@ public static class 新游戏状态工厂
             人物.智力,
             人物.敏捷,
             人物.士气,
-            人物.初始HP,
-            人物.初始MP,
+            Math.Min(ushort.MaxValue, 人物.初始HP + 人物.初始级别 * 职业.HP成长),
+            Math.Min(ushort.MaxValue, 人物.初始MP + 人物.初始级别 * 职业.MP成长),
             [],
             建立装备(人物.初始武器号),
             建立装备(人物.初始防具号),

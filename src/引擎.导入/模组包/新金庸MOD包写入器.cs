@@ -87,6 +87,14 @@ public static class 新金庸MOD包写入器
             写Json(构建目录, "数据/PERSON旧旁表.json", "PERSON旧形象旁表", 1024, 数据集.独立.PERSON, 转换数据);
             写Json(构建目录, "数据/Font字模.json", "Font字模表", 数据集.独立.Font.字模.Count, 数据集.独立.Font, 转换数据);
             写Json(构建目录, "数据/Mark图片.json", "Mark图片表", 数据集.独立.Mark.图片.Count, 数据集.独立.Mark, 转换数据);
+            var R人物显示 = 当前版本R人物显示规则.建立();
+            写Json(
+                构建目录,
+                "数据/当前版本R人物显示规则.json",
+                "当前版本R人物显示规则",
+                R人物显示.人物R形象号.Count,
+                R人物显示,
+                转换数据);
 
             foreach (var 分类 in 数据集.图片.LS图片.OrderBy(项 => 项.Key, StringComparer.Ordinal))
             {

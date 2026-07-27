@@ -19,11 +19,20 @@ public sealed class 模组表现资源库
 
         音频视频 = 模组包.读取已核对Json<第一阶段音频视频资源清单>(
             "数据/音频视频资源清单.json");
+        R人物显示 = 模组包.读取已核对Json<R人物显示规则>(
+            "数据/当前版本R人物显示规则.json");
+        if (R人物显示.协议 != 当前版本R人物显示规则.协议
+            || R人物显示.人物R形象号.Count != 1024
+            || R人物显示.动作.Count != 18)
+        {
+            throw new InvalidDataException("当前版本R人物显示规则不完整。");
+        }
     }
 
     public 只读模组包 模组包 { get; }
     public E5资源索引 资源索引 { get; }
     public 第一阶段音频视频资源清单 音频视频 { get; }
+    public R人物显示规则 R人物显示 { get; }
 
     public E5资源索引项 取得资源(string 来源文件, int? 条目号)
     {
@@ -101,6 +110,75 @@ public sealed class 模组表现资源库
             读取片段(背景, "已存画面字节"),
             索引色画面解码器.解码调色板(读取片段(调色板资源, "B-R-G颜色")),
             false);
+    }
+
+    public bool[] 读取R场景阻挡(int 原场景号)
+    {
+        var 实际号 = 原场景号 is >= 0 and < 166 ? 原场景号 : 0;
+        var 资源 = 取得资源("Pmap.e5", 实际号);
+        var 字节 = 读取片段(资源, "头与格值");
+        if (字节.Length != 20016)
+        {
+            throw new InvalidDataException($"Pmap第{实际号}项长度不是20016。");
+        }
+
+        var 结果 = new bool[10000];
+        for (var i = 0; i < 结果.Length; i += 1)
+        {
+            var 值 = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(
+                字节.AsSpan(16 + i * 2, 2));
+            结果[i] = (值 & 0xFF00) == 0xF000;
+        }
+
+        return 结果;
+    }
+
+    public 已解码画面 读取R人物帧(
+        int 人物号,
+        int 朝向,
+        int 动作号,
+        int 动画步,
+        int 调色板号)
+    {
+        if (人物号 < 0 || 人物号 >= R人物显示.人物R形象号.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(人物号));
+        }
+
+        var 动作 = R人物显示.动作.SingleOrDefault(项 => 项.动作号 == 动作号)
+            ?? throw new InvalidDataException($"R人物动作{动作号}没有当前版本规则。");
+        if (动作.物理帧序列.Count == 0)
+        {
+            throw new InvalidDataException($"R人物动作{动作号}没有物理帧。");
+        }
+
+        var 形象号 = R人物显示.人物R形象号[人物号];
+        var 归一朝向 = ((朝向 % 4) + 4) % 4;
+        var 使用原图A = 归一朝向 is 1 or 2;
+        var 条目号 = checked(形象号 * 2 + (使用原图A ? 0 : 1));
+        var 帧号 = 动作.物理帧序列[Math.Abs(动画步) % 动作.物理帧序列.Count];
+        var 画面 = 读取分帧图片(
+            "PMAPOBJ.E5",
+            条目号,
+            帧号,
+            "Pmpalet.e5",
+            调色板号,
+            true);
+        return 归一朝向 is 1 or 3 ? 水平翻转(画面) : 画面;
+    }
+
+    private static 已解码画面 水平翻转(已解码画面 原图)
+    {
+        var 像素 = new 像素颜色[checked(原图.宽 * 原图.高)];
+        for (var y = 0; y < 原图.高; y += 1)
+        {
+            for (var x = 0; x < 原图.宽; x += 1)
+            {
+                像素[y * 原图.宽 + x] = 原图.像素[y * 原图.宽 + 原图.宽 - 1 - x];
+            }
+        }
+
+        return new 已解码画面(原图.宽, 原图.高, 像素);
     }
 
     public 已解码画面 读取Logo画面(int 画面号)
