@@ -15,8 +15,10 @@ case "$publish_dir" in
   *) echo "拒绝清理意外发布路径：$publish_dir" >&2; exit 1 ;;
 esac
 
+"$dotnet" restore "$root_dir/曹操传兼容引擎.slnx" --locked-mode
 "$dotnet" publish "$root_dir/src/引擎.游戏/引擎.游戏.csproj" \
   -c Release \
   -r win-x64 \
   --self-contained true \
+  --no-restore \
   -o "$publish_dir"

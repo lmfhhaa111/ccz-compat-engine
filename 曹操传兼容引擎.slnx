@@ -10,6 +10,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/引擎.基础测试/引擎.基础测试.csproj" />
+    <Project Path="tests/引擎.导入测试/引擎.导入测试.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/模组导入器/模组导入器.csproj" />
