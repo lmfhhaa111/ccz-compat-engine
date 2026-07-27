@@ -185,7 +185,7 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
-    public void 主菜单上下选择会循环且未完成项目不会误建新游戏()
+    public void 主菜单上下选择会循环且重出江湖发出读档动作()
     {
         var 布局 = 主菜单像素布局.建立();
         var 流程 = new 启动流程状态机(true);
@@ -205,9 +205,9 @@ public sealed class MonoGame运行外壳测试
             布局);
 
         Assert.Equal(1, 流程.当前项目);
-        Assert.Equal(启动流程动作.无, 动作);
+        Assert.Equal(启动流程动作.读取存档, 动作);
         Assert.Equal(启动画面阶段.主菜单, 流程.阶段);
-        Assert.Contains("没有读取或改写任何存档", 流程.最近提示, StringComparison.Ordinal);
+        Assert.Null(流程.最近提示);
     }
 
     [Fact]

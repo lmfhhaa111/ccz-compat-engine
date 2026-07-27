@@ -15,7 +15,10 @@ internal static class 程序入口
                 读取文本参数(args, "--验收报告"),
                 args.Contains("--跳过片头", StringComparer.Ordinal),
                 args.Contains("--验收自动新游戏", StringComparer.Ordinal),
-                args.Contains("--验收自动完成Demo", StringComparer.Ordinal)));
+                args.Contains("--验收自动完成Demo", StringComparer.Ordinal),
+                读取文本参数(args, "--存档目录"),
+                读取文本参数(args, "--启动读档"),
+                args.Contains("--验收稳定后保存", StringComparer.Ordinal)));
         游戏.Run();
     }
 

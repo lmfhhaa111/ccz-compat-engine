@@ -13,6 +13,7 @@ public enum 游戏输入键
     第二招式,
     物品,
     待命,
+    保存,
 }
 
 public sealed record 原始输入状态(

@@ -16,7 +16,10 @@ public sealed record 兼容引擎运行配置(
     string? 验收报告路径 = null,
     bool 跳过片头 = false,
     bool 验收自动开始新游戏 = false,
-    bool 验收自动完成Demo = false);
+    bool 验收自动完成Demo = false,
+    string? 存档目录 = null,
+    string? 启动读档路径 = null,
+    bool 验收稳定后保存 = false);
 
 public sealed class 兼容引擎游戏 : Game
 {
@@ -83,6 +86,10 @@ public sealed class 兼容引擎游戏 : Game
     private int 自动R路线位置;
     private 游戏状态? 最近完成状态;
     private bool 失败已经稳定返回主菜单;
+    private Guid? 当前父存档ID;
+    private string? 最后保存路径;
+    private string? 读档来源路径;
+    private string? 存档提示;
 
     public 兼容引擎游戏(int? 自动退出帧 = null)
         : this(new 兼容引擎运行配置(自动退出帧))
@@ -135,6 +142,11 @@ public sealed class 兼容引擎游戏 : Game
             音频.加载第一阶段全部资源();
         }
 
+        if (!string.IsNullOrWhiteSpace(配置.启动读档路径))
+        {
+            读取存档(配置.启动读档路径);
+        }
+
         刷新菜单画面();
         base.LoadContent();
     }
@@ -166,6 +178,13 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         执行动作(动作);
+        if (当前游戏 is not null
+            && (最近输入.新按键.Contains(游戏输入键.保存)
+                || 最近输入.新鼠标右键))
+        {
+            保存当前游戏("玩家手动保存");
+        }
+
         if (当前游戏?.当前状态.战场.进行中 == true
             && 当前游戏.当前状态.战场.阶段 != "战前剧本"
             && !当前游戏.当前状态.战场.事件扫描中)
@@ -178,11 +197,22 @@ public sealed class 兼容引擎游戏 : Game
         }
         刷新菜单画面();
 
+        if (配置.验收稳定后保存
+            && 最后保存路径 is null
+            && 验收路线已经到达稳定结局()
+            && 当前游戏 is not null)
+        {
+            保存当前游戏("完整路线稳定边界验收");
+        }
+
         if (配置.验收报告路径 is not null
             && !报告已写
             && (配置.验收截图路径 is null || 截图已写)
             && (!配置.验收自动完成Demo
-                && 已更新帧数 >= Math.Min(22, 配置.自动退出帧 ?? 22)
+                && 已更新帧数 >= (
+                    配置.启动读档路径 is not null && 配置.自动退出帧 is not null
+                        ? Math.Max(1, 配置.自动退出帧.Value - 2)
+                        : Math.Min(22, 配置.自动退出帧 ?? 22))
                 || 配置.验收自动完成Demo
                 && (验收路线已经到达稳定结局()
                     || 已更新帧数 >= (配置.自动退出帧 ?? int.MaxValue) - 2)))
@@ -278,6 +308,9 @@ public sealed class 兼容引擎游戏 : Game
             case 启动流程动作.开始新游戏:
                 建立新游戏();
                 return;
+            case 启动流程动作.读取存档:
+                读取最新存档();
+                return;
             case 启动流程动作.退出游戏:
                 Exit();
                 return;
@@ -303,6 +336,10 @@ public sealed class 兼容引擎游戏 : Game
         当前游戏 = new 游戏状态容器(状态);
         最近完成状态 = null;
         失败已经稳定返回主菜单 = false;
+        当前父存档ID = null;
+        最后保存路径 = null;
+        读档来源路径 = null;
+        存档提示 = null;
         剧本解释器 = new 第一阶段EEX解释器(资源库.模组包);
         自由R派发器 = new 自由R事件派发器(剧本解释器);
         S战场派发器 = new S战场事件派发器(剧本解释器);
@@ -311,6 +348,166 @@ public sealed class 兼容引擎游戏 : Game
         当前游戏.替换(剧本结果.状态);
         新游戏摘要 = 游戏状态比较器.生成摘要(状态);
         刷新剧情画面();
+    }
+
+    private string 取得存档目录()
+    {
+        if (!string.IsNullOrWhiteSpace(配置.存档目录))
+        {
+            return Path.GetFullPath(配置.存档目录);
+        }
+
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "曹操传兼容引擎",
+            "新金庸群侠传2",
+            "存档");
+    }
+
+    private void 保存当前游戏(string 原因)
+    {
+        if (当前游戏 is null || 资源库 is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                当前游戏.当前状态,
+                资源库.模组包,
+                取得存档目录(),
+                当前父存档ID,
+                原因,
+                "",
+                DateTimeOffset.UtcNow,
+                Guid.NewGuid());
+            当前父存档ID = 写出.头.存档ID;
+            最后保存路径 = 写出.文件路径;
+            存档提示 = $"保存成功：{Path.GetFileName(写出.文件路径)}";
+            Window.Title = $"新金庸群侠传2 - {存档提示}";
+        }
+        catch (Exception 异常) when (
+            异常 is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or 游戏状态核对异常)
+        {
+            存档提示 = $"保存失败：{异常.Message}";
+            Window.Title = $"新金庸群侠传2 - {存档提示}";
+        }
+    }
+
+    private void 读取最新存档()
+    {
+        var 目录 = 取得存档目录();
+        var 路径 = Directory.Exists(目录)
+            ? Directory.EnumerateFiles(
+                    目录,
+                    $"*{新引擎存档协议.扩展名}",
+                    SearchOption.TopDirectoryOnly)
+                .OrderByDescending(Path.GetFileName, StringComparer.Ordinal)
+                .FirstOrDefault()
+            : null;
+        if (路径 is null)
+        {
+            启动流程.显示主菜单提示("没有找到新引擎存档。游戏文件没有被改动。");
+            return;
+        }
+
+        读取存档(路径);
+    }
+
+    private void 读取存档(string 路径)
+    {
+        if (资源库 is null)
+        {
+            启动流程.显示主菜单提示("没有MOD包，不能读取存档。");
+            return;
+        }
+
+        var 读取 = 新引擎存档读取器.尝试读取(Path.GetFullPath(路径), 资源库.模组包);
+        if (!读取.成功)
+        {
+            启动流程.显示主菜单提示(
+                $"读档失败：{读取.错误!.阶段}/{读取.错误.说明}");
+            return;
+        }
+
+        当前父存档ID = 读取.头!.存档ID;
+        读档来源路径 = Path.GetFullPath(路径);
+        存档提示 = $"读档成功：{Path.GetFileName(路径)}";
+        接管已有状态(读取.状态!);
+        启动流程.游戏已经载入();
+        Window.Title = $"新金庸群侠传2 - {存档提示}";
+    }
+
+    private void 接管已有状态(游戏状态 状态)
+    {
+        if (资源库 is null)
+        {
+            throw new InvalidOperationException("没有MOD包，不能接管存档状态。");
+        }
+
+        游戏状态核对器.核对(状态, 资源库.模组包);
+        当前游戏 = new 游戏状态容器(状态);
+        最近完成状态 = null;
+        失败已经稳定返回主菜单 = false;
+        剧本解释器 = new 第一阶段EEX解释器(资源库.模组包);
+        自由R派发器 = new 自由R事件派发器(剧本解释器);
+        S战场派发器 = new S战场事件派发器(剧本解释器);
+        战斗控制器 = new 第一阶段战斗控制器(资源库.模组包);
+        剧本结果 = 恢复剧本推进结果(状态);
+        当前游戏.替换(剧本结果.状态);
+        新游戏摘要 = 游戏状态比较器.生成摘要(状态);
+        自由R等待输入 = 状态.R剧情场景.自由R取得控制权
+            && !状态.R剧情场景.事件扫描中
+            && !状态.剧本解释器.正在执行;
+        已显示背景编号 = int.MinValue;
+        已同步音乐 = null;
+        已同步音效 = null;
+        if (状态.战场.地图号 >= 0)
+        {
+            替换纹理(ref 战场底图, 资源库.读取战场底图(状态.战场.地图号));
+            刷新战场画面();
+        }
+
+        同步音频和背景();
+        刷新剧情画面();
+    }
+
+    private 剧本推进结果 恢复剧本推进结果(游戏状态 状态)
+    {
+        if (剧本解释器 is null)
+        {
+            throw new InvalidOperationException("剧本解释器没有初始化。");
+        }
+
+        if (!状态.错误与诊断.可以继续运行)
+        {
+            return new 剧本推进结果(状态, 剧本推进结果类型.错误, null, []);
+        }
+
+        if (状态.剧本解释器.等待类型 != 剧本等待类型.无
+            || 状态.剧本解释器.正在执行)
+        {
+            return 剧本解释器.推进(状态);
+        }
+
+        if (状态.全局剧情.下一剧本 is not null)
+        {
+            return new 剧本推进结果(
+                状态,
+                剧本推进结果类型.请求切换剧本,
+                null,
+                []);
+        }
+
+        return new 剧本推进结果(
+            状态,
+            剧本推进结果类型.场景结束,
+            null,
+            []);
     }
 
     private void 更新剧情()
@@ -1101,7 +1298,11 @@ public sealed class 兼容引擎游戏 : Game
 
         if (!截图已写
             && 配置.验收截图路径 is not null
-            && (!配置.验收自动完成Demo && 已更新帧数 >= 20
+            && (!配置.验收自动完成Demo
+                && 已更新帧数 >= (
+                    配置.启动读档路径 is not null && 配置.自动退出帧 is not null
+                        ? Math.Max(1, 配置.自动退出帧.Value - 3)
+                        : 20)
                 || 配置.验收自动完成Demo
                 && 验收路线已经到达稳定结局()))
         {
@@ -1140,6 +1341,7 @@ public sealed class 兼容引擎游戏 : Game
         if (键盘.IsKeyDown(Keys.D)) 按键.Add(游戏输入键.第二招式);
         if (键盘.IsKeyDown(Keys.I)) 按键.Add(游戏输入键.物品);
         if (键盘.IsKeyDown(Keys.W)) 按键.Add(游戏输入键.待命);
+        if (键盘.IsKeyDown(Keys.F5)) 按键.Add(游戏输入键.保存);
         return new 原始输入状态(
             按键,
             鼠标.LeftButton == ButtonState.Pressed,
@@ -1249,6 +1451,14 @@ public sealed class 兼容引擎游戏 : Game
             {
                 键盘鼠标已采样 = 最近输入 is not null,
                 最近事件序号 = 最近输入?.事件序号,
+            },
+            存档 = new
+            {
+                目录 = 取得存档目录(),
+                最后保存路径,
+                读档来源路径,
+                当前父存档ID,
+                存档提示,
             },
             剧本 = 状态 is null
                 ? null
