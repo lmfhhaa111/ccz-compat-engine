@@ -22,3 +22,13 @@ esac
   --self-contained true \
   --no-restore \
   -o "$publish_dir"
+
+source_mod="$root_dir/已转换模组/新金庸群侠传2"
+target_mod="$publish_dir/模组/新金庸群侠传2"
+if [[ ! -f "$source_mod/模组清单.json" ]]; then
+  echo "缺少已经核对的转换MOD包：$source_mod" >&2
+  exit 1
+fi
+
+mkdir -p "$target_mod"
+cp -R "$source_mod"/. "$target_mod"/

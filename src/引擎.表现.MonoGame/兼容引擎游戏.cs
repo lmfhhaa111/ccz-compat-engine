@@ -4,6 +4,8 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using 引擎.核心.存档;
 using 引擎.核心.状态;
+using 引擎.剧本;
+using 引擎.战斗;
 
 namespace 引擎.表现.MonoGame;
 
@@ -13,7 +15,8 @@ public sealed record 兼容引擎运行配置(
     string? 验收截图路径 = null,
     string? 验收报告路径 = null,
     bool 跳过片头 = false,
-    bool 验收自动开始新游戏 = false);
+    bool 验收自动开始新游戏 = false,
+    bool 验收自动完成Demo = false);
 
 public sealed class 兼容引擎游戏 : Game
 {
@@ -31,7 +34,14 @@ public sealed class 兼容引擎游戏 : Game
     private Windows片头播放器? 片头;
     private Texture2D? 标题画面;
     private Texture2D? 菜单画面;
+    private Texture2D? 剧情背景;
+    private Texture2D? 剧情界面;
+    private Texture2D? 战场底图;
+    private Texture2D? 战场界面;
     private 游戏状态容器? 当前游戏;
+    private 第一阶段EEX解释器? 剧本解释器;
+    private 剧本推进结果? 剧本结果;
+    private 第一版战斗演示器? 战斗演示器;
     private 游戏状态摘要? 新游戏摘要;
     private int 已更新帧数;
     private int 上次菜单项目 = -1;
@@ -44,6 +54,11 @@ public sealed class 兼容引擎游戏 : Game
     private bool 片头确认播放;
     private string? 片头错误;
     private 输入边沿事件? 最近输入;
+    private int 剧情当前选择;
+    private string 姓名输入 = "";
+    private int 已显示背景编号 = int.MinValue;
+    private int? 已同步音乐;
+    private int? 已同步音效;
 
     public 兼容引擎游戏(int? 自动退出帧 = null)
         : this(new 兼容引擎运行配置(自动退出帧))
@@ -72,6 +87,7 @@ public sealed class 兼容引擎游戏 : Game
         IsMouseVisible = true;
         Window.AllowUserResizing = true;
         Window.Title = "新金庸群侠传2 - 曹操传兼容引擎";
+        Window.TextInput += (_, 事件) => 接收文字输入(事件.Character);
     }
 
     protected override void LoadContent()
@@ -126,17 +142,39 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         执行动作(动作);
+        if (当前游戏?.当前状态.战场.进行中 == true
+            && 当前游戏.当前状态.战场.阶段 != "战前剧本")
+        {
+            更新战斗();
+        }
+        else
+        {
+            更新剧情();
+        }
         刷新菜单画面();
 
         if (配置.验收报告路径 is not null
             && !报告已写
-            && 已更新帧数 >= Math.Min(22, 配置.自动退出帧 ?? 22))
+            && (配置.验收截图路径 is null || 截图已写)
+            && (!配置.验收自动完成Demo
+                && 已更新帧数 >= Math.Min(22, 配置.自动退出帧 ?? 22)
+                || 配置.验收自动完成Demo
+                && (当前游戏?.当前状态.战场.结果 is 战斗结果.胜利 or 战斗结果.失败
+                    || 已更新帧数 >= (配置.自动退出帧 ?? int.MaxValue) - 2)))
         {
             写验收报告();
             报告已写 = true;
         }
 
-        if (Keyboard.GetState().IsKeyDown(Keys.Escape))
+        if (配置.验收自动完成Demo
+            && 当前游戏?.当前状态.战场.结果 is 战斗结果.胜利 or 战斗结果.失败
+            && (配置.验收报告路径 is null || 报告已写)
+            && (配置.验收截图路径 is null || 截图已写))
+        {
+            Exit();
+        }
+        else if (Keyboard.GetState().IsKeyDown(Keys.Escape)
+            && 当前游戏?.当前状态.战场.当前选择记录号 is null)
         {
             Exit();
         }
@@ -238,7 +276,330 @@ public sealed class 兼容引擎游戏 : Game
             DateTimeOffset.UtcNow);
         游戏状态核对器.核对(状态, 资源库.模组包);
         当前游戏 = new 游戏状态容器(状态);
+        剧本解释器 = new 第一阶段EEX解释器(资源库.模组包);
+        战斗演示器 = new 第一版战斗演示器(资源库.模组包);
+        剧本结果 = 剧本解释器.推进(状态);
+        当前游戏.替换(剧本结果.状态);
         新游戏摘要 = 游戏状态比较器.生成摘要(状态);
+        刷新剧情画面();
+    }
+
+    private void 更新剧情()
+    {
+        if (当前游戏 is null || 剧本解释器 is null || 剧本结果 is null)
+        {
+            return;
+        }
+
+        if (剧本结果.类型 == 剧本推进结果类型.等待)
+        {
+            var 等待 = 剧本结果.等待!;
+            剧本输入? 输入 = null;
+            switch (等待.类型)
+            {
+                case 剧本等待类型.延时 when 已更新帧数 % 3 == 0:
+                    输入 = new 剧本输入(
+                        等待.任务ID,
+                        经过兼容时间格: 配置.验收自动完成Demo ? long.MaxValue : 1);
+                    break;
+                case 剧本等待类型.文字
+                    when 最近输入!.新按键.Contains(游戏输入键.确认)
+                         || 最近输入.新鼠标左键
+                         || 配置.验收自动完成Demo && 已更新帧数 % 2 == 0:
+                    输入 = new 剧本输入(等待.任务ID, 已确认: true);
+                    break;
+                case 剧本等待类型.选择:
+                    更新选择位置(等待.选项.Count);
+                    if (最近输入!.新按键.Contains(游戏输入键.确认)
+                        || 最近输入.新鼠标左键
+                        || 配置.验收自动完成Demo)
+                    {
+                        输入 = new 剧本输入(等待.任务ID, 选择位置: 剧情当前选择);
+                    }
+
+                    break;
+                case 剧本等待类型.姓名输入
+                    when 最近输入!.新按键.Contains(游戏输入键.确认)
+                         && !string.IsNullOrWhiteSpace(姓名输入)
+                         || 配置.验收自动完成Demo:
+                    if (配置.验收自动完成Demo && string.IsNullOrWhiteSpace(姓名输入))
+                    {
+                        姓名输入 = "金权";
+                    }
+
+                    输入 = new 剧本输入(等待.任务ID, 输入文字: 姓名输入);
+                    break;
+                case 剧本等待类型.R人物移动:
+                    输入 = new 剧本输入(等待.任务ID, 外部任务已完成: true);
+                    break;
+            }
+
+            if (输入 is not null)
+            {
+                剧本结果 = 剧本解释器.推进(剧本结果.状态, 输入);
+                当前游戏.替换(剧本结果.状态);
+                if (剧本结果.等待?.类型 != 剧本等待类型.选择)
+                {
+                    剧情当前选择 = 0;
+                }
+
+                刷新剧情画面();
+            }
+        }
+
+        if (剧本结果.类型 == 剧本推进结果类型.场景结束)
+        {
+            var 状态 = 剧本结果.状态;
+            if (状态.剧本解释器.类别 == 剧本类别.R剧情
+                && 状态.剧本解释器.场景号 < 5)
+            {
+                var 下一场景 = 状态.剧本解释器.场景号 + 1;
+                状态 = 剧本解释器.开始场景(
+                    状态,
+                    下一场景,
+                    触发来源: $"开场流程进入场景{下一场景}");
+                剧本结果 = 剧本解释器.推进(状态);
+                当前游戏.替换(剧本结果.状态);
+                刷新剧情画面();
+            }
+            else if (状态.剧本解释器.类别 == 剧本类别.R剧情
+                     && 状态.剧本解释器.场景号 == 5
+                     && 状态.R剧情场景.自由R取得控制权
+                     && (最近输入!.新按键.Contains(游戏输入键.确认)
+                         || 最近输入.新鼠标左键
+                         || 配置.验收自动完成Demo))
+            {
+                状态 = 剧本解释器.装入剧本(
+                    状态,
+                    new 剧本请求(剧本类别.S战场, 0),
+                    "第一版Demo进入首战");
+                剧本结果 = 剧本解释器.推进(状态);
+                当前游戏.替换(剧本结果.状态);
+                刷新剧情画面();
+            }
+            else if (状态.剧本解释器.类别 == 剧本类别.S战场
+                     && 状态.剧本解释器.场景号 == 1)
+            {
+                建立第一场战斗(状态);
+            }
+        }
+
+        同步音频和背景();
+    }
+
+    private void 建立第一场战斗(游戏状态 状态)
+    {
+        if (资源库 is null || 战斗演示器 is null || 当前游戏 is null)
+        {
+            throw new InvalidOperationException("战斗资源没有初始化。");
+        }
+
+        var 战斗状态 = 战斗演示器.建立第一场战斗(状态);
+        当前游戏.替换(战斗状态);
+        替换纹理(ref 战场底图, 资源库.读取战场底图(0));
+        刷新战场画面();
+    }
+
+    private void 更新战斗()
+    {
+        if (当前游戏 is null || 战斗演示器 is null)
+        {
+            return;
+        }
+
+        var 状态 = 当前游戏.当前状态;
+        if (状态.战场.结果 != 战斗结果.未结束)
+        {
+            return;
+        }
+
+        var 新状态 = 状态;
+        if (配置.验收自动完成Demo && 已更新帧数 % 3 == 0)
+        {
+            新状态 = 战斗演示器.自动执行一次我方行动(新状态);
+        }
+        else
+        {
+        if (最近输入!.新按键.Contains(游戏输入键.上))
+        {
+            新状态 = 战斗演示器.移动光标(新状态, 0, -1);
+        }
+        else if (最近输入.新按键.Contains(游戏输入键.下))
+        {
+            新状态 = 战斗演示器.移动光标(新状态, 0, 1);
+        }
+        else if (最近输入.新按键.Contains(游戏输入键.左))
+        {
+            新状态 = 战斗演示器.移动光标(新状态, -1, 0);
+        }
+        else if (最近输入.新按键.Contains(游戏输入键.右))
+        {
+            新状态 = 战斗演示器.移动光标(新状态, 1, 0);
+        }
+
+        if (最近输入.新鼠标左键
+            && 最近输入.鼠标在画布内
+            && 最近输入.鼠标逻辑X < 360)
+        {
+            var 目标 = new 坐标(
+                最近输入.鼠标逻辑X / 20,
+                最近输入.鼠标逻辑Y / 20);
+            var 原光标 = 新状态.界面与输入.战场光标;
+            新状态 = 战斗演示器.移动光标(
+                新状态,
+                目标.X - 原光标.X,
+                目标.Y - 原光标.Y);
+            新状态 = 战斗演示器.确认(新状态);
+        }
+        else if (最近输入.新按键.Contains(游戏输入键.确认))
+        {
+            新状态 = 战斗演示器.确认(新状态);
+        }
+        else if (最近输入.新按键.Contains(游戏输入键.取消))
+        {
+            新状态 = 战斗演示器.取消选择(新状态);
+        }
+        }
+
+        if (!ReferenceEquals(新状态, 状态))
+        {
+            当前游戏.替换(新状态);
+            刷新战场画面();
+        }
+    }
+
+    private void 更新选择位置(int 选项数)
+    {
+        if (选项数 <= 0)
+        {
+            剧情当前选择 = 0;
+            return;
+        }
+
+        if (最近输入!.新按键.Contains(游戏输入键.上))
+        {
+            剧情当前选择 = (剧情当前选择 + 选项数 - 1) % 选项数;
+            刷新剧情画面();
+        }
+        else if (最近输入.新按键.Contains(游戏输入键.下))
+        {
+            剧情当前选择 = (剧情当前选择 + 1) % 选项数;
+            刷新剧情画面();
+        }
+    }
+
+    private void 接收文字输入(char 字符)
+    {
+        if (剧本结果?.等待?.类型 != 剧本等待类型.姓名输入)
+        {
+            return;
+        }
+
+        if (字符 == '\b')
+        {
+            if (姓名输入.Length > 0)
+            {
+                姓名输入 = 姓名输入[..^1];
+            }
+        }
+        else if (!char.IsControl(字符))
+        {
+            姓名输入 += 字符;
+        }
+
+        刷新剧情画面();
+    }
+
+    private void 同步音频和背景()
+    {
+        var 状态 = 当前游戏?.当前状态;
+        if (状态 is null)
+        {
+            return;
+        }
+
+        if (状态.音频.背景音乐Track号 != 已同步音乐)
+        {
+            已同步音乐 = 状态.音频.背景音乐Track号;
+            if (已同步音乐 is null)
+            {
+                音频?.停止音乐();
+            }
+            else
+            {
+                音频?.播放音乐(已同步音乐.Value, 状态.音频.音乐音量);
+            }
+        }
+
+        if (状态.音频.当前WAV编号 != 已同步音效)
+        {
+            已同步音效 = 状态.音频.当前WAV编号;
+            if (已同步音效 is null)
+            {
+                音频?.停止音效();
+            }
+            else
+            {
+                音频?.播放音效(
+                    已同步音效.Value,
+                    状态.音频.WAV模式,
+                    Math.Max(1, 状态.音频.WAV剩余重复次数 + 1),
+                    状态.音频.音效音量);
+            }
+        }
+
+        if (资源库 is null
+            || 状态.R剧情场景.背景类别 == R背景类别.未设置
+            || 状态.R剧情场景.背景原编号 == 已显示背景编号)
+        {
+            return;
+        }
+
+        已显示背景编号 = 状态.R剧情场景.背景原编号;
+        替换纹理(ref 剧情背景, 资源库.读取R背景(已显示背景编号));
+    }
+
+    private void 刷新剧情画面()
+    {
+        if (图像批次 is null || 当前游戏 is null)
+        {
+            return;
+        }
+
+        var 提示 = 剧本结果?.类型 == 剧本推进结果类型.错误
+            ? 剧本结果.状态.错误与诊断.最近错误说明
+            : 剧本结果?.类型 == 剧本推进结果类型.场景结束
+              && 当前游戏.当前状态.R剧情场景.自由R取得控制权
+                ? "第一版Demo：按 Enter 进入福威镖局第一战（自由R移动将在下一版补齐）"
+                : 当前游戏.当前状态.R剧情场景.场所名;
+        替换纹理(
+            ref 剧情界面,
+            剧情界面画面工厂.建立(
+                剧本结果?.等待,
+                剧情当前选择,
+                姓名输入,
+                提示));
+    }
+
+    private void 刷新战场画面()
+    {
+        if (当前游戏 is null)
+        {
+            return;
+        }
+
+        替换纹理(ref 战场界面, 战场界面画面工厂.建立(当前游戏.当前状态));
+    }
+
+    private void 替换纹理(ref Texture2D? 目标, 已解码画面 画面)
+    {
+        if (目标 is not null)
+        {
+            纹理资源.Remove(目标);
+            目标.Dispose();
+        }
+
+        目标 = 建立并登记(画面);
     }
 
     protected override void Draw(GameTime gameTime)
@@ -251,19 +612,53 @@ public sealed class 兼容引擎游戏 : Game
         GraphicsDevice.SetRenderTarget(基准画布);
         GraphicsDevice.Clear(Color.Black);
         图像批次.Begin(samplerState: SamplerState.PointClamp);
-        if (标题画面 is not null)
+        if (当前游戏 is null && 标题画面 is not null)
         {
             图像批次.Draw(标题画面, new Rectangle(0, 40, 640, 400), Color.White);
         }
 
-        if (启动流程.阶段 == 启动画面阶段.主菜单 && 菜单画面 is not null)
+        if (当前游戏 is not null)
+        {
+            if (当前游戏.当前状态.战场.进行中
+                && 当前游戏.当前状态.战场.阶段 != "战前剧本")
+            {
+                if (战场底图 is not null)
+                {
+                    图像批次.Draw(战场底图, new Rectangle(0, 0, 360, 480), Color.White);
+                }
+
+                if (战场界面 is not null)
+                {
+                    图像批次.Draw(战场界面, Vector2.Zero, Color.White);
+                }
+            }
+            else if (剧情背景 is not null)
+            {
+                图像批次.Draw(
+                    剧情背景,
+                    new Rectangle(0, 0, 游戏画面规格.基准宽, 游戏画面规格.基准高),
+                    Color.White);
+            }
+
+            if (当前游戏.当前状态.战场.阶段 == "战前剧本"
+                && 剧情界面 is not null
+                || !当前游戏.当前状态.战场.进行中 && 剧情界面 is not null)
+            {
+                图像批次.Draw(剧情界面, Vector2.Zero, Color.White);
+            }
+        }
+        else if (启动流程.阶段 == 启动画面阶段.主菜单 && 菜单画面 is not null)
         {
             图像批次.Draw(菜单画面, Vector2.Zero, Color.White);
         }
 
         图像批次.End();
 
-        if (!截图已写 && 配置.验收截图路径 is not null && 已更新帧数 >= 20)
+        if (!截图已写
+            && 配置.验收截图路径 is not null
+            && (!配置.验收自动完成Demo && 已更新帧数 >= 20
+                || 配置.验收自动完成Demo
+                && 当前游戏?.当前状态.战场.结果 is 战斗结果.胜利 or 战斗结果.失败))
         {
             写截图(基准画布, 配置.验收截图路径);
             截图已写 = true;
@@ -357,7 +752,9 @@ public sealed class 兼容引擎游戏 : Game
         var 状态 = 当前游戏?.当前状态;
         var 报告 = new
         {
-            协议 = "标题主菜单与新游戏验收/1",
+            协议 = 配置.验收自动完成Demo
+                ? "第一版可玩Demo验收/1"
+                : "标题主菜单与新游戏验收/1",
             后端 = "WindowsDX",
             基准画布 = new { 宽 = 640, 高 = 480 },
             启动 = new
@@ -403,6 +800,30 @@ public sealed class 兼容引擎游戏 : Game
                 键盘鼠标已采样 = 最近输入 is not null,
                 最近事件序号 = 最近输入?.事件序号,
             },
+            剧本 = 状态 is null
+                ? null
+                : new
+                {
+                    状态.剧本解释器.剧本文件,
+                    状态.剧本解释器.场景号,
+                    状态.剧本解释器.段号,
+                    状态.剧本解释器.当前命令全局序号,
+                    等待 = 状态.剧本解释器.等待类型.ToString(),
+                    错误 = 状态.错误与诊断.最近错误说明,
+                },
+            第一战 = 状态 is null || !状态.战场.进行中
+                ? null
+                : new
+                {
+                    状态.战场.地图号,
+                    状态.战场.回合,
+                    结果 = 状态.战场.结果.ToString(),
+                    状态.战场.阶段,
+                    我军在场 = 状态.战场.单位.Count(
+                        项 => 项.在场 && 项.阵营 == 战场阵营.我军),
+                    敌军在场 = 状态.战场.单位.Count(
+                        项 => 项.在场 && 项.阵营 == 战场阵营.敌军),
+                },
             截图已写,
             帧数 = 已更新帧数,
         };

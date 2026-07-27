@@ -405,6 +405,12 @@ public sealed class 游戏状态容器(游戏状态 初始状态)
 {
     public 游戏状态 当前状态 { get; private set; } = 初始状态;
 
+    public void 替换(游戏状态 新状态)
+    {
+        ArgumentNullException.ThrowIfNull(新状态);
+        当前状态 = 新状态;
+    }
+
     public 存档错误? 尝试载入(string 存档路径, 只读模组包 模组)
     {
         var 结果 = 新引擎存档读取器.尝试读取(存档路径, 模组);
