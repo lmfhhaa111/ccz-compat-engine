@@ -32,6 +32,7 @@ public static class 导入问题代码
 {
     public const string 原文件缺失 = "SOURCE-MISSING";
     public const string 文件摘要不符 = "SOURCE-HASH-MISMATCH";
+    public const string 不支持的文件格式 = "SOURCE-FORMAT-UNSUPPORTED";
     public const string 封包目录越界 = "LS-DIRECTORY-OUT-OF-RANGE";
     public const string 解码长度不符 = "LS-DECODED-LENGTH-MISMATCH";
     public const string 已知记录长度不符 = "RECORD-LENGTH-MISMATCH";

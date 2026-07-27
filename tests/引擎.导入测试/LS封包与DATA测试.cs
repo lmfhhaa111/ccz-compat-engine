@@ -100,4 +100,39 @@ public sealed class LS封包与DATA测试
             ],
             压缩条目.Select(项 => 项.解码字节SHA256));
     }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 当前二十一个LS文件全部由CSharp解码()
+    {
+        var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
+        if (string.IsNullOrWhiteSpace(模组目录))
+        {
+            return;
+        }
+
+        var 已通过文件 = new List<string>();
+        foreach (var 文件名 in 新金庸LS文件导入器.预期文件名)
+        {
+            var 文件数据 = File.ReadAllBytes(Path.Combine(模组目录, 文件名));
+            var 结果 = 新金庸LS文件导入器.尝试导入(文件名, 文件数据);
+
+            Assert.True(
+                结果.成功,
+                string.Join(Environment.NewLine, 结果.问题.Select(问题 => $"{问题.代码}: {问题.说明}")));
+            Assert.All(结果.值!.条目, 条目 => Assert.Equal(条目.解码字节数, 条目.解码数据.Length));
+            已通过文件.Add(文件名);
+        }
+
+        Assert.Equal(21, 已通过文件.Count);
+    }
+
+    [Fact]
+    public void 当前LS适配器拒绝未知文件名()
+    {
+        var 结果 = 新金庸LS文件导入器.尝试导入("没见过.e5", new byte[0x11c]);
+
+        Assert.False(结果.成功);
+        Assert.Equal(导入问题代码.不支持的文件格式, 结果.问题.Single().代码);
+    }
 }
