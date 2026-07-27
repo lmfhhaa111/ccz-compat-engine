@@ -7,7 +7,7 @@ namespace 引擎.核心.状态;
 public static class 新游戏状态工厂
 {
     public const int 存档格式主版本 = 1;
-    public const int 存档格式次版本 = 1;
+    public const int 存档格式次版本 = 2;
 
     public static 游戏状态 建立(
         只读模组包 模组,
@@ -154,6 +154,8 @@ public static class 新游戏状态工厂
                 null,
                 null,
                 0,
+                false,
+                1,
                 "无",
                 0,
                 []),

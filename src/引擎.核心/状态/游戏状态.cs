@@ -316,6 +316,8 @@ public sealed record 战场状态(
     string? 玩家待执行动作,
     int? 玩家待执行编号,
     int 敌方扫描位置,
+    bool 事件扫描中,
+    int 事件扫描下一段,
     string 动作阶段,
     int 攻击轮次,
     IReadOnlyList<命名整数状态> 临时全局值);

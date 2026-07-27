@@ -51,6 +51,10 @@ public sealed record 剧本推进结果(
     剧本等待请求? 等待,
     IReadOnlyList<剧本跟踪项> 跟踪);
 
+public sealed record 剧本段条件结果(
+    bool 成立,
+    IReadOnlyList<剧本跟踪项> 跟踪);
+
 public sealed partial class 第一阶段EEX解释器
 {
     private readonly 只读模组包 模组;
@@ -62,6 +66,56 @@ public sealed partial class 第一阶段EEX解释器
 
     internal EEX剧本 取得当前剧本(游戏状态 状态) =>
         模组.取得剧本(状态.剧本解释器.剧本文件);
+
+    /// <summary>
+    /// 只检查一个自由R或S战场事件段最外层的触发条件，不进入正文块。
+    /// 原引擎会先检查同一场景的全部段，再执行最后一个成立的段；
+    /// 因此这里必须保证检查阶段没有剧情、奖励或战场动作副作用。
+    /// </summary>
+    public 剧本段条件结果 测试段条件(游戏状态 状态, int 场景号, int 段号)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        var 剧本 = 模组.取得剧本(状态.剧本解释器.剧本文件);
+        var 场景 = 剧本.场景.SingleOrDefault(项 => 项.场景号 == 场景号)
+            ?? throw new ArgumentOutOfRangeException(nameof(场景号));
+        var 段 = 场景.段.SingleOrDefault(项 => 项.段号 == 段号)
+            ?? throw new ArgumentOutOfRangeException(nameof(段号));
+        var 临时状态 = 开始场景(状态, 场景号, 段号, "只检查事件段条件");
+        var 跟踪 = new List<剧本跟踪项>();
+
+        foreach (var 命令 in 段.命令)
+        {
+            if (命令.指令号 == 0x00 && 命令.子块 is not null)
+            {
+                var 成立 = 累计条件(临时状态) ?? 最近条件(临时状态) ?? true;
+                跟踪.Add(建立跟踪(
+                    临时状态,
+                    命令,
+                    成立 ? "本段条件成立，记为候选" : "本段条件不成立"));
+                return new(成立, 跟踪);
+            }
+
+            var 单步 = 执行一条(临时状态, 命令);
+            跟踪.Add(建立跟踪(临时状态, 命令, 单步.说明));
+            if (单步.错误 is not null)
+            {
+                throw new InvalidDataException(
+                    $"检查场景{场景号}段{段号}条件失败：{单步.错误}");
+            }
+
+            if (单步.类型 is not null || 单步.已经移动指针)
+            {
+                throw new InvalidDataException(
+                    $"场景{场景号}段{段号}在正文块以前出现了不能用于纯条件扫描的"
+                    + $"指令0x{命令.指令号:X2}。");
+            }
+
+            临时状态 = 单步.状态;
+        }
+
+        throw new InvalidDataException(
+            $"场景{场景号}段{段号}没有带正文块的0x00事件入口。");
+    }
 
     public 游戏状态 开始场景(
         游戏状态 状态,
@@ -377,9 +431,13 @@ public sealed partial class 第一阶段EEX解释器
                 0x49 => 继续(
                     状态 with
                     {
-                        战场 = 状态.战场 with { 进行中 = false, 实例ID = null, 单位 = [] },
+                        战场 = 状态.战场 with
+                        {
+                            阶段 = "战斗结果已经成立，正在执行战利品和战后剧本",
+                            动作阶段 = "无",
+                        },
                     },
-                    "战场已经结束并清理"),
+                    "战斗动作已经停止，战场将在战后剧本完成后清理"),
                 0x4A => 累计我军出场名单(状态, 命令),
                 0x4B => 设置我军出场位(状态, 命令),
                 0x4D => 修改战场状态(状态, 命令),
@@ -426,7 +484,8 @@ public sealed partial class 第一阶段EEX解释器
             return 继续(状态, "当前事件块结束");
         }
 
-        var 条件 = 最近条件(状态);
+        var 条件 = 累计条件(状态) ?? 最近条件(状态);
+        状态 = 结束条件组(状态, 条件);
         if (条件 == false)
         {
             return 跳过子块(状态, 命令, "条件不成立，正文块已跳过");
@@ -456,7 +515,7 @@ public sealed partial class 第一阶段EEX解释器
     private 单步结果 执行Case(游戏状态 状态, EEX命令 命令)
     {
         var 结果 = 状态.剧本解释器.上次选择结果 == 数值(命令, 0);
-        var 已记录 = 写最近条件(状态, 命令, 结果);
+        var 已记录 = 写最近条件(状态, 命令, 结果, false);
         return 结果
             ? 进入子块(已记录, 命令, "选择值相同，进入case")
             : 跳过子块(已记录, 命令, "选择值不同，跳过case");
@@ -1218,7 +1277,7 @@ public sealed partial class 第一阶段EEX解释器
         bool 结果,
         string 说明)
     {
-        var 新状态 = 写最近条件(状态, 命令, 结果);
+        var 新状态 = 写最近条件(状态, 命令, 结果, 命令.子块 is null);
         if (命令.子块 is null)
         {
             return 继续(新状态, 说明);
@@ -1229,20 +1288,54 @@ public sealed partial class 第一阶段EEX解释器
             : 跳过子块(新状态, 命令, 说明);
     }
 
-    private static 游戏状态 写最近条件(游戏状态 状态, EEX命令 命令, bool 结果)
+    private static 游戏状态 写最近条件(
+        游戏状态 状态,
+        EEX命令 命令,
+        bool 结果,
+        bool 累计 = true)
     {
+        var 原累计 = 累计条件(状态) ?? true;
         var 栈 = 状态.剧本解释器.栈
-            .Where(帧 => 帧.类型 != "最近条件")
-            .Append(new 解释器栈帧("最近条件", 命令.全局序号, 0, 结果, null))
-            .ToArray();
+            .Where(帧 => 帧.类型 is not ("最近条件" or "累计条件"))
+            .Append(new 解释器栈帧("最近条件", 命令.全局序号, 0, 结果, null));
+        if (累计)
+        {
+            栈 = 栈.Append(
+                new 解释器栈帧(
+                    "累计条件",
+                    命令.全局序号,
+                    0,
+                    原累计 && 结果,
+                    null));
+        }
+
         return 状态 with
         {
-            剧本解释器 = 状态.剧本解释器 with { 栈 = 栈 },
+            剧本解释器 = 状态.剧本解释器 with { 栈 = 栈.ToArray() },
         };
     }
 
     private static bool? 最近条件(游戏状态 状态) =>
         状态.剧本解释器.栈.LastOrDefault(帧 => 帧.类型 == "最近条件")?.条件结果;
+
+    private static bool? 累计条件(游戏状态 状态) =>
+        状态.剧本解释器.栈.LastOrDefault(帧 => 帧.类型 == "累计条件")?.条件结果;
+
+    private static 游戏状态 结束条件组(游戏状态 状态, bool? 结果)
+    {
+        var 栈 = 状态.剧本解释器.栈
+            .Where(帧 => 帧.类型 is not ("最近条件" or "累计条件"))
+            .ToList();
+        if (结果 is not null)
+        {
+            栈.Add(new 解释器栈帧("最近条件", -1, 0, 结果, null));
+        }
+
+        return 状态 with
+        {
+            剧本解释器 = 状态.剧本解释器 with { 栈 = 栈 },
+        };
+    }
 
     private 单步结果 进入子块(游戏状态 状态, EEX命令 命令, string 说明)
     {
