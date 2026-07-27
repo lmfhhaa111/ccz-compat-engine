@@ -1,0 +1,176 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using 引擎.核心.模组;
+using 引擎.数据.当前版本;
+using 引擎.数据.模组包;
+
+namespace 引擎.表现.MonoGame;
+
+public sealed class 模组表现资源库
+{
+    public 模组表现资源库(string 模组包目录)
+    {
+        模组包 = 只读模组包.打开(模组包目录);
+        资源索引 = 模组包.读取已核对Json<E5资源索引>("数据/E5资源索引.json");
+        if (资源索引.协议 != "新金庸E5资源索引/1")
+        {
+            throw new InvalidDataException($"不支持的E5资源索引：{资源索引.协议}");
+        }
+
+        音频视频 = 模组包.读取已核对Json<第一阶段音频视频资源清单>(
+            "数据/音频视频资源清单.json");
+    }
+
+    public 只读模组包 模组包 { get; }
+    public E5资源索引 资源索引 { get; }
+    public 第一阶段音频视频资源清单 音频视频 { get; }
+
+    public E5资源索引项 取得资源(string 来源文件, int? 条目号)
+    {
+        var 结果 = 资源索引.资源.Where(
+                项 => string.Equals(项.来源文件, 来源文件, StringComparison.OrdinalIgnoreCase)
+                    && 项.条目号 == 条目号)
+            .ToArray();
+        return 结果.Length switch
+        {
+            1 => 结果[0],
+            0 => throw new KeyNotFoundException($"没有找到资源：{来源文件}，条目{条目号?.ToString(CultureInfo.InvariantCulture) ?? "无"}。"),
+            _ => throw new InvalidDataException($"资源索引重复：{来源文件}，条目{条目号?.ToString(CultureInfo.InvariantCulture) ?? "无"}。"),
+        };
+    }
+
+    public byte[] 读取片段(E5资源索引项 资源, string 名称)
+    {
+        var 片段 = 资源.二进制片段.SingleOrDefault(
+            项 => string.Equals(项.名称, 名称, StringComparison.Ordinal))
+            ?? throw new KeyNotFoundException(
+                $"资源{资源.来源文件}/{资源.条目号}没有片段“{名称}”。");
+        var 文件 = 模组包.读取已核对资源(片段.相对路径);
+        if (片段.文件内偏移 < 0
+            || 片段.字节数 < 0
+            || 片段.文件内偏移 + 片段.字节数 > 文件.LongLength)
+        {
+            throw new InvalidDataException(
+                $"资源片段越界：{资源.来源文件}/{资源.条目号}/{名称}。");
+        }
+
+        var 结果 = 文件.AsSpan((int)片段.文件内偏移, 片段.字节数).ToArray();
+        var 摘要 = Convert.ToHexStringLower(SHA256.HashData(结果));
+        if (!string.Equals(摘要, 片段.SHA256, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"资源片段摘要不符：{资源.来源文件}/{资源.条目号}/{名称}。");
+        }
+
+        return 结果;
+    }
+
+    public static int 读取整数属性(E5资源索引项 资源, string 名称)
+    {
+        if (!资源.属性.TryGetValue(名称, out var 文本)
+            || !int.TryParse(文本, NumberStyles.Integer, CultureInfo.InvariantCulture, out var 值))
+        {
+            throw new InvalidDataException(
+                $"资源{资源.来源文件}/{资源.条目号}缺少整数属性“{名称}”。");
+        }
+
+        return 值;
+    }
+
+    public 已解码画面 读取战场底图(int 地图号)
+    {
+        var HM = 取得资源($"HM{地图号:D2}.E5", null);
+        var 调色板资源 = 取得资源("Spalet.e5", 地图号);
+        var 调色板 = 索引色画面解码器.解码调色板(
+            读取片段(调色板资源, "B-R-G颜色"));
+        return 索引色画面解码器.拼合战场图块(
+            读取整数属性(HM, "格宽"),
+            读取整数属性(HM, "格高"),
+            读取整数属性(HM, "图块边长"),
+            读取片段(HM, "图块像素"),
+            调色板);
+    }
+
+    public 已解码画面 读取R背景(int 画面号)
+    {
+        var 背景 = 取得资源("MMAP.E5", 画面号);
+        var 调色板资源 = 取得资源("Pmpalet.e5", 画面号);
+        return 索引色画面解码器.解码普通画面(
+            读取整数属性(背景, "宽"),
+            读取整数属性(背景, "高"),
+            读取片段(背景, "已存画面字节"),
+            索引色画面解码器.解码调色板(读取片段(调色板资源, "B-R-G颜色")),
+            false);
+    }
+
+    public 已解码画面 读取分帧图片(
+        string 来源文件,
+        int 条目号,
+        int 帧号,
+        string 调色板文件,
+        int 调色板号,
+        bool 零号透明)
+    {
+        var 资源 = 取得资源(来源文件, 条目号);
+        var 宽 = 读取整数属性(资源, "帧宽");
+        var 高 = 读取整数属性(资源, "帧高");
+        var 帧数 = 读取整数属性(资源, "帧数");
+        if (帧号 < 0 || 帧号 >= 帧数)
+        {
+            throw new ArgumentOutOfRangeException(nameof(帧号));
+        }
+
+        var 全部帧 = 读取片段(资源, "帧像素");
+        var 单帧字节数 = checked(宽 * 高);
+        var 当前帧 = 全部帧.AsSpan(帧号 * 单帧字节数, 单帧字节数).ToArray();
+        var 调色板 = 取得资源(调色板文件, 调色板号);
+        return 索引色画面解码器.解码普通画面(
+            宽,
+            高,
+            当前帧,
+            索引色画面解码器.解码调色板(读取片段(调色板, "B-R-G颜色")),
+            零号透明);
+    }
+
+    public 已解码画面 读取动画主画面(
+        string 来源文件,
+        int 条目号,
+        int 主画面层号,
+        int 备用战场调色板号)
+    {
+        var 资源 = 取得资源(来源文件, 条目号);
+        var 宽 = 读取整数属性(资源, "帧宽");
+        var 高 = 读取整数属性(资源, "帧高");
+        var 层数 = 读取整数属性(资源, "主画面层数");
+        if (主画面层号 < 0 || 主画面层号 >= 层数)
+        {
+            throw new ArgumentOutOfRangeException(nameof(主画面层号));
+        }
+
+        var 全部层 = 读取片段(资源, "主画面像素");
+        var 单层字节数 = checked(宽 * 高);
+        var 当前层 = 全部层.AsSpan(主画面层号 * 单层字节数, 单层字节数).ToArray();
+        var 内置调色板 = 读取片段(资源, "内置调色板");
+        var 使用内置调色板 = 内置调色板.Length >= 768;
+        var 调色板字节 = 使用内置调色板
+            ? 内置调色板[..768]
+            : 读取片段(取得资源("Spalet.e5", 备用战场调色板号), "B-R-G颜色");
+        return 索引色画面解码器.解码普通画面(
+            宽,
+            高,
+            当前层,
+            索引色画面解码器.解码调色板(调色板字节, 使用内置调色板),
+            true);
+    }
+
+    public 已解码画面 读取归档Font字模(int 字模号)
+    {
+        var 表 = 模组包.读取已核对Json<Font字模表>("数据/Font字模.json");
+        var 字模 = 表.字模.SingleOrDefault(项 => 项.字模号 == 字模号)
+            ?? throw new KeyNotFoundException($"Font.e5没有字模{字模号}。");
+        return 索引色画面解码器.解码单色字模(字模);
+    }
+
+    public string 取得已核对文件路径(string 相对路径) =>
+        模组包.取得已核对资源路径(相对路径);
+}

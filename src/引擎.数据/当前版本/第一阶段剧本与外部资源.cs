@@ -79,6 +79,7 @@ public sealed record 第一阶段外部资源(
     IReadOnlyList<音轨清单项> 音轨,
     IReadOnlyList<外部二进制资源> 第一阶段音乐,
     IReadOnlyList<外部二进制资源> 第一阶段音效,
+    IReadOnlyList<外部二进制资源> 音效格式验收样本,
     外部二进制资源 片头视频);
 
 public sealed record 音轨清单项(
@@ -93,6 +94,21 @@ public sealed record 外部二进制资源(
     string 包内相对路径,
     string 用途,
     byte[] 数据);
+
+public sealed record 第一阶段音频视频资源清单(
+    string 协议,
+    IReadOnlyList<音轨清单项> 音轨,
+    IReadOnlyList<外部资源元数据> 第一阶段音乐,
+    IReadOnlyList<外部资源元数据> 第一阶段音效,
+    IReadOnlyList<外部资源元数据> 音效格式验收样本,
+    外部资源元数据 片头视频);
+
+public sealed record 外部资源元数据(
+    string 来源相对路径,
+    string 包内相对路径,
+    string 用途,
+    long 字节数,
+    string SHA256);
 
 public sealed record 跨文件引用报告(
     string 协议,

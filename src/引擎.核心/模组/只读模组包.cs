@@ -84,6 +84,15 @@ public sealed class 只读模组包
         return 读取并核对(根目录, 项);
     }
 
+    public T 读取已核对Json<T>(string 相对路径) =>
+        模组包Json.反序列化<T>(读取已核对资源(相对路径));
+
+    public string 取得已核对资源路径(string 相对路径)
+    {
+        _ = 读取已核对资源(相对路径);
+        return 安全路径(根目录, 相对路径);
+    }
+
     private static T 读取Json<T>(
         string 根目录,
         Dictionary<string, 转换数据清单项> 索引,

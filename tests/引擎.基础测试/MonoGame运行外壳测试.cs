@@ -1,0 +1,180 @@
+using 引擎.表现.MonoGame;
+
+namespace 引擎.基础测试;
+
+public sealed class MonoGame运行外壳测试
+{
+    [Fact]
+    public void 鼠标使用与画面相同的整数倍和黑边()
+    {
+        var 布局 = 逻辑画布.计算布局(1366, 768);
+
+        Assert.Equal(1, 布局.整数倍);
+        Assert.Equal(363, 布局.窗口内画面.X);
+        Assert.Null(布局.换算鼠标(362, 200));
+        Assert.Equal(new Microsoft.Xna.Framework.Point(0, 0), 布局.换算鼠标(363, 144));
+        Assert.Equal(new Microsoft.Xna.Framework.Point(639, 479), 布局.换算鼠标(1002, 623));
+    }
+
+    [Fact]
+    public void 按住确认不会穿透成多次确认()
+    {
+        var 服务 = new 输入边沿服务();
+        var 按下 = new 原始输入状态(
+            new HashSet<游戏输入键> { 游戏输入键.确认 },
+            false,
+            false,
+            10,
+            20,
+            true);
+        var 空 = new 原始输入状态(
+            new HashSet<游戏输入键>(),
+            false,
+            false,
+            10,
+            20,
+            true);
+
+        Assert.Contains(游戏输入键.确认, 服务.更新(按下).新按键);
+        Assert.Empty(服务.更新(按下).新按键);
+        Assert.Empty(服务.更新(空).新按键);
+        Assert.Contains(游戏输入键.确认, 服务.更新(按下).新按键);
+    }
+
+    [Fact]
+    public void 动画按真实毫秒推进而不是按显示器帧数()
+    {
+        var 播放器 = new 定时帧播放器(3, 100, false);
+
+        播放器.更新(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(0, 播放器.当前帧);
+        播放器.更新(TimeSpan.FromMilliseconds(250));
+        Assert.Equal(2, 播放器.当前帧);
+        Assert.True(播放器.已完成);
+    }
+
+    [Fact]
+    public void 调色板按蓝红绿顺序和高四位解码()
+    {
+        var 调色板 = 索引色画面解码器.解码调色板([0xA7, 0x31, 0xF2]);
+
+        Assert.Equal(new 像素颜色(0x30, 0xF0, 0xA0, 255), 调色板[0]);
+    }
+
+    [Fact]
+    public void Mcall内置四位调色板不再右移()
+    {
+        var 调色板 = 索引色画面解码器.解码调色板([10, 3, 15], true);
+
+        Assert.Equal(new 像素颜色(48, 240, 160, 255), 调色板[0]);
+    }
+
+    [Fact]
+    public void 零号透明像素同时清空颜色防止紫边()
+    {
+        var 画面 = 索引色画面解码器.解码普通画面(
+            1,
+            1,
+            [0],
+            [new 像素颜色(255, 0, 255, 255)],
+            true);
+
+        Assert.Equal(new 像素颜色(0, 0, 0, 0), 画面.像素[0]);
+    }
+
+    [Fact]
+    public void HM图块按地图格拼成平面()
+    {
+        var 调色板 = Enumerable.Range(0, 4)
+            .Select(值 => new 像素颜色((byte)值, 0, 0, 255))
+            .ToArray();
+
+        var 画面 = 索引色画面解码器.拼合战场图块(
+            2,
+            1,
+            2,
+            [
+                0, 1,
+                2, 3,
+                3, 2,
+                1, 0,
+            ],
+            调色板);
+
+        Assert.Equal(4, 画面.宽);
+        Assert.Equal(2, 画面.高);
+        Assert.Equal(
+            new byte[] { 0, 1, 3, 2, 2, 3, 1, 0 },
+            画面.像素.Select(像素 => 像素.红).ToArray());
+    }
+
+    [Theory]
+    [InlineData("SE00.WAV", 0)]
+    [InlineData("SE_M_36.WAV", 136)]
+    [InlineData("SE_E_08.WAV", 208)]
+    public void 音效文件名按原编号规则换算(string 文件名, int 预期)
+    {
+        Assert.Equal(预期, 音频播放服务.从音效文件名取编号(文件名));
+    }
+
+    [Fact]
+    public void Wav格式从Fmt块读取()
+    {
+        byte[] 数据 =
+        [
+            0x52, 0x49, 0x46, 0x46, 36, 0, 0, 0,
+            0x57, 0x41, 0x56, 0x45,
+            0x66, 0x6D, 0x74, 0x20, 16, 0, 0, 0,
+            1, 0, 2, 0, 0x44, 0xAC, 0, 0,
+            0, 0, 0, 0, 4, 0, 16, 0,
+            0x64, 0x61, 0x74, 0x61, 0, 0, 0, 0,
+        ];
+
+        Assert.Equal(new Wav格式(1, 2, 44100, 16), Wav格式识别器.识别(数据));
+    }
+
+    [Fact]
+    public void 片头自然结束和跳过都只进入同一个主菜单出口()
+    {
+        var 自然 = new 片头流程控制器();
+        var 跳过 = new 片头流程控制器();
+
+        自然.视频自然结束();
+        跳过.玩家跳过();
+
+        Assert.True(自然.应进入主菜单);
+        Assert.True(跳过.应进入主菜单);
+        Assert.NotEqual(自然.结束原因, 跳过.结束原因);
+    }
+
+    [Fact]
+    public void 真实转换包能读出任务五代表资源()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径) || !Directory.Exists(路径))
+        {
+            return;
+        }
+
+        var 资源 = new 模组表现资源库(路径);
+        var 背景 = 资源.读取R背景(0);
+        var 战场 = 资源.读取战场底图(0);
+        var 人物 = 资源.读取分帧图片("PMAPOBJ.e5", 0, 0, "Pmpalet.e5", 0, true);
+        var 单位 = 资源.读取分帧图片("UNIT_MOV.E5", 0, 0, "Spalet.e5", 0, true);
+        var Meff = 资源.读取动画主画面("Meff.e5", 3, 0, 0);
+        var Mcall = 资源.读取动画主画面("Mcall00.e5", 0, 0, 0);
+        var 字模 = 资源.读取归档Font字模(0);
+
+        Assert.Equal((640, 400), (背景.宽, 背景.高));
+        Assert.Equal((864, 1152), (战场.宽, 战场.高));
+        Assert.Equal((48, 64), (人物.宽, 人物.高));
+        Assert.Equal((48, 48), (单位.宽, 单位.高));
+        Assert.True(Meff.宽 > 0 && Meff.高 > 0);
+        Assert.Equal((240, 240), (Mcall.宽, Mcall.高));
+        Assert.Equal((16, 16), (字模.宽, 字模.高));
+        Assert.Equal(12, 资源.音频视频.第一阶段音乐.Count);
+        Assert.Equal(11, 资源.音频视频.第一阶段音效.Count);
+        Assert.Equal(3, 资源.音频视频.音效格式验收样本.Count);
+        Assert.Equal("资源/视频/logo.avi", 资源.音频视频.片头视频.包内相对路径);
+    }
+}

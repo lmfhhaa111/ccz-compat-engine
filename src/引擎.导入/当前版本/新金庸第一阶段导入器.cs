@@ -116,6 +116,10 @@ public static class 新金庸第一阶段导入器
                 原始文件,
                 所有命令,
                 引用);
+            var 音效格式验收样本 = 导入音效格式验收样本(
+                根目录,
+                文件索引,
+                原始文件);
             收集背景引用(E5结果.值, 剧本文件, 引用);
             收集人物引用(剧本文件, 引用);
 
@@ -135,6 +139,7 @@ public static class 新金庸第一阶段导入器
                 音轨,
                 音乐,
                 音效,
+                音效格式验收样本,
                 视频);
             var 引用报告 = new 跨文件引用报告(
                 引用报告协议,
@@ -386,6 +391,37 @@ public static class 新金庸第一阶段导入器
                 项.Value,
                 $"资源/音频/音效/{项.Key}",
                 $"剧情音效{项.Key}",
+                数据);
+        }).ToArray();
+    }
+
+    private static 外部二进制资源[] 导入音效格式验收样本(
+        string 根目录,
+        Dictionary<string, string> 文件索引,
+        Dictionary<string, 原始文件清单项> 原始文件)
+    {
+        var 文件名 = new[] { "Se38.wav", "Se43.wav", "Se60.wav" };
+        return 文件名.Select(名称 =>
+        {
+            if (!文件索引.TryGetValue(名称, out var 实际路径))
+            {
+                throw 失败异常(
+                    导入问题代码.原文件缺失,
+                    $"五种WAV格式验收所需的{名称}不存在。",
+                    名称,
+                    "格式代表文件存在");
+            }
+
+            var 数据 = 读取并登记(
+                根目录,
+                文件索引,
+                原始文件,
+                实际路径,
+                $"WAV格式验收样本{名称}");
+            return new 外部二进制资源(
+                实际路径,
+                $"资源/音频/格式验收/{名称.ToUpperInvariant()}",
+                $"WAV格式验收样本{名称}",
                 数据);
         }).ToArray();
     }
