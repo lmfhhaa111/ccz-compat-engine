@@ -45,7 +45,8 @@ public sealed class 第一阶段招式与物品规则
     public IReadOnlyList<int> 取得职业已学招式(战场单位状态 单位) =>
         模组.DATA.招式
             .Where(招式 =>
-                单位.职业号 >= 0
+                招式.招式号 >= 2
+                && 单位.职业号 >= 0
                 && 单位.职业号 < 招式.八十职业学习等级.Length
                 && 招式.八十职业学习等级[单位.职业号] is > 0 and <= 99
                 && 单位.等级 >= 招式.八十职业学习等级[单位.职业号])
@@ -58,6 +59,7 @@ public sealed class 第一阶段招式与物品规则
         var 距离 = Math.Abs(施法者.X - 目标.X) + Math.Abs(施法者.Y - 目标.Y);
         return 招式.施法范围模板号 switch
         {
+            6 => 距离 is >= 1 and <= 2,
             12 => 距离 is >= 1 and <= 3,
             13 => 距离 is >= 1 and <= 4,
             _ => throw new NotSupportedException(
@@ -130,7 +132,7 @@ public sealed class 第一阶段招式与物品规则
             }
 
             命中.Add(目标.记录号);
-            if (招式.效果类别 is 1 or 3)
+            if (招式.效果类别 is 0 or 1 or 3)
             {
                 var 本次伤害 = 计算招式伤害(
                     状态,
@@ -202,7 +204,7 @@ public sealed class 第一阶段招式与物品规则
         战场单位状态 目标)
     {
         var 招式 = 取得招式(招式号);
-        if (招式.效果类别 is not (1 or 3))
+        if (招式.效果类别 is not (0 or 1 or 3))
         {
             return 0;
         }
@@ -366,7 +368,14 @@ public sealed class 第一阶段招式与物品规则
         int 效果模板)
     {
         var 目标格 = new HashSet<坐标> { 首目标.坐标 };
-        if (效果模板 == 4)
+        if (效果模板 == 1)
+        {
+            目标格.Add(new 坐标(首目标.坐标.X, 首目标.坐标.Y - 1));
+            目标格.Add(new 坐标(首目标.坐标.X + 1, 首目标.坐标.Y));
+            目标格.Add(new 坐标(首目标.坐标.X, 首目标.坐标.Y + 1));
+            目标格.Add(new 坐标(首目标.坐标.X - 1, 首目标.坐标.Y));
+        }
+        else if (效果模板 == 4)
         {
             目标格.Add(
                 new 坐标(

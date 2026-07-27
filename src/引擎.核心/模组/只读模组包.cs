@@ -49,13 +49,27 @@ public sealed class 只读模组包
             项 => 项.相对路径,
             StringComparer.OrdinalIgnoreCase);
         var DATA = 读取Json<DATA字段表>(根目录, 转换索引, "数据/DATA字段.json");
-        var R = 读取Json<EEX剧本>(根目录, 转换索引, "数据/剧本/R_00.json");
-        var S = 读取Json<EEX剧本>(根目录, 转换索引, "数据/剧本/S_00.json");
-        var 剧本索引 = new Dictionary<string, EEX剧本>(StringComparer.OrdinalIgnoreCase)
+        var 剧本数据项 = 清单.转换数据
+            .Where(项 => string.Equals(
+                项.数据类型,
+                "标准化EEX剧本",
+                StringComparison.Ordinal))
+            .OrderBy(项 => 项.相对路径, StringComparer.Ordinal)
+            .ToArray();
+        if (剧本数据项.Length == 0)
         {
-            [R.文件] = R,
-            [S.文件] = S,
-        };
+            throw new InvalidDataException("MOD包没有任何标准化EEX剧本。");
+        }
+
+        var 剧本索引 = new Dictionary<string, EEX剧本>(StringComparer.OrdinalIgnoreCase);
+        foreach (var 项 in 剧本数据项)
+        {
+            var 剧本 = 模组包Json.反序列化<EEX剧本>(读取并核对(根目录, 项));
+            if (!剧本索引.TryAdd(剧本.文件, 剧本))
+            {
+                throw new InvalidDataException($"MOD包存在重复剧本：{剧本.文件}");
+            }
+        }
         var 原始清单摘要 = 计算原始文件清单摘要(清单.原始文件);
         var 身份 = new 只读模组包身份(
             清单.模组名称,

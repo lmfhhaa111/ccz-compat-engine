@@ -648,12 +648,13 @@ public sealed partial class 第一阶段EEX解释器
             throw new InvalidOperationException($"背景索引不能是负数，实际为{原始索引}。");
         }
 
-        // 当前E5把外场景和内场景保存为各自列表里的零基索引，
-        // 剧本看到的正式场景号分别要加1和41。中国地图、战场图直接使用原值。
+        // 当前程序按背景类别把剧本编号换成MMAP/Pmpalet条目号：
+        // 内场景直接使用原编号，外场景加40，中国地图加114。
         var 编号 = 类别值 switch
         {
-            0 => checked(原始索引 + 1),
-            2 => checked(原始索引 + 41),
+            0 => checked(原始索引 + 40),
+            1 => checked(原始索引 + 114),
+            2 => 原始索引,
             _ => 原始索引,
         };
         return 继续(

@@ -197,7 +197,7 @@ public sealed class 第一阶段EEX解释器测试
         Assert.Equal(剧本推进结果类型.场景结束, 结果.类型);
         Assert.False(结果.状态.R剧情场景.事件扫描中);
         Assert.Equal("江南", 结果.状态.R剧情场景.场所名);
-        Assert.Equal(42, 结果.状态.R剧情场景.背景原编号);
+        Assert.Equal(1, 结果.状态.R剧情场景.背景原编号);
         Assert.Contains(
             结果.状态.R剧情场景.对象,
             项 => 项.静态人物号 == 1001 && 项.可点击 && 项.可见);
