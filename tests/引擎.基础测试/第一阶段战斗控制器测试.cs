@@ -26,6 +26,46 @@ public sealed class 第一阶段战斗控制器测试
     }
 
     [Fact]
+    public void 人物经验按等级差击倒奖励和150门槛升级()
+    {
+        var 行动者 = 建立SP测试单位(战场阵营.我军) with
+        {
+            等级 = 5,
+            经验 = 140,
+        };
+        var 同级目标 = 建立SP测试单位(战场阵营.敌军) with { 等级 = 5 };
+        var 高两级目标 = 同级目标 with { 等级 = 7 };
+
+        Assert.Equal(
+            6,
+            第一阶段行动效果规则.计算人物经验候选(
+                行动者,
+                同级目标,
+                false));
+        Assert.Equal(
+            38,
+            第一阶段行动效果规则.计算人物经验候选(
+                行动者,
+                同级目标,
+                true));
+        Assert.Equal(
+            42,
+            第一阶段行动效果规则.计算人物经验候选(
+                行动者,
+                高两级目标,
+                true));
+
+        var 升级 = 第一阶段行动效果规则.增加人物经验(行动者, 38);
+        Assert.Equal(6, 升级.等级);
+        Assert.Equal(28, 升级.经验);
+        var 满级 = 第一阶段行动效果规则.增加人物经验(
+            行动者 with { 等级 = 98, 经验 = 149 },
+            1);
+        Assert.Equal(99, 满级.等级);
+        Assert.Equal(255, 满级.经验);
+    }
+
+    [Fact]
     [Trait("类别", "真实模组")]
     public void S00真实部署能建立首战地图双方和主将()
     {
@@ -44,6 +84,11 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Contains(开局.战场.单位, 项 => 项.阵营 == 战场阵营.我军);
         Assert.Contains(开局.战场.单位, 项 => 项.阵营 == 战场阵营.敌军);
         Assert.Contains(开局.战场.单位, 项 => 项.静态人物号 == 3);
+        Assert.Equal(3, 开局.战场.单位.Single(项 => 项.静态人物号 == 3).等级);
+        Assert.Equal(2, 开局.战场.单位.Single(项 => 项.静态人物号 == 202).等级);
+        Assert.All(
+            开局.战场.单位.Where(项 => 项.静态人物号 is >= 204 and <= 209),
+            项 => Assert.Equal(1, 项.等级));
         Assert.Equal("等待玩家选择", 开局.战场.阶段);
         游戏状态核对器.核对(开局, 模组);
     }

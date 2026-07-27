@@ -756,10 +756,41 @@ public sealed partial class 第一阶段EEX解释器
     {
         检查人物(状态, 人物号);
         var 人物 = 状态.队伍与人物.人物[人物号];
-        var 全局修正 = 阵营 is 战场阵营.敌军 or 战场阵营.援军
+        var 属于敌对方 = 阵营 is 战场阵营.敌军 or 战场阵营.援军;
+        var 全局修正 = 属于敌对方
             ? 取命名值(状态.战场.临时全局值, "敌方等级加成", 0)
             : 0;
-        var 等级 = Math.Clamp(人物.等级 + 等级修正 + 全局修正, 1, byte.MaxValue);
+        var 我方等级 = 状态.战场.单位
+            .Where(项 => 项.在场 && 战场阵营关系.属于我方(项.阵营))
+            .Select(项 => 项.等级)
+            .ToArray();
+        if (我方等级.Length == 0)
+        {
+            我方等级 = 状态.队伍与人物.当前队伍人物号
+                .Select(编号 => 状态.队伍与人物.人物[编号].等级)
+                .DefaultIfEmpty(1)
+                .ToArray();
+        }
+
+        var 我方平均等级 = 我方等级.Sum() / Math.Max(1, 我方等级.Length);
+        var 等级基准 = 属于敌对方
+            // 编辑器把普通难度的“动态配级”显示成 -50，
+            // 但当前 .e5 转换结果按原始字节保存为 100。
+            // 这个值不是“再加 100 级”，而是“直接采用我方平均等级”。
+            ? 我方平均等级 + (全局修正 is 100 or -50 ? 0 : 全局修正)
+            : 人物.等级;
+        var 等级 = Math.Clamp(等级基准 + 等级修正, 1, 99);
+        var 职业 = 模组.DATA.职业详细[人物.职业号];
+        var 当前HP = 属于敌对方
+            ? Math.Min(
+                ushort.MaxValue,
+                模组.DATA.人物[人物号].初始HP + 等级 * 职业.HP成长)
+            : Math.Max(1, 人物.长期HP);
+        var 当前MP = 属于敌对方
+            ? Math.Min(
+                byte.MaxValue,
+                模组.DATA.人物[人物号].初始MP + 等级 * 职业.MP成长)
+            : Math.Max(0, 人物.长期MP);
         return new 战场单位状态(
             记录号,
             人物号,
@@ -767,8 +798,8 @@ public sealed partial class 第一阶段EEX解释器
             new 坐标(x, y),
             朝向,
             true,
-            Math.Max(1, 人物.长期HP),
-            Math.Max(0, 人物.长期MP),
+            当前HP,
+            当前MP,
             阵营 == 战场阵营.我军,
             人物.职业号,
             等级,
@@ -780,7 +811,7 @@ public sealed partial class 第一阶段EEX解释器
             目标人物 < 0 && (目标X != 0 || 目标Y != 0) ? new 坐标(目标X, 目标Y) : null,
             0,
             0,
-            0,
+            人物.经验,
             []);
     }
 
