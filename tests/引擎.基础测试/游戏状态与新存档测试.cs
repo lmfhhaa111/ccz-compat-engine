@@ -1,0 +1,345 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using 引擎.核心.存档;
+using 引擎.核心.模组;
+using 引擎.核心.状态;
+using 引擎.数据.模组包;
+
+namespace 引擎.基础测试;
+
+public sealed class 游戏状态与新存档测试
+{
+    private static readonly Guid 固定本局ID = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid 固定存档ID = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly DateTimeOffset 固定时间 =
+        new(2026, 7, 27, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 当前MOD包能建立完整的新游戏初始状态()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+
+        Assert.Equal(1024, 状态.队伍与人物.人物.Count);
+        Assert.Equal(256, 状态.全局剧情.布尔变量.Length);
+        Assert.Equal(320, 状态.全局剧情.整数变量.Length);
+        Assert.Equal(200, 状态.随机数.当前回合概率表.Length);
+        Assert.Equal("R_00.EEX", 状态.剧本解释器.剧本文件);
+        Assert.Equal(0, 状态.剧本解释器.当前命令全局序号);
+        Assert.True(状态.错误与诊断.可以继续运行);
+        游戏状态核对器.核对(状态, 模组);
+        游戏状态核对器.核对可保存边界(状态);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 状态摘要和差分能指出真正变化的字段()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 原状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 新状态 = 原状态 with
+        {
+            背包和金钱 = 原状态.背包和金钱 with { 金钱 = 2000 },
+        };
+
+        var 原摘要 = 游戏状态比较器.生成摘要(原状态);
+        var 新摘要 = 游戏状态比较器.生成摘要(新状态);
+        var 差分 = 游戏状态比较器.比较(原状态, 新状态);
+
+        Assert.NotEqual(原摘要.状态SHA256, 新摘要.状态SHA256);
+        Assert.False(差分.完全一致);
+        Assert.Contains(差分.差异, 项 => 项.字段路径 == "$.背包和金钱.金钱");
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 新存档写出回读和父分支都不覆盖旧文件()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 目录 = 新测试目录();
+        try
+        {
+            var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+            var 第一份 = 新引擎存档写入器.保存(
+                状态,
+                模组,
+                目录,
+                null,
+                "新游戏初始化",
+                "第一份",
+                固定时间,
+                固定存档ID);
+            var 头 = 新引擎存档读取器.读取头部(第一份.文件路径);
+            var 回读 = 新引擎存档读取器.尝试读取(第一份.文件路径, 模组);
+
+            Assert.True(回读.成功, 回读.错误?.说明);
+            Assert.Equal(固定存档ID, 头.存档ID);
+            Assert.Null(头.父存档ID);
+            Assert.True(游戏状态比较器.比较(状态, 回读.状态!).完全一致);
+            Assert.DoesNotContain(
+                Directory.EnumerateFiles(目录),
+                路径 => 路径.EndsWith(".未完成", StringComparison.Ordinal));
+
+            var 人造状态 = 建立人造状态(回读.状态!);
+            游戏状态核对器.核对(人造状态, 模组);
+            var 第二份 = 新引擎存档写入器.保存(
+                人造状态,
+                模组,
+                目录,
+                固定存档ID,
+                "继续后的新分支",
+                "",
+                固定时间.AddSeconds(1),
+                Guid.Parse("33333333-3333-3333-3333-333333333333"));
+            Assert.True(File.Exists(第一份.文件路径));
+            Assert.True(File.Exists(第二份.文件路径));
+            Assert.Equal(
+                固定存档ID,
+                新引擎存档读取器.读取头部(第二份.文件路径).父存档ID);
+            Assert.Equal(2, Directory.EnumerateFiles(目录, $"*{新引擎存档协议.扩展名}").Count());
+            var 第二回读 = 新引擎存档读取器.尝试读取(第二份.文件路径, 模组);
+            Assert.True(第二回读.成功);
+            Assert.True(游戏状态比较器.比较(人造状态, 第二回读.状态!).完全一致);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 损坏和错误MOD存档都不会替换当前状态()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 目录 = 新测试目录();
+        try
+        {
+            var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+            var 写出 = 新引擎存档写入器.保存(
+                当前,
+                模组,
+                目录,
+                null,
+                "测试",
+                "",
+                固定时间,
+                固定存档ID);
+            var 容器 = new 游戏状态容器(当前);
+
+            var 损坏路径 = Path.Combine(目录, "损坏.cczsave");
+            var 损坏数据 = File.ReadAllBytes(写出.文件路径);
+            损坏数据[^33] ^= 0x01;
+            File.WriteAllBytes(损坏路径, 损坏数据);
+            var 损坏错误 = 容器.尝试载入(损坏路径, 模组);
+            Assert.NotNull(损坏错误);
+            Assert.Same(当前, 容器.当前状态);
+
+            var 截断路径 = Path.Combine(目录, "截断.cczsave");
+            File.WriteAllBytes(截断路径, 损坏数据[..(损坏数据.Length / 2)]);
+            var 截断错误 = 容器.尝试载入(截断路径, 模组);
+            Assert.NotNull(截断错误);
+            Assert.Same(当前, 容器.当前状态);
+
+            var 错MOD路径 = Path.Combine(目录, "错误MOD.cczsave");
+            var 错MOD数据 = File.ReadAllBytes(写出.文件路径);
+            替换头部等长文本(
+                错MOD数据,
+                模组.身份.MOD包摘要,
+                new string('0', 64));
+            重算容器摘要(错MOD数据);
+            File.WriteAllBytes(错MOD路径, 错MOD数据);
+            var 错MOD错误 = 容器.尝试载入(错MOD路径, 模组);
+            Assert.NotNull(错MOD错误);
+            Assert.Equal("MOD身份", 错MOD错误!.阶段);
+            Assert.Same(当前, 容器.当前状态);
+
+            var 新版本路径 = Path.Combine(目录, "不支持版本.cczsave");
+            var 新版本数据 = File.ReadAllBytes(写出.文件路径);
+            替换头部等长文本(新版本数据, "\"格式主版本\": 1", "\"格式主版本\": 9");
+            重算容器摘要(新版本数据);
+            File.WriteAllBytes(新版本路径, 新版本数据);
+            var 新版本错误 = 容器.尝试载入(新版本路径, 模组);
+            Assert.NotNull(新版本错误);
+            Assert.Equal("头部", 新版本错误!.阶段);
+            Assert.Equal("格式主版本", 新版本错误.字段路径);
+            Assert.Same(当前, 容器.当前状态);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 状态数组越界会明确指出字段而不是自动修正()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 坏状态 = 状态 with
+        {
+            随机数 = 状态.随机数 with { 我方表位置 = 104 },
+        };
+
+        var 异常 = Assert.Throws<游戏状态核对异常>(
+            () => 游戏状态核对器.核对(坏状态, 模组));
+
+        Assert.Equal("随机数.我方表位置", 异常.字段路径);
+        Assert.Equal("0至99", 异常.期望值);
+        Assert.Equal("104", 异常.实际值);
+    }
+
+    [Fact]
+    public void 游戏核心不引用MonoGame画面对象()
+    {
+        Assert.DoesNotContain(
+            typeof(游戏状态).Assembly.GetReferencedAssemblies(),
+            程序集 => 程序集.Name?.Contains("MonoGame", StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    [Fact]
+    public void 存档状态缺少必填大类时不能反序列化()
+    {
+        Assert.ThrowsAny<System.Text.Json.JsonException>(
+            () => 模组包Json.反序列化<游戏状态>("{}"u8));
+    }
+
+    private static 只读模组包? 打开真实模组包()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        return string.IsNullOrWhiteSpace(路径) ? null : 只读模组包.打开(路径);
+    }
+
+    private static string 新测试目录() =>
+        Path.Combine(Path.GetTempPath(), $"曹操传兼容引擎存档测试-{Guid.NewGuid():N}");
+
+    private static 游戏状态 建立人造状态(游戏状态 原状态)
+    {
+        var 布尔变量 = (bool[])原状态.全局剧情.布尔变量.Clone();
+        布尔变量[99] = true;
+        var 整数变量 = (int[])原状态.全局剧情.整数变量.Clone();
+        整数变量[105] = 2;
+        var 人物 = 原状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with
+        {
+            加入状态 = 人物加入状态.已加入,
+            姓名 = "测试主角",
+            等级 = 8,
+            经验 = 37,
+            已学招式 = [new 已学招式状态(3, "测试")],
+        };
+        var 对象ID = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        return 原状态 with
+        {
+            身份与版本 = 原状态.身份与版本 with { 状态代次 = 1 },
+            全局剧情 = 原状态.全局剧情 with
+            {
+                布尔变量 = 布尔变量,
+                整数变量 = 整数变量,
+                红蓝条 = 50,
+                章节 = 1,
+            },
+            队伍与人物 = new 队伍与人物状态([0], 人物),
+            背包和金钱 = new 背包和金钱状态(
+                2000,
+                [new 物品数量状态(87, 2)],
+                []),
+            剧本解释器 = 原状态.剧本解释器 with
+            {
+                正在执行 = false,
+                触发来源 = "人造稳定状态",
+            },
+            R剧情场景 = new R剧情场景状态(
+                R背景类别.内场景,
+                0,
+                0,
+                "测试场所",
+                [
+                    new R场景对象状态(
+                        对象ID,
+                        0,
+                        new 坐标(10, 20),
+                        2,
+                        0,
+                        3,
+                        true,
+                        true),
+                ],
+                true,
+                0,
+                [],
+                []),
+            界面与输入 = 原状态.界面与输入 with
+            {
+                界面栈 = [new 界面层状态("自由R", 0, 0, [])],
+                等待确认键释放 = false,
+            },
+            音频 = 原状态.音频 with
+            {
+                背景音乐Track号 = 2,
+                背景音乐位置毫秒 = 1234,
+            },
+            错误与诊断 = 原状态.错误与诊断 with { 最近完整推进编号 = 42 },
+        };
+    }
+
+    private static void 替换头部等长文本(byte[] 数据, string 原值, string 新值)
+    {
+        Assert.Equal(原值.Length, 新值.Length);
+        var 头长度 = BinaryPrimitives.ReadInt32LittleEndian(
+            数据.AsSpan(新引擎存档协议.文件头.Length, sizeof(int)));
+        var 头起点 = 新引擎存档协议.文件头.Length + sizeof(int);
+        var 原字节 = Encoding.UTF8.GetBytes(原值);
+        var 新字节 = Encoding.UTF8.GetBytes(新值);
+        var 位置 = 数据.AsSpan(头起点, 头长度).IndexOf(原字节);
+        Assert.True(位置 >= 0);
+        新字节.CopyTo(数据.AsSpan(头起点 + 位置, 新字节.Length));
+    }
+
+    private static void 重算容器摘要(byte[] 数据)
+    {
+        var 正文长度 = 数据.Length - 新引擎存档协议.完整性摘要字节数;
+        SHA256.HashData(数据.AsSpan(0, 正文长度)).CopyTo(数据.AsSpan(正文长度));
+    }
+
+    private static void 安全删除测试目录(string 目录)
+    {
+        var 完整路径 = Path.GetFullPath(目录);
+        var 临时根 = Path.GetFullPath(Path.GetTempPath());
+        if (Directory.Exists(完整路径)
+            && 完整路径.StartsWith(
+                $"{临时根}{Path.DirectorySeparatorChar}曹操传兼容引擎存档测试-",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            Directory.Delete(完整路径, recursive: true);
+        }
+    }
+}

@@ -27,6 +27,7 @@ public static class 模组包Json
         var Json选项 = new JsonSerializerOptions
         {
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            RespectRequiredConstructorParameters = true,
             WriteIndented = true,
         };
         Json选项.Converters.Add(new JsonStringEnumConverter());

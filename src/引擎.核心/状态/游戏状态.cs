@@ -1,0 +1,374 @@
+namespace 引擎.核心.状态;
+
+public sealed record 游戏状态(
+    身份与版本状态 身份与版本,
+    游戏时钟状态 游戏时钟,
+    全局剧情状态 全局剧情,
+    队伍与人物状态 队伍与人物,
+    背包和金钱状态 背包和金钱,
+    剧本解释器状态 剧本解释器,
+    R剧情场景状态 R剧情场景,
+    界面与输入状态 界面与输入,
+    音频逻辑状态 音频,
+    单挑状态 单挑,
+    战场状态 战场,
+    随机数状态 随机数,
+    错误与诊断状态 错误与诊断);
+
+public sealed record 身份与版本状态(
+    int 存档格式主版本,
+    int 存档格式次版本,
+    string 引擎版本,
+    string MOD包摘要,
+    string 原始文件清单摘要,
+    string 兼容规则版本,
+    Guid 本局ID,
+    DateTimeOffset 新游戏建立时间,
+    long 状态代次);
+
+public sealed record 游戏时钟状态(
+    long 累计兼容时间格,
+    int 当前帧剩余微秒,
+    运行速度模式 速度模式,
+    IReadOnlyList<计时等待状态> 等待任务);
+
+public enum 运行速度模式
+{
+    正常,
+    高速无画面,
+}
+
+public sealed record 计时等待状态(
+    Guid 任务ID,
+    string 用途,
+    long 剩余兼容时间格);
+
+public sealed record 全局剧情状态(
+    bool[] 布尔变量,
+    int[] 整数变量,
+    IReadOnlyList<稳定引用变量> 稳定引用变量,
+    int 上次选择结果,
+    剧本请求? 下一剧本,
+    int 红蓝条,
+    int 章节,
+    int 难度,
+    IReadOnlyList<命名整数状态> 全局兼容状态);
+
+public sealed record 稳定引用变量(
+    int 变量号,
+    稳定引用类型 类型,
+    int 原始32位值,
+    string? 稳定ID);
+
+public enum 稳定引用类型
+{
+    原始整数,
+    人物,
+    文字,
+    游戏对象,
+}
+
+public sealed record 剧本请求(
+    剧本类别 类别,
+    int 编号);
+
+public enum 剧本类别
+{
+    R剧情,
+    S战场,
+}
+
+public sealed record 命名整数状态(
+    string 名称,
+    int 值);
+
+public sealed record 队伍与人物状态(
+    IReadOnlyList<int> 当前队伍人物号,
+    IReadOnlyList<人物运行状态> 人物);
+
+public sealed record 人物运行状态(
+    int 静态人物号,
+    人物加入状态 加入状态,
+    string 姓名,
+    int 等级,
+    int 经验,
+    int 职业号,
+    int 职业等级,
+    int 武力,
+    int 统帅,
+    int 智力,
+    int 敏捷,
+    int 士气,
+    int 长期HP,
+    int 长期MP,
+    IReadOnlyList<已学招式状态> 已学招式,
+    装备运行状态 武器,
+    装备运行状态 防具,
+    装备运行状态 辅助,
+    IReadOnlyList<命名整数状态> 专属剧情状态);
+
+public enum 人物加入状态
+{
+    未加入,
+    已加入,
+    暂时离队,
+    永久离队,
+}
+
+public sealed record 已学招式状态(
+    int 招式号,
+    string 来源);
+
+public sealed record 装备运行状态(
+    int? 物品号,
+    int 等级,
+    int 经验);
+
+public sealed record 背包和金钱状态(
+    int 金钱,
+    IReadOnlyList<物品数量状态> 物品,
+    IReadOnlyList<装备实例状态> 装备实例);
+
+public sealed record 物品数量状态(
+    int 物品号,
+    int 数量);
+
+public sealed record 装备实例状态(
+    Guid 实例ID,
+    int 物品号,
+    int 等级,
+    int 经验,
+    IReadOnlyList<命名整数状态> 实例状态);
+
+public sealed record 剧本解释器状态(
+    bool 正在执行,
+    剧本类别 类别,
+    string 剧本文件,
+    string 原文件SHA256,
+    int 场景号,
+    int 段号,
+    IReadOnlyList<int> 事件路径,
+    int 当前命令全局序号,
+    long 当前命令原文件偏移,
+    IReadOnlyList<解释器栈帧> 栈,
+    int 上次选择结果,
+    string 触发来源,
+    剧本等待类型 等待类型,
+    Guid? 等待任务ID,
+    剧本等待数据? 等待数据,
+    剧本请求? 下一剧本,
+    int 本轮命令保护计数);
+
+public sealed record 解释器栈帧(
+    string 类型,
+    int 命令全局序号,
+    int 子命令位置,
+    bool? 条件结果,
+    int? Case值);
+
+public enum 剧本等待类型
+{
+    无,
+    延时,
+    文字,
+    选择,
+    姓名输入,
+    R人物移动,
+    单挑,
+    战场,
+}
+
+public sealed record 剧本等待数据(
+    long 剩余兼容时间格,
+    int 当前页,
+    int 已显示字符数,
+    bool 等待确认,
+    IReadOnlyList<string> 选项,
+    int 当前选项,
+    bool 允许取消,
+    string 输入文本,
+    bool CP936字节已核对,
+    int? 人物号,
+    IReadOnlyList<坐标> 路径,
+    int 路径位置,
+    坐标? 目标,
+    Guid? 关联实例ID);
+
+public sealed record R剧情场景状态(
+    R背景类别 背景类别,
+    int 背景原编号,
+    int 调色板号,
+    string 场所名,
+    IReadOnlyList<R场景对象状态> 对象,
+    bool 自由R取得控制权,
+    int 当前地图号,
+    IReadOnlyList<坐标> 动态阻挡,
+    IReadOnlyList<R移动任务状态> 移动任务);
+
+public enum R背景类别
+{
+    未设置,
+    外场景,
+    中国地图,
+    内场景,
+    战场地图,
+}
+
+public sealed record R场景对象状态(
+    Guid 对象ID,
+    int 静态人物号,
+    坐标 坐标,
+    int 朝向,
+    int 动作,
+    int 动画步,
+    bool 可点击,
+    bool 可见);
+
+public sealed record R移动任务状态(
+    Guid 任务ID,
+    Guid 对象ID,
+    IReadOnlyList<坐标> 路径,
+    int 当前路径位置,
+    坐标 目标,
+    bool 已完成);
+
+public sealed record 坐标(int X, int Y);
+
+public sealed record 界面与输入状态(
+    IReadOnlyList<界面层状态> 界面栈,
+    坐标 战场光标,
+    int 菜单层级,
+    int? 当前目标人物号,
+    int 逐字文字位置,
+    long 输入代次,
+    long 已消费事件序号,
+    bool 等待确认键释放);
+
+public sealed record 界面层状态(
+    string 类型,
+    int 选择位置,
+    int 滚动位置,
+    IReadOnlyList<命名整数状态> 局部状态);
+
+public sealed record 音频逻辑状态(
+    int? 背景音乐Track号,
+    long 背景音乐位置毫秒,
+    bool 背景音乐暂停,
+    int? 当前WAV编号,
+    音效播放模式 WAV模式,
+    int WAV已经开始次数,
+    long WAV播放位置毫秒,
+    int WAV剩余重复次数,
+    float 音乐音量,
+    float 音效音量);
+
+public enum 音效播放模式
+{
+    无,
+    单次,
+    持续循环,
+    重复,
+}
+
+public sealed record 单挑状态(
+    bool 进行中,
+    Guid? 实例ID,
+    int? 我方人物号,
+    int? 敌方人物号,
+    int 背景号,
+    int 当前回合,
+    int 我方HP,
+    int 敌方HP,
+    string 阶段,
+    int? 结果码,
+    int 表现进度,
+    long 已消耗随机序号);
+
+public sealed record 战场状态(
+    bool 进行中,
+    Guid? 实例ID,
+    int 地图号,
+    string S剧本文件,
+    int 回合,
+    战场阵营 当前阵营,
+    string 阶段,
+    int 天气,
+    int 天气序列位置,
+    string 胜利条件,
+    战斗结果 结果,
+    bool 胜利事件已发布,
+    bool 失败事件已发布,
+    IReadOnlyList<动态地图覆盖状态> 动态地图覆盖,
+    IReadOnlyList<战场单位状态> 单位,
+    int? 当前选择记录号,
+    IReadOnlyList<坐标> 当前移动路径,
+    int? 当前目标记录号,
+    int 菜单层级,
+    int 敌方扫描位置,
+    string 动作阶段,
+    int 攻击轮次,
+    IReadOnlyList<命名整数状态> 临时全局值);
+
+public enum 战场阵营
+{
+    我军,
+    友军,
+    敌军,
+    援军,
+}
+
+public enum 战斗结果
+{
+    未结束,
+    胜利,
+    失败,
+}
+
+public sealed record 动态地图覆盖状态(
+    坐标 坐标,
+    int 地形号,
+    int 图片号,
+    bool 生效);
+
+public sealed record 战场单位状态(
+    int 记录号,
+    int 静态人物号,
+    战场阵营 阵营,
+    坐标 坐标,
+    int 朝向,
+    bool 在场,
+    int HP,
+    int MP,
+    bool 可以行动,
+    int 职业号,
+    int 等级,
+    int 武器号,
+    int 防具号,
+    int 辅助号,
+    string AI方针,
+    int? AI目标人物号,
+    坐标? AI目标坐标,
+    int 累计受击次数,
+    int SP,
+    int 经验,
+    IReadOnlyList<命名整数状态> 临时状态);
+
+public sealed record 随机数状态(
+    uint 全局随机状态,
+    int[] 当前回合概率表,
+    int 我方表位置,
+    int 敌方表位置,
+    战场阵营 当前使用方,
+    long 随机消耗序号,
+    string? 当前动作,
+    int 攻击轮次,
+    坐标? 目标位置);
+
+public sealed record 错误与诊断状态(
+    bool 可以继续运行,
+    string? 最近错误系统,
+    string? 最近错误说明,
+    string? 最近剧本文件,
+    int? 最近命令全局序号,
+    long? 最近命令原文件偏移,
+    long 最近完整推进编号);

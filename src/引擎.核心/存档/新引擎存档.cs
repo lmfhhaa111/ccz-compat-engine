@@ -1,0 +1,440 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using 引擎.核心.模组;
+using 引擎.核心.状态;
+using 引擎.数据.模组包;
+
+namespace 引擎.核心.存档;
+
+public static class 新引擎存档协议
+{
+    public const string 协议 = "曹操传兼容引擎存档/1";
+    public const string 扩展名 = ".cczsave";
+    public static ReadOnlySpan<byte> 文件头 => "CCZSAVE1"u8;
+    public const int 完整性摘要字节数 = 32;
+}
+
+public sealed record 新引擎存档头(
+    string 协议,
+    int 格式主版本,
+    int 格式次版本,
+    string 引擎版本,
+    string MOD包摘要,
+    string 原始文件清单摘要,
+    string 兼容规则版本,
+    Guid 本局ID,
+    Guid 存档ID,
+    Guid? 父存档ID,
+    DateTimeOffset 创建时间,
+    long 游戏内时间格,
+    string 保存原因,
+    string 玩家备注,
+    long 运行状态字节数,
+    string 运行状态SHA256,
+    游戏状态摘要 状态摘要);
+
+public static class 新引擎存档写入器
+{
+    public static 存档写出结果 保存(
+        游戏状态 当前状态,
+        只读模组包 模组,
+        string 存档目录,
+        Guid? 父存档ID,
+        string 保存原因,
+        string 玩家备注,
+        DateTimeOffset 创建时间,
+        Guid 存档ID)
+    {
+        ArgumentNullException.ThrowIfNull(当前状态);
+        ArgumentNullException.ThrowIfNull(模组);
+        ArgumentException.ThrowIfNullOrWhiteSpace(保存原因);
+        if (存档ID == Guid.Empty)
+        {
+            throw new ArgumentException("存档ID不能是空GUID。", nameof(存档ID));
+        }
+
+        游戏状态核对器.核对(当前状态, 模组);
+        游戏状态核对器.核对可保存边界(当前状态);
+        var 状态字节 = 模组包Json.序列化(当前状态);
+        var 快照 = 模组包Json.反序列化<游戏状态>(状态字节);
+        游戏状态核对器.核对(快照, 模组);
+        var 快照差异 = 游戏状态比较器.比较(当前状态, 快照);
+        if (!快照差异.完全一致)
+        {
+            throw new InvalidDataException(
+                $"运行状态无法无损序列化，第一处差异：{快照差异.差异[0].字段路径}");
+        }
+
+        var 状态摘要 = 游戏状态比较器.生成摘要(快照);
+        var 头 = new 新引擎存档头(
+            新引擎存档协议.协议,
+            快照.身份与版本.存档格式主版本,
+            快照.身份与版本.存档格式次版本,
+            快照.身份与版本.引擎版本,
+            快照.身份与版本.MOD包摘要,
+            快照.身份与版本.原始文件清单摘要,
+            快照.身份与版本.兼容规则版本,
+            快照.身份与版本.本局ID,
+            存档ID,
+            父存档ID,
+            创建时间,
+            快照.游戏时钟.累计兼容时间格,
+            保存原因,
+            玩家备注 ?? "",
+            状态字节.LongLength,
+            状态摘要.状态SHA256,
+            状态摘要);
+        var 完整存档 = 组成存档(头, 状态字节);
+        var 目录 = Path.GetFullPath(存档目录);
+        Directory.CreateDirectory(目录);
+        var 文件名 = $"{创建时间.UtcDateTime:yyyyMMddTHHmmssfffZ}_{存档ID:N}{新引擎存档协议.扩展名}";
+        var 最终路径 = 安全文件路径(目录, 文件名);
+        var 未完成路径 = $"{最终路径}.未完成";
+        if (File.Exists(最终路径) || File.Exists(未完成路径))
+        {
+            throw new IOException($"存档目标已经存在，拒绝覆盖：{文件名}");
+        }
+
+        using (var 文件 = new FileStream(
+                   未完成路径,
+                   FileMode.CreateNew,
+                   FileAccess.Write,
+                   FileShare.None,
+                   64 * 1024,
+                   FileOptions.WriteThrough))
+        {
+            文件.Write(完整存档);
+            文件.Flush(flushToDisk: true);
+        }
+
+        var 回读 = 新引擎存档读取器.尝试读取(未完成路径, 模组);
+        if (!回读.成功)
+        {
+            throw new IOException(
+                $"存档回读核对失败，未完成文件已保留：{回读.错误!.阶段}/{回读.错误.说明}");
+        }
+
+        if (!string.Equals(
+                回读.头!.运行状态SHA256,
+                头.运行状态SHA256,
+                StringComparison.Ordinal))
+        {
+            throw new IOException("存档回读摘要与写入前摘要不一致，未完成文件已保留。");
+        }
+
+        File.Move(未完成路径, 最终路径);
+        return new 存档写出结果(最终路径, 头, new FileInfo(最终路径).Length);
+    }
+
+    private static byte[] 组成存档(新引擎存档头 头, byte[] 状态字节)
+    {
+        var 头字节 = 模组包Json.序列化(头);
+        using var 流 = new MemoryStream(
+            新引擎存档协议.文件头.Length
+            + sizeof(int)
+            + 头字节.Length
+            + sizeof(long)
+            + 状态字节.Length
+            + 新引擎存档协议.完整性摘要字节数);
+        流.Write(新引擎存档协议.文件头);
+        Span<byte> 整数 = stackalloc byte[sizeof(long)];
+        BinaryPrimitives.WriteInt32LittleEndian(整数[..sizeof(int)], 头字节.Length);
+        流.Write(整数[..sizeof(int)]);
+        流.Write(头字节);
+        BinaryPrimitives.WriteInt64LittleEndian(整数, 状态字节.LongLength);
+        流.Write(整数);
+        流.Write(状态字节);
+        var 正文 = 流.ToArray();
+        流.Write(SHA256.HashData(正文));
+        return 流.ToArray();
+    }
+
+    private static string 安全文件路径(string 目录, string 文件名)
+    {
+        if (文件名.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || 文件名.Contains(Path.DirectorySeparatorChar)
+            || 文件名.Contains(Path.AltDirectorySeparatorChar))
+        {
+            throw new InvalidDataException($"不安全的存档文件名：{文件名}");
+        }
+
+        var 目标 = Path.GetFullPath(Path.Combine(目录, 文件名));
+        if (!目标.StartsWith($"{目录}{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"存档文件越过目标目录：{文件名}");
+        }
+
+        return 目标;
+    }
+}
+
+public static class 新引擎存档读取器
+{
+    private const int 最大头部字节数 = 1024 * 1024;
+
+    public static 新引擎存档头 读取头部(string 存档路径)
+    {
+        using var 文件 = File.OpenRead(存档路径);
+        Span<byte> 固定头 = stackalloc byte[新引擎存档协议.文件头.Length + sizeof(int)];
+        文件.ReadExactly(固定头);
+        if (!固定头[..新引擎存档协议.文件头.Length].SequenceEqual(新引擎存档协议.文件头))
+        {
+            throw new InvalidDataException("文件头不是CCZSAVE1。");
+        }
+
+        var 头长度 = BinaryPrimitives.ReadInt32LittleEndian(
+            固定头[新引擎存档协议.文件头.Length..]);
+        if (头长度 is <= 0 or > 最大头部字节数)
+        {
+            throw new InvalidDataException($"存档头部长度不合法：{头长度}");
+        }
+
+        var 头字节 = new byte[头长度];
+        文件.ReadExactly(头字节);
+        return 模组包Json.反序列化<新引擎存档头>(头字节);
+    }
+
+    public static 存档读取结果 尝试读取(string 存档路径, 只读模组包 模组)
+    {
+        try
+        {
+            var 数据 = File.ReadAllBytes(存档路径);
+            var (头, 状态字节) = 拆开并核对容器(数据);
+            核对头部身份(头, 模组.身份);
+            var 状态摘要 = Convert.ToHexStringLower(SHA256.HashData(状态字节));
+            if (状态字节.LongLength != 头.运行状态字节数)
+            {
+                throw 错误(
+                    "完整性",
+                    "头部.运行状态字节数",
+                    头.运行状态字节数.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    状态字节.LongLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            if (!string.Equals(状态摘要, 头.运行状态SHA256, StringComparison.Ordinal))
+            {
+                throw 错误("完整性", "头部.运行状态SHA256", 头.运行状态SHA256, 状态摘要);
+            }
+
+            var 状态 = 模组包Json.反序列化<游戏状态>(状态字节);
+            游戏状态核对器.核对(状态, 模组);
+            var 实际摘要 = 游戏状态比较器.生成摘要(状态);
+            if (!string.Equals(实际摘要.状态SHA256, 头.状态摘要.状态SHA256, StringComparison.Ordinal))
+            {
+                throw 错误(
+                    "状态摘要",
+                    "头部.状态摘要.状态SHA256",
+                    头.状态摘要.状态SHA256,
+                    实际摘要.状态SHA256);
+            }
+
+            return new 存档读取结果(头, 状态, null);
+        }
+        catch (存档核对异常 异常)
+        {
+            return 失败(存档路径, 异常.阶段, 异常.Message, 异常.字段路径, 异常.期望值, 异常.实际值);
+        }
+        catch (游戏状态核对异常 异常)
+        {
+            return 失败(
+                存档路径,
+                "运行状态一致性",
+                异常.Message,
+                异常.字段路径,
+                异常.期望值,
+                异常.实际值);
+        }
+        catch (Exception 异常) when (
+            异常 is IOException
+            or UnauthorizedAccessException
+            or InvalidDataException
+            or System.Text.Json.JsonException
+            or EndOfStreamException)
+        {
+            return 失败(存档路径, "读取或解码", 异常.Message);
+        }
+    }
+
+    private static (新引擎存档头 头, byte[] 状态字节) 拆开并核对容器(byte[] 数据)
+    {
+        var 最小长度 = 新引擎存档协议.文件头.Length
+            + sizeof(int)
+            + 1
+            + sizeof(long)
+            + 新引擎存档协议.完整性摘要字节数;
+        if (数据.Length < 最小长度)
+        {
+            throw 错误(
+                "容器",
+                "文件长度",
+                $"至少{最小长度}",
+                数据.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var 正文长度 = 数据.Length - 新引擎存档协议.完整性摘要字节数;
+        var 实际容器摘要 = SHA256.HashData(数据.AsSpan(0, 正文长度));
+        if (!实际容器摘要.AsSpan().SequenceEqual(数据.AsSpan(正文长度)))
+        {
+            throw 错误("容器", "整个存档SHA256", "与正文匹配", "不匹配");
+        }
+
+        var 游标 = 0;
+        if (!数据.AsSpan(游标, 新引擎存档协议.文件头.Length).SequenceEqual(新引擎存档协议.文件头))
+        {
+            throw 错误("容器", "文件头", "CCZSAVE1", Encoding.ASCII.GetString(
+                数据.AsSpan(游标, 新引擎存档协议.文件头.Length)));
+        }
+
+        游标 += 新引擎存档协议.文件头.Length;
+        var 头长度 = BinaryPrimitives.ReadInt32LittleEndian(数据.AsSpan(游标, sizeof(int)));
+        游标 += sizeof(int);
+        if (头长度 is <= 0 or > 最大头部字节数 || (long)游标 + 头长度 + sizeof(long) > 正文长度)
+        {
+            throw 错误(
+                "容器",
+                "头部长度",
+                $"1至{最大头部字节数}",
+                头长度.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var 头 = 模组包Json.反序列化<新引擎存档头>(数据.AsSpan(游标, 头长度));
+        游标 += 头长度;
+        var 状态长度 = BinaryPrimitives.ReadInt64LittleEndian(数据.AsSpan(游标, sizeof(long)));
+        游标 += sizeof(long);
+        if (状态长度 < 0 || 状态长度 > int.MaxValue || 游标 + 状态长度 != 正文长度)
+        {
+            throw 错误(
+                "容器",
+                "状态长度",
+                $"使正文恰好结束于{正文长度}",
+                状态长度.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return (头, 数据.AsSpan(游标, (int)状态长度).ToArray());
+    }
+
+    private static void 核对头部身份(新引擎存档头 头, 只读模组包身份 模组)
+    {
+        if (头.协议 != 新引擎存档协议.协议)
+        {
+            throw 错误("头部", "协议", 新引擎存档协议.协议, 头.协议);
+        }
+
+        if (头.格式主版本 != 新游戏状态工厂.存档格式主版本)
+        {
+            throw 错误(
+                "头部",
+                "格式主版本",
+                新游戏状态工厂.存档格式主版本.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                头.格式主版本.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (头.格式次版本 > 新游戏状态工厂.存档格式次版本)
+        {
+            throw 错误(
+                "头部",
+                "格式次版本",
+                $"不大于{新游戏状态工厂.存档格式次版本}",
+                头.格式次版本.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (!string.Equals(头.MOD包摘要, 模组.MOD包摘要, StringComparison.Ordinal))
+        {
+            throw 错误("MOD身份", "MOD包摘要", 模组.MOD包摘要, 头.MOD包摘要);
+        }
+
+        if (!string.Equals(
+                头.原始文件清单摘要,
+                模组.原始文件清单摘要,
+                StringComparison.Ordinal))
+        {
+            throw 错误(
+                "MOD身份",
+                "原始文件清单摘要",
+                模组.原始文件清单摘要,
+                头.原始文件清单摘要);
+        }
+
+        if (!string.Equals(头.兼容规则版本, 模组.兼容规则版本, StringComparison.Ordinal))
+        {
+            throw 错误("MOD身份", "兼容规则版本", 模组.兼容规则版本, 头.兼容规则版本);
+        }
+    }
+
+    private static 存档核对异常 错误(
+        string 阶段,
+        string 字段,
+        string 期望,
+        string 实际) =>
+        new(阶段, 字段, 期望, 实际);
+
+    private static 存档读取结果 失败(
+        string 文件,
+        string 阶段,
+        string 说明,
+        string? 字段 = null,
+        string? 期望 = null,
+        string? 实际 = null) =>
+        new(
+            null,
+            null,
+            new 存档错误(
+                Path.GetFullPath(文件),
+                阶段,
+                说明,
+                字段,
+                期望,
+                实际));
+
+    private sealed class 存档核对异常(
+        string 阶段,
+        string 字段路径,
+        string 期望值,
+        string 实际值)
+        : Exception($"字段 {字段路径} = {实际值}；预期{期望值}。")
+    {
+        public string 阶段 { get; } = 阶段;
+        public string 字段路径 { get; } = 字段路径;
+        public string 期望值 { get; } = 期望值;
+        public string 实际值 { get; } = 实际值;
+    }
+}
+
+public sealed class 游戏状态容器(游戏状态 初始状态)
+{
+    public 游戏状态 当前状态 { get; private set; } = 初始状态;
+
+    public 存档错误? 尝试载入(string 存档路径, 只读模组包 模组)
+    {
+        var 结果 = 新引擎存档读取器.尝试读取(存档路径, 模组);
+        if (!结果.成功)
+        {
+            return 结果.错误;
+        }
+
+        当前状态 = 结果.状态!;
+        return null;
+    }
+}
+
+public sealed record 存档写出结果(
+    string 文件路径,
+    新引擎存档头 头,
+    long 文件字节数);
+
+public sealed record 存档读取结果(
+    新引擎存档头? 头,
+    游戏状态? 状态,
+    存档错误? 错误)
+{
+    public bool 成功 => 头 is not null && 状态 is not null && 错误 is null;
+}
+
+public sealed record 存档错误(
+    string 文件,
+    string 阶段,
+    string 说明,
+    string? 字段路径,
+    string? 期望值,
+    string? 实际值);
