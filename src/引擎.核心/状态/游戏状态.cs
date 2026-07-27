@@ -203,7 +203,9 @@ public sealed record R剧情场景状态(
     bool 自由R取得控制权,
     int 当前地图号,
     IReadOnlyList<坐标> 动态阻挡,
-    IReadOnlyList<R移动任务状态> 移动任务);
+    IReadOnlyList<R移动任务状态> 移动任务,
+    bool 事件扫描中,
+    int 事件扫描下一段);
 
 public enum R背景类别
 {

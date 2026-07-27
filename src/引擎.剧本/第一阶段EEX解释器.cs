@@ -60,6 +60,9 @@ public sealed partial class 第一阶段EEX解释器
         this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
     }
 
+    internal EEX剧本 取得当前剧本(游戏状态 状态) =>
+        模组.取得剧本(状态.剧本解释器.剧本文件);
+
     public 游戏状态 开始场景(
         游戏状态 状态,
         int 场景号,
@@ -491,7 +494,25 @@ public sealed partial class 第一阶段EEX解释器
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
         if (选项.Length == 0)
         {
-            throw new InvalidOperationException("选择框没有任何选项。");
+            var 显示人物号 = 数值(命令, 1);
+            if (显示人物号 == 1023
+                && 状态.单挑.实例ID is not null
+                && 状态.单挑.结果码 is not null)
+            {
+                return 继续(
+                    状态 with
+                    {
+                        单挑 = 状态.单挑 with
+                        {
+                            进行中 = false,
+                            阶段 = "单挑已经收尾",
+                        },
+                    },
+                    "空选择文字和人物1023按原程序的单挑收尾分支处理");
+            }
+
+            throw new InvalidOperationException(
+                $"选择框没有任何选项，且不符合原程序的单挑收尾条件。显示人物号={显示人物号}。");
         }
 
         return 开始等待(状态, 命令, 剧本等待类型.选择, 0, null, 选项);
@@ -555,9 +576,27 @@ public sealed partial class 第一阶段EEX解释器
             3 => R背景类别.战场地图,
             _ => throw new InvalidOperationException($"未知背景类别{类别值}。"),
         };
-        var 编号 = 命令.参数.Skip(1)
-            .Select(参数 => 参数.数值 ?? -1)
-            .FirstOrDefault(值 => 值 >= 0, 0);
+        var 编号参数位置 = checked(类别值 + 1);
+        if (编号参数位置 >= 命令.参数.Count)
+        {
+            throw new InvalidOperationException(
+                $"背景类别{类别值}缺少对应的第{编号参数位置}号编号参数。");
+        }
+
+        var 原始索引 = 数值(命令, 编号参数位置);
+        if (原始索引 < 0)
+        {
+            throw new InvalidOperationException($"背景索引不能是负数，实际为{原始索引}。");
+        }
+
+        // 当前E5把外场景和内场景保存为各自列表里的零基索引，
+        // 剧本看到的正式场景号分别要加1和41。中国地图、战场图直接使用原值。
+        var 编号 = 类别值 switch
+        {
+            0 => checked(原始索引 + 1),
+            2 => checked(原始索引 + 41),
+            _ => 原始索引,
+        };
         return 继续(
             状态 with
             {
@@ -691,9 +730,17 @@ public sealed partial class 第一阶段EEX解释器
 
     private 单步结果 测试加入状态(游戏状态 状态, EEX命令 命令)
     {
+        要求参数数(命令, 3);
         var 人物号 = 数值(命令, 0);
         检查人物(状态, 人物号);
         var 期望 = 数值(命令, 1);
+        var 比较方式 = 数值(命令, 2);
+        if (比较方式 is not 0 and not 1)
+        {
+            throw new InvalidOperationException(
+                $"武将加入测试的比较方式必须是0（不等于）或1（等于），实际是{比较方式}。");
+        }
+
         var 实际 = 状态.队伍与人物.人物[人物号].加入状态 switch
         {
             人物加入状态.已加入 => 0,
@@ -702,7 +749,12 @@ public sealed partial class 第一阶段EEX解释器
             人物加入状态.永久离队 => 3,
             _ => -1,
         };
-        return 记录条件(状态, 命令, 实际 == 期望, $"人物{人物号}加入状态测试完成");
+        var 条件成立 = 比较方式 == 0 ? 实际 != 期望 : 实际 == 期望;
+        return 记录条件(
+            状态,
+            命令,
+            条件成立,
+            $"人物{人物号}加入状态{实际}{(比较方式 == 0 ? "不等于" : "等于")}{期望}");
     }
 
     private 单步结果 获得物品(游戏状态 状态, EEX命令 命令)
@@ -1074,11 +1126,22 @@ public sealed partial class 第一阶段EEX解释器
                 };
                 break;
             case 剧本等待类型.R人物移动:
-            case 剧本等待类型.单挑:
             case 剧本等待类型.战场:
                 if (!输入.外部任务已完成)
                 {
                     return (状态, false, null);
+                }
+
+                break;
+            case 剧本等待类型.单挑:
+                if (!输入.外部任务已完成)
+                {
+                    return (状态, false, null);
+                }
+
+                if (状态.单挑.结果码 is null)
+                {
+                    return (状态, false, "单挑系统还没有给出胜负，不能提前完成等待。");
                 }
 
                 break;
@@ -1259,7 +1322,16 @@ public sealed partial class 第一阶段EEX解释器
         游戏状态 状态,
         剧本推进结果类型 类型,
         string 说明) =>
-        new(状态, 类型, false, null, null, 说明);
+        new(
+            状态 with
+            {
+                剧本解释器 = 状态.剧本解释器 with { 正在执行 = false },
+            },
+            类型,
+            false,
+            null,
+            null,
+            说明);
 
     private static int 数值(EEX命令 命令, int 位置)
     {

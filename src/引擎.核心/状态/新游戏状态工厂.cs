@@ -88,7 +88,9 @@ public static class 新游戏状态工厂
                 false,
                 0,
                 [],
-                []),
+                [],
+                false,
+                1),
             new 界面与输入状态(
                 [new 界面层状态("剧情", 0, 0, [])],
                 new 坐标(0, 0),
