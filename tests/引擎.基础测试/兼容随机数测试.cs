@@ -1,5 +1,8 @@
 using 引擎.核心.状态;
 using 引擎.战斗;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 
 namespace 引擎.基础测试;
 
@@ -59,6 +62,25 @@ public sealed class 兼容随机数测试
         Assert.Equal(0, 状态.我方表位置);
         Assert.Equal(0, 状态.敌方表位置);
         Assert.All(状态.当前回合概率表, 值 => Assert.InRange(值, 1, 100));
+    }
+
+    [Fact]
+    public void G01种子零的二百项回合表与固定向量一致()
+    {
+        var 随机 = new 兼容随机数(建立状态());
+
+        随机.生成回合概率表();
+
+        var 状态 = 随机.导出();
+        Assert.Equal(
+            [1, 69, 89, 18, 99, 28, 46, 42, 23, 11, 62, 53, 60, 59, 88, 76, 69, 34, 13, 62],
+            状态.当前回合概率表.Take(20));
+        Assert.Equal(3970538840U, 状态.全局随机状态);
+        var 字节 = Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(状态.当前回合概率表));
+        Assert.Equal(
+            "dfa79f9b2aff54beecdb557cce9102f051469e8c847fbde3b50b4a494ec969ec",
+            Convert.ToHexString(SHA256.HashData(字节)).ToLowerInvariant());
     }
 
     private static 随机数状态 建立状态() =>

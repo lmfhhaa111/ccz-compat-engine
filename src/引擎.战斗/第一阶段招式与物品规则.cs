@@ -101,6 +101,11 @@ public sealed class 第一阶段招式与物品规则
             throw new InvalidOperationException("招式首目标的阵营或距离不合法。");
         }
 
+        施法者 = 施法者 with
+        {
+            朝向 = 计算朝向(施法者.坐标, 首目标.坐标),
+        };
+        单位[施法位置] = 施法者;
         var 补充 = 常量.第一战招式.SingleOrDefault(项 => 项.招式号 == 招式号)
             ?? throw new NotSupportedException($"第一场战斗尚未核对招式{招式号}的运行参数。");
         var 目标位置 = 取得效果目标位置(单位, 施法者, 首目标, 招式.效果范围模板号);
@@ -339,6 +344,11 @@ public sealed class 第一阶段招式与物品规则
             结果 = 结果 * 125 / 100;
         }
 
+        var 方向加成率 = 第一阶段普通物理规则.计算方向加成率(
+            施法者.坐标,
+            目标.坐标,
+            目标.朝向);
+        结果 += 结果 * 方向加成率 / 100;
         return 结果;
     }
 
@@ -407,5 +417,14 @@ public sealed class 第一阶段招式与物品规则
         {
             状态.Add(new 命名整数状态(名称, 值));
         }
+    }
+
+    private static int 计算朝向(坐标 起点, 坐标 目标)
+    {
+        var dx = 目标.X - 起点.X;
+        var dy = 目标.Y - 起点.Y;
+        return Math.Abs(dx) > Math.Abs(dy)
+            ? dx >= 0 ? 1 : 3
+            : dy >= 0 ? 2 : 0;
     }
 }

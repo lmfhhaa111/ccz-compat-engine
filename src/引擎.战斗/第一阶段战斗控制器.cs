@@ -400,7 +400,11 @@ public sealed class 第一阶段战斗控制器
             throw new InvalidOperationException("行动落点不能到达。");
         }
 
-        单位[行动位置] = 行动者 with { 坐标 = 动作.落点 };
+        单位[行动位置] = 行动者 with
+        {
+            坐标 = 动作.落点,
+            朝向 = 取得移动后朝向(路径, 行动者.朝向),
+        };
         var 移动后状态 = 状态 with
         {
             战场 = 状态.战场 with
@@ -660,7 +664,14 @@ public sealed class 第一阶段战斗控制器
         else
         {
             var 选择 = 敌方行动选择.选择(当前状态, 当前敌人);
-            单位[敌人位置] = 当前敌人 with { 坐标 = 选择.落点, 可以行动 = false };
+            var 敌方路径 = 建立移动图(当前状态, 当前敌人)
+                .取得路径(当前敌人.坐标, 选择.落点);
+            单位[敌人位置] = 当前敌人 with
+            {
+                坐标 = 选择.落点,
+                朝向 = 取得移动后朝向(敌方路径, 当前敌人.朝向),
+                可以行动 = false,
+            };
             if (选择.目标记录号 is int 目标记录号)
             {
                 var 目标位置 = Array.FindIndex(单位, 项 => 项.记录号 == 目标记录号 && 项.在场);
@@ -895,6 +906,10 @@ public sealed class 第一阶段战斗控制器
         int 目标位置,
         ref 随机数状态 随机状态)
     {
+        单位[攻击位置] = 单位[攻击位置] with
+        {
+            朝向 = 计算朝向(单位[攻击位置].坐标, 单位[目标位置].坐标),
+        };
         var 主动结果 = 执行普通攻击流程(
             单位,
             攻击位置,
@@ -914,6 +929,10 @@ public sealed class 第一阶段战斗控制器
                 目标.坐标,
                 攻击者.坐标))
         {
+            单位[目标位置] = 单位[目标位置] with
+            {
+                朝向 = 计算朝向(单位[目标位置].坐标, 单位[攻击位置].坐标),
+            };
             var 反击结果 = 执行普通攻击流程(
                 单位,
                 目标位置,
@@ -1049,6 +1068,18 @@ public sealed class 第一阶段战斗控制器
 
     private static int 曼哈顿距离(坐标 左, 坐标 右) =>
         Math.Abs(左.X - 右.X) + Math.Abs(左.Y - 右.Y);
+
+    private static int 取得移动后朝向(IReadOnlyList<坐标> 路径, int 原朝向) =>
+        路径.Count < 2 ? 原朝向 : 计算朝向(路径[^2], 路径[^1]);
+
+    private static int 计算朝向(坐标 起点, 坐标 目标)
+    {
+        var dx = 目标.X - 起点.X;
+        var dy = 目标.Y - 起点.Y;
+        return Math.Abs(dx) > Math.Abs(dy)
+            ? dx >= 0 ? 1 : 3
+            : dy >= 0 ? 2 : 0;
+    }
 
     private int 取得HP上限(战场单位状态 单位)
     {
