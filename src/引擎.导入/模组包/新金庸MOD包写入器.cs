@@ -95,6 +95,15 @@ public static class 新金庸MOD包写入器
                 R人物显示.人物R形象号.Count,
                 R人物显示,
                 转换数据);
+            var 战斗常量 = 当前版本战斗常量表.建立();
+            写Json(
+                构建目录,
+                "数据/当前版本战斗常量.json",
+                "当前版本战斗常量",
+                战斗常量.普通物理兵种相克倍率.Count
+                    + 战斗常量.目标兵种系招式承伤倍率.Count,
+                战斗常量,
+                转换数据);
 
             foreach (var 分类 in 数据集.图片.LS图片.OrderBy(项 => 项.Key, StringComparer.Ordinal))
             {

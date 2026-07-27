@@ -8,6 +8,11 @@ public enum 游戏输入键
     右,
     确认,
     取消,
+    普通攻击,
+    第一招式,
+    第二招式,
+    物品,
+    待命,
 }
 
 public sealed record 原始输入状态(

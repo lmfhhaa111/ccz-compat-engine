@@ -313,6 +313,8 @@ public sealed record 战场状态(
     IReadOnlyList<坐标> 当前移动路径,
     int? 当前目标记录号,
     int 菜单层级,
+    string? 玩家待执行动作,
+    int? 玩家待执行编号,
     int 敌方扫描位置,
     string 动作阶段,
     int 攻击轮次,

@@ -1,5 +1,6 @@
 using 引擎.核心.模组;
 using 引擎.核心.状态;
+using 引擎.数据.当前版本;
 
 namespace 引擎.战斗;
 
@@ -31,11 +32,19 @@ public sealed class 第一阶段普通物理规则
 {
     private readonly 只读模组包 模组;
     private readonly 第一阶段战场地图 地图;
+    private readonly 当前版本战斗常量 常量;
 
     public 第一阶段普通物理规则(只读模组包 模组, 第一阶段战场地图 地图)
     {
         this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
         this.地图 = 地图 ?? throw new ArgumentNullException(nameof(地图));
+        常量 = 模组.读取已核对Json<当前版本战斗常量>("数据/当前版本战斗常量.json");
+        if (!string.Equals(常量.协议, 当前版本战斗常量表.协议, StringComparison.Ordinal)
+            || 常量.普通物理兵种相克倍率.Count != 1600
+            || 常量.目标兵种系招式承伤倍率.Count != 40)
+        {
+            throw new InvalidDataException("当前版本战斗常量的协议或尺寸不正确。");
+        }
     }
 
     public int 计算有效能力(战场单位状态 单位, 战斗能力 能力)
@@ -113,7 +122,9 @@ public sealed class 第一阶段普通物理规则
         伤害 = A >= D
             ? 伤害 + (A - D) / 2
             : Math.Max(1, 伤害 - (D - A) / 2);
-        const int 相克倍率 = 100; // 当前MOD的40×40矩阵经核对全部为100。
+        var 攻击系 = 职业转兵种系(攻击者.职业号);
+        var 防守系 = 职业转兵种系(目标.职业号);
+        var 相克倍率 = 常量.普通物理兵种相克倍率[攻击系 * 40 + 防守系];
         伤害 = 伤害 * 相克倍率 / 100;
         if (反击阶段)
         {
@@ -171,9 +182,31 @@ public sealed class 第一阶段普通物理规则
         return 30 + 30 * Math.Max(攻击灵巧 - 三分之一, 0) / 三分之一;
     }
 
+    public static int 计算连续或重击概率(int 攻击能力, int 防守能力)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(攻击能力, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(防守能力, 1);
+        if (攻击能力 >= 3 * 防守能力)
+        {
+            return 100;
+        }
+
+        if (攻击能力 >= 2 * 防守能力)
+        {
+            return 20 + 80 * (攻击能力 - 2 * 防守能力) / 防守能力;
+        }
+
+        if (攻击能力 >= 防守能力)
+        {
+            return 2 + 18 * (攻击能力 - 防守能力) / 防守能力;
+        }
+
+        return 1;
+    }
+
     private int 取得地形发挥(战场单位状态 单位)
     {
-        var 职业系 = 单位.职业号 < 60 ? 单位.职业号 / 3 : 单位.职业号 - 40;
+        var 职业系 = 职业转兵种系(单位.职业号);
         if (职业系 < 0 || 职业系 >= 模组.DATA.职业地形.Count)
         {
             throw new InvalidDataException($"职业{单位.职业号}的职业系{职业系}越界。");
@@ -214,4 +247,7 @@ public sealed class 第一阶段普通物理规则
 
     private static int 取临时状态(战场单位状态 单位, string 名称, int 默认值) =>
         单位.临时状态.FirstOrDefault(项 => 项.名称 == 名称)?.值 ?? 默认值;
+
+    public static int 职业转兵种系(int 职业号) =>
+        职业号 < 60 ? 职业号 / 3 : 职业号 - 40;
 }

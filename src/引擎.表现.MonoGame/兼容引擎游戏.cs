@@ -20,6 +20,11 @@ public sealed record 兼容引擎运行配置(
 
 public sealed class 兼容引擎游戏 : Game
 {
+    private sealed record 战斗菜单项(
+        string 文字,
+        玩家战斗动作类型 类型,
+        int? 编号);
+
     private static readonly JsonSerializerOptions 报告Json选项 = new() { WriteIndented = true };
     private readonly GraphicsDeviceManager 图形;
     private readonly 兼容引擎运行配置 配置;
@@ -51,7 +56,7 @@ public sealed class 兼容引擎游戏 : Game
     private 第一阶段EEX解释器? 剧本解释器;
     private 自由R事件派发器? 自由R派发器;
     private 剧本推进结果? 剧本结果;
-    private 第一版战斗演示器? 战斗演示器;
+    private 第一阶段战斗控制器? 战斗控制器;
     private 游戏状态摘要? 新游戏摘要;
     private int 已更新帧数;
     private int 上次菜单项目 = -1;
@@ -294,7 +299,7 @@ public sealed class 兼容引擎游戏 : Game
         当前游戏 = new 游戏状态容器(状态);
         剧本解释器 = new 第一阶段EEX解释器(资源库.模组包);
         自由R派发器 = new 自由R事件派发器(剧本解释器);
-        战斗演示器 = new 第一版战斗演示器(资源库.模组包);
+        战斗控制器 = new 第一阶段战斗控制器(资源库.模组包);
         剧本结果 = 剧本解释器.推进(状态);
         当前游戏.替换(剧本结果.状态);
         新游戏摘要 = 游戏状态比较器.生成摘要(状态);
@@ -541,12 +546,12 @@ public sealed class 兼容引擎游戏 : Game
 
     private void 建立第一场战斗(游戏状态 状态)
     {
-        if (资源库 is null || 战斗演示器 is null || 当前游戏 is null)
+        if (资源库 is null || 战斗控制器 is null || 当前游戏 is null)
         {
             throw new InvalidOperationException("战斗资源没有初始化。");
         }
 
-        var 战斗状态 = 战斗演示器.建立第一场战斗(状态);
+        var 战斗状态 = 战斗控制器.建立第一场战斗(状态);
         当前游戏.替换(战斗状态);
         替换纹理(ref 战场底图, 资源库.读取战场底图(0));
         刷新战场画面();
@@ -554,7 +559,7 @@ public sealed class 兼容引擎游戏 : Game
 
     private void 更新战斗()
     {
-        if (当前游戏 is null || 战斗演示器 is null)
+        if (当前游戏 is null || 战斗控制器 is null)
         {
             return;
         }
@@ -568,49 +573,94 @@ public sealed class 兼容引擎游戏 : Game
         var 新状态 = 状态;
         if (配置.验收自动完成Demo && 已更新帧数 % 3 == 0)
         {
-            新状态 = 战斗演示器.自动执行一次我方行动(新状态);
+            新状态 = 战斗控制器.自动执行一次我方行动(新状态);
         }
         else
         {
-        if (最近输入!.新按键.Contains(游戏输入键.上))
-        {
-            新状态 = 战斗演示器.移动光标(新状态, 0, -1);
-        }
-        else if (最近输入.新按键.Contains(游戏输入键.下))
-        {
-            新状态 = 战斗演示器.移动光标(新状态, 0, 1);
-        }
-        else if (最近输入.新按键.Contains(游戏输入键.左))
-        {
-            新状态 = 战斗演示器.移动光标(新状态, -1, 0);
-        }
-        else if (最近输入.新按键.Contains(游戏输入键.右))
-        {
-            新状态 = 战斗演示器.移动光标(新状态, 1, 0);
-        }
+            var 菜单 = 建立战斗菜单(新状态);
+            if (最近输入!.新按键.Contains(游戏输入键.上))
+            {
+                新状态 = 战斗控制器.移动光标(新状态, 0, -1);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.下))
+            {
+                新状态 = 战斗控制器.移动光标(新状态, 0, 1);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.左))
+            {
+                新状态 = 战斗控制器.移动光标(新状态, -1, 0);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.右))
+            {
+                新状态 = 战斗控制器.移动光标(新状态, 1, 0);
+            }
 
-        if (最近输入.新鼠标左键
-            && 最近输入.鼠标在画布内
-            && 最近输入.鼠标逻辑X < 360)
-        {
-            var 目标 = new 坐标(
-                最近输入.鼠标逻辑X / 20,
-                最近输入.鼠标逻辑Y / 20);
-            var 原光标 = 新状态.界面与输入.战场光标;
-            新状态 = 战斗演示器.移动光标(
-                新状态,
-                目标.X - 原光标.X,
-                目标.Y - 原光标.Y);
-            新状态 = 战斗演示器.确认(新状态);
-        }
-        else if (最近输入.新按键.Contains(游戏输入键.确认))
-        {
-            新状态 = 战斗演示器.确认(新状态);
-        }
-        else if (最近输入.新按键.Contains(游戏输入键.取消))
-        {
-            新状态 = 战斗演示器.取消选择(新状态);
-        }
+            if (最近输入.新鼠标左键
+                && 最近输入.鼠标在画布内
+                && 最近输入.鼠标逻辑X < 360)
+            {
+                var 目标 = new 坐标(
+                    最近输入.鼠标逻辑X / 20,
+                    最近输入.鼠标逻辑Y / 20);
+                var 原光标 = 新状态.界面与输入.战场光标;
+                新状态 = 战斗控制器.移动光标(
+                    新状态,
+                    目标.X - 原光标.X,
+                    目标.Y - 原光标.Y);
+                新状态 = 战斗控制器.确认(新状态);
+            }
+            else if (最近输入.新鼠标左键
+                     && 最近输入.鼠标在画布内
+                     && 最近输入.鼠标逻辑X >= 376
+                     && 最近输入.鼠标逻辑X < 621)
+            {
+                var 菜单位置 = (最近输入.鼠标逻辑Y - 174) / 28;
+                if (最近输入.鼠标逻辑Y >= 174
+                    && 菜单位置 >= 0
+                    && 菜单位置 < 菜单.Count)
+                {
+                    var 项 = 菜单[菜单位置];
+                    新状态 = 战斗控制器.选择待执行动作(新状态, 项.类型, 项.编号);
+                }
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.普通攻击)
+                     && 菜单.FirstOrDefault(
+                         项 => 项.类型 == 玩家战斗动作类型.普通攻击) is { } 普通)
+            {
+                新状态 = 战斗控制器.选择待执行动作(新状态, 普通.类型);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.第一招式)
+                     && 菜单.Where(项 => 项.类型 == 玩家战斗动作类型.招式)
+                         .ElementAtOrDefault(0) is { } 第一招)
+            {
+                新状态 = 战斗控制器.选择待执行动作(新状态, 第一招.类型, 第一招.编号);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.第二招式)
+                     && 菜单.Where(项 => 项.类型 == 玩家战斗动作类型.招式)
+                         .ElementAtOrDefault(1) is { } 第二招)
+            {
+                新状态 = 战斗控制器.选择待执行动作(新状态, 第二招.类型, 第二招.编号);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.物品)
+                     && 菜单.FirstOrDefault(
+                         项 => 项.类型 == 玩家战斗动作类型.物品) is { } 物品)
+            {
+                新状态 = 战斗控制器.选择待执行动作(新状态, 物品.类型, 物品.编号);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.待命)
+                     && 菜单.FirstOrDefault(
+                         项 => 项.类型 == 玩家战斗动作类型.待命) is { } 待命)
+            {
+                新状态 = 战斗控制器.选择待执行动作(新状态, 待命.类型);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.确认))
+            {
+                新状态 = 战斗控制器.确认(新状态);
+            }
+            else if (最近输入.新按键.Contains(游戏输入键.取消))
+            {
+                新状态 = 战斗控制器.取消选择(新状态);
+            }
         }
 
         if (!ReferenceEquals(新状态, 状态))
@@ -618,6 +668,50 @@ public sealed class 兼容引擎游戏 : Game
             当前游戏.替换(新状态);
             刷新战场画面();
         }
+    }
+
+    private List<战斗菜单项> 建立战斗菜单(游戏状态 状态)
+    {
+        if (资源库 is null
+            || 战斗控制器 is null
+            || 状态.战场.当前选择记录号 is null
+            || 状态.战场.玩家待执行动作 is not null)
+        {
+            return [];
+        }
+
+        var 结果 = new List<战斗菜单项>
+        {
+            new("普通攻击 [A]", 玩家战斗动作类型.普通攻击, null),
+        };
+        var 招式 = 战斗控制器.取得当前行动者招式(状态);
+        for (var i = 0; i < 招式.Count; i += 1)
+        {
+            var 编号 = 招式[i];
+            var 快捷 = i switch
+            {
+                0 => "S",
+                1 => "D",
+                _ => "-",
+            };
+            结果.Add(
+                new 战斗菜单项(
+                    $"{资源库.模组包.DATA.招式[编号].名称} [{快捷}]",
+                    玩家战斗动作类型.招式,
+                    编号));
+        }
+
+        foreach (var 编号 in 战斗控制器.取得当前可用恢复药(状态))
+        {
+            结果.Add(
+                new 战斗菜单项(
+                    $"{资源库.模组包.DATA.基础物品[编号].名称} [I]",
+                    玩家战斗动作类型.物品,
+                    编号));
+        }
+
+        结果.Add(new 战斗菜单项("待命 [W]", 玩家战斗动作类型.待命, null));
+        return 结果;
     }
 
     private void 更新选择位置(int 选项数)
@@ -785,7 +879,12 @@ public sealed class 兼容引擎游戏 : Game
             return;
         }
 
-        替换纹理(ref 战场界面, 战场界面画面工厂.建立(当前游戏.当前状态));
+        var 菜单文字 = 建立战斗菜单(当前游戏.当前状态)
+            .Select(项 => 项.文字)
+            .ToArray();
+        替换纹理(
+            ref 战场界面,
+            战场界面画面工厂.建立(当前游戏.当前状态, 菜单文字));
     }
 
     private void 替换纹理(ref Texture2D? 目标, 已解码画面 画面)
@@ -898,6 +997,11 @@ public sealed class 兼容引擎游戏 : Game
         if (键盘.IsKeyDown(Keys.Right)) 按键.Add(游戏输入键.右);
         if (键盘.IsKeyDown(Keys.Enter) || 键盘.IsKeyDown(Keys.Space)) 按键.Add(游戏输入键.确认);
         if (键盘.IsKeyDown(Keys.Escape)) 按键.Add(游戏输入键.取消);
+        if (键盘.IsKeyDown(Keys.A)) 按键.Add(游戏输入键.普通攻击);
+        if (键盘.IsKeyDown(Keys.S)) 按键.Add(游戏输入键.第一招式);
+        if (键盘.IsKeyDown(Keys.D)) 按键.Add(游戏输入键.第二招式);
+        if (键盘.IsKeyDown(Keys.I)) 按键.Add(游戏输入键.物品);
+        if (键盘.IsKeyDown(Keys.W)) 按键.Add(游戏输入键.待命);
         return new 原始输入状态(
             按键,
             鼠标.LeftButton == ButtonState.Pressed,

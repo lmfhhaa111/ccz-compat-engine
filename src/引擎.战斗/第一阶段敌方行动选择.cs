@@ -1,5 +1,6 @@
 using 引擎.核心.模组;
 using 引擎.核心.状态;
+using 引擎.数据.当前版本;
 
 namespace 引擎.战斗;
 
@@ -15,16 +16,18 @@ public sealed record 敌方行动选择(
 /// </summary>
 public sealed class 第一阶段敌方行动选择
 {
-    private static readonly int[] 剧本方针转运行方针 = [3, 1, 2, 0, 0, 4, 4];
     private readonly 只读模组包 模组;
     private readonly 第一阶段战场地图 地图;
     private readonly 第一阶段普通物理规则 普通物理;
+    private readonly IReadOnlyList<int> 剧本方针转运行方针;
 
     public 第一阶段敌方行动选择(只读模组包 模组, 第一阶段战场地图 地图)
     {
         this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
         this.地图 = 地图 ?? throw new ArgumentNullException(nameof(地图));
         普通物理 = new 第一阶段普通物理规则(模组, 地图);
+        var 常量 = 模组.读取已核对Json<当前版本战斗常量>("数据/当前版本战斗常量.json");
+        剧本方针转运行方针 = 常量.剧本方针转运行方针;
     }
 
     public 敌方行动选择 选择(
@@ -159,13 +162,13 @@ public sealed class 第一阶段敌方行动选择
             占用);
     }
 
-    private static int 读取运行方针(string 方针)
+    private int 读取运行方针(string 方针)
     {
         const string 前缀 = "原脚本方针";
         if (!方针.StartsWith(前缀, StringComparison.Ordinal)
             || !int.TryParse(方针.AsSpan(前缀.Length), out var 剧本方针)
             || 剧本方针 < 0
-            || 剧本方针 >= 剧本方针转运行方针.Length)
+            || 剧本方针 >= 剧本方针转运行方针.Count)
         {
             throw new InvalidDataException($"不认识敌方AI方针“{方针}”。");
         }

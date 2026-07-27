@@ -13,7 +13,9 @@ public static class 战场界面画面工厂
     private const int 格边长 = 20;
     private const int 地图显示宽 = 360;
 
-    public static 已解码画面 建立(游戏状态 状态)
+    public static 已解码画面 建立(
+        游戏状态 状态,
+        IReadOnlyList<string>? 行动菜单 = null)
     {
         using var 位图 = new Bitmap(
             游戏画面规格.基准宽,
@@ -67,14 +69,31 @@ public static class 战场界面画面工厂
         画笔.FillRectangle(面板刷, 地图显示宽, 0, 280, 480);
         TextRenderer.DrawText(
             画笔,
-            $"第一场战斗 Demo\n\n回合：{状态.战场.回合}\n{状态.战场.阶段}\n\n"
-            + "方向键：移动光标\nEnter/鼠标：选择、移动、攻击\nEsc：取消选择\n\n"
+            $"第一场战斗\n\n回合：{状态.战场.回合}\n{状态.战场.阶段}\n\n"
+            + "方向键：移动光标\nEnter/鼠标：选择与确认\nEsc：取消选择\n\n"
             + "蓝色：我军\n红色：敌军\n击败最前方敌军主将即可胜利\n\n"
-            + "当前是可玩演示规则，精确公式和完整敌军行动仍在继续补。",
+            + "已接入真实地图、移动、普通攻击、首战招式与恢复药。",
             字体,
-            new DrawingRectangle(376, 18, 245, 230),
+            new DrawingRectangle(376, 18, 245, 150),
             DrawingColor.White,
             TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+
+        if (行动菜单 is not null)
+        {
+            for (var i = 0; i < 行动菜单.Count; i += 1)
+            {
+                var 菜单框 = new DrawingRectangle(376, 174 + i * 28, 245, 24);
+                using var 菜单刷 = new SolidBrush(DrawingColor.FromArgb(230, 40, 68, 98));
+                画笔.FillRectangle(菜单刷, 菜单框);
+                TextRenderer.DrawText(
+                    画笔,
+                    行动菜单[i],
+                    字体,
+                    菜单框,
+                    DrawingColor.White,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            }
+        }
 
         var 光标单位 = 状态.战场.单位.FirstOrDefault(
             项 => 项.在场 && 项.坐标 == 光标);
@@ -85,7 +104,7 @@ public static class 战场界面画面工厂
                 $"人物号：{光标单位.静态人物号}\nHP：{光标单位.HP}\n"
                 + $"等级：{光标单位.等级}\n阵营：{光标单位.阵营}",
                 字体,
-                new DrawingRectangle(376, 285, 245, 100),
+                new DrawingRectangle(376, 370, 245, 100),
                 DrawingColor.LightGoldenrodYellow,
                 TextFormatFlags.Left | TextFormatFlags.Top);
         }
