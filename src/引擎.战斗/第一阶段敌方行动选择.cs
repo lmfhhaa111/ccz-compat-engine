@@ -22,6 +22,7 @@ public sealed class 第一阶段敌方行动选择
     private readonly 第一阶段战场地图 地图;
     private readonly 第一阶段普通物理规则 普通物理;
     private readonly 第一阶段招式与物品规则 招式规则;
+    private readonly 第一阶段移动规则 移动规则;
     private readonly IReadOnlyList<int> 剧本方针转运行方针;
 
     public 第一阶段敌方行动选择(只读模组包 模组, 第一阶段战场地图 地图)
@@ -30,6 +31,7 @@ public sealed class 第一阶段敌方行动选择
         this.地图 = 地图 ?? throw new ArgumentNullException(nameof(地图));
         普通物理 = new 第一阶段普通物理规则(模组, 地图);
         招式规则 = new 第一阶段招式与物品规则(模组, 地图);
+        移动规则 = new 第一阶段移动规则(模组);
         var 常量 = 模组.读取已核对Json<当前版本战斗常量>("数据/当前版本战斗常量.json");
         剧本方针转运行方针 = 常量.剧本方针转运行方针;
     }
@@ -65,7 +67,7 @@ public sealed class 第一阶段敌方行动选择
             运行方针 = 1;
         }
 
-        var 移动力 = 运行方针 == 2 ? 0 : 模组.DATA.职业详细[行动者.职业号].移动力;
+        var 移动力 = 运行方针 == 2 ? 0 : 移动规则.取得最终移动力(行动者);
         if (运行方针 == 3 && !对手.Any(目标 => 当前移动预算能够摸到(全部单位, 行动者, 目标, 移动力)))
         {
             return new 敌方行动选择(
@@ -78,7 +80,7 @@ public sealed class 第一阶段敌方行动选择
                 "被动开关没有打开");
         }
 
-        var 移动图 = 建立移动图(全部单位, 行动者, 移动力);
+        var 移动图 = 取得当前移动图(状态, 行动者);
         var 落点顺序 = 移动图.发现顺序;
         if (运行方针 == 4)
         {
@@ -409,11 +411,24 @@ public sealed class 第一阶段敌方行动选择
         var dy = Math.Abs(攻击点.Y - 目标点.Y);
         return 模板 switch
         {
-            1 => dx + dy == 1,
+            1 => Math.Max(dx, dy) == 1,
             5 => (dx == 0 && dy is 1 or 2) || (dy == 0 && dx is 1 or 2),
             _ => throw new NotSupportedException(
                 $"第一项成果尚未核对普通攻击范围模板{模板}，不能把它当成相邻攻击。"),
         };
+    }
+
+    public 第一阶段移动图 取得当前移动图(
+        游戏状态 状态,
+        战场单位状态 行动者)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        ArgumentNullException.ThrowIfNull(行动者);
+        var 运行方针 = 读取运行方针(行动者.AI方针);
+        var 移动力 = 运行方针 == 2
+            ? 0
+            : 移动规则.取得最终移动力(行动者);
+        return 建立移动图(状态.战场.单位, 行动者, 移动力);
     }
 
     private bool 当前移动预算能够摸到(
@@ -436,10 +451,7 @@ public sealed class 第一阶段敌方行动选择
         var 不可停留 = 其他单位
             .Select(项 => 项.坐标)
             .ToHashSet();
-        var 不可经过 = 其他单位
-            .Where(项 => !战场阵营关系.同一方(项.阵营, 行动者.阵营))
-            .Select(项 => 项.坐标)
-            .ToHashSet();
+        var 不可经过 = 第一阶段移动规则.建立不可经过格(全部单位, 行动者);
         return 建立移动图(行动者, 移动力, 不可停留, 不可经过);
     }
 
@@ -449,12 +461,11 @@ public sealed class 第一阶段敌方行动选择
         IReadOnlySet<坐标> 不可停留,
         IReadOnlySet<坐标>? 不可经过 = null)
     {
-        var 职业系 = 行动者.职业号 < 60 ? 行动者.职业号 / 3 : 行动者.职业号 - 40;
         return 第一阶段原生移动图.建立(
             地图,
             行动者.坐标,
             移动力,
-            模组.DATA.职业地形[职业系].三十种地形移动消耗,
+            移动规则.取得地形移动消耗(行动者),
             不可停留,
             不可经过 ?? 不可停留);
     }

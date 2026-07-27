@@ -232,8 +232,8 @@ public sealed class 第一阶段招式与物品规则
 
         var 使用者 = 单位[使用位置];
         var 目标 = 单位[目标位置];
-        var 物品 = 物品号 >= 0 && 物品号 < 模组.DATA.基础物品.Count
-            ? 模组.DATA.基础物品[物品号]
+        var 物品 = 物品号 >= 0 && 物品号 < 模组.物品.Count
+            ? 模组.物品[物品号]
             : throw new InvalidOperationException($"物品号{物品号}越界。");
         if (物品.类型 != 71)
         {

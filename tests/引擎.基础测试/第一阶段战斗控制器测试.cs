@@ -490,6 +490,23 @@ public sealed class 第一阶段战斗控制器测试
 
         var 状态 = new 第一阶段战斗控制器(模组)
             .建立第一场战斗(建立S00战前完成状态(模组));
+        // G-07/G-08来自原游戏“存档1”的第一回合现场，不是裸装新游戏。
+        // 把测试输入对齐到该现场的两名我方装备，避免拿不同防御力的局面
+        // 强行比较同一个AI落点。
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                单位 = 状态.战场.单位
+                    .Select(项 => 项.记录号 switch
+                    {
+                        0 => 项 with { 武器号 = 9, 防具号 = 57, 辅助号 = -1 },
+                        1 => 项 with { 武器号 = 0, 防具号 = 60, 辅助号 = -1 },
+                        _ => 项,
+                    })
+                    .ToArray(),
+            },
+        };
         var AI = new 第一阶段敌方行动选择(
             模组,
             第一阶段战场地图.读取(模组, 0));
@@ -497,6 +514,19 @@ public sealed class 第一阶段战斗控制器测试
         var 林平之 = 状态.战场.单位.Single(项 => 项.静态人物号 == 3);
 
         Assert.Equal(new 坐标(6, 10), 镖师1.坐标);
+        var 物理 = new 第一阶段普通物理规则(
+            模组,
+            第一阶段战场地图.读取(模组, 0));
+        Assert.Equal(
+            53,
+            物理.计算有效能力(
+                状态.战场.单位.Single(项 => 项.记录号 == 0),
+                战斗能力.防御));
+        Assert.Equal(
+            51,
+            物理.计算有效能力(
+                状态.战场.单位.Single(项 => 项.记录号 == 1),
+                战斗能力.防御));
         var 镖师动作 = AI.选择(状态, 镖师1);
         Assert.Equal(new 坐标(7, 13), 镖师动作.落点);
         Assert.Equal(玩家战斗动作类型.普通攻击, 镖师动作.动作类型);
@@ -509,6 +539,116 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Equal(林平之.坐标, 林平之动作.落点);
         Assert.Equal(玩家战斗动作类型.待命, 林平之动作.动作类型);
         Assert.Equal("被动开关没有打开", 林平之动作.原因);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 首战九名敌人的移动格和普通攻击覆盖与原游戏一致()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 地图 = 第一阶段战场地图.读取(模组, 0);
+        var 状态 = new 第一阶段战斗控制器(模组)
+            .建立第一场战斗(建立S00战前完成状态(模组));
+        var AI = new 第一阶段敌方行动选择(模组, 地图);
+        var 敌人 = 状态.战场.单位
+            .Where(项 => 项.阵营 is 战场阵营.敌军 or 战场阵营.援军)
+            .OrderBy(项 => 项.记录号)
+            .ToArray();
+        var 原游戏 = new (int 格数, string 格摘要, int 攻击格数, string 攻击摘要)[]
+        {
+            (52, "c55be034", 416, "4d854b47"),
+            (37, "2dd3bb34", 296, "57f3964b"),
+            (40, "53ba1f66", 320, "bb2037ec"),
+            (28, "d69d724e", 224, "d884c9b9"),
+            (29, "14d87723", 232, "f01ccd6d"),
+            (32, "79ac6f5a", 256, "fb3c96c1"),
+            (26, "22498215", 208, "4ca01d0c"),
+            (28, "223d8418", 224, "f231af14"),
+            (31, "a41a6e54", 248, "170521f9"),
+        };
+
+        Assert.Equal(原游戏.Length, 敌人.Length);
+        var 差异 = new List<string>();
+        for (var i = 0; i < 敌人.Length; i += 1)
+        {
+            var 行动者 = 敌人[i];
+            var 移动图 = AI.取得当前移动图(状态, 行动者);
+            var 坐标 = new[] { 行动者.坐标 }
+                .Concat(移动图.可停留坐标
+                    .Where(项 => 项 != 行动者.坐标)
+                    .OrderBy(项 => 项.Y)
+                    .ThenBy(项 => 项.X))
+                .ToArray();
+            var 攻击覆盖 = 坐标
+                .SelectMany((落点, 移动下标) =>
+                    Enumerable.Range(0, 地图.高)
+                        .SelectMany(y => Enumerable.Range(0, 地图.宽)
+                            .Select(x => new 坐标(x, y)))
+                        .Where(目标 => AI.在普通攻击范围(行动者.职业号, 落点, 目标))
+                        .Select(目标 => new[] { 移动下标, 目标.X, 目标.Y }))
+                .ToArray();
+
+            var 实际格摘要 = Fnv1a坐标摘要(坐标);
+            var 实际攻击摘要 = Fnv1a整数数组摘要(攻击覆盖);
+            if (原游戏[i].格数 != 坐标.Length
+                || 原游戏[i].格摘要 != 实际格摘要
+                || 原游戏[i].攻击格数 != 攻击覆盖.Length
+                || 原游戏[i].攻击摘要 != 实际攻击摘要)
+            {
+                差异.Add(
+                    $"敌方下标{i} 人物{行动者.静态人物号}/职业{行动者.职业号}/等级{行动者.等级}："
+                    + $"移动{坐标.Length}/{实际格摘要}，应为{原游戏[i].格数}/{原游戏[i].格摘要}；"
+                    + $"攻击{攻击覆盖.Length}/{实际攻击摘要}，"
+                    + $"应为{原游戏[i].攻击格数}/{原游戏[i].攻击摘要}。");
+            }
+        }
+
+        Assert.True(差异.Count == 0, string.Join(Environment.NewLine, 差异));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 首战林平之的EEX装备编号和移动效果与原程序一致()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        Assert.Equal(
+            9,
+            第一阶段EEX装备编号.转换(模组.物品, 0, 11, -1));
+        Assert.Equal(
+            70,
+            第一阶段EEX装备编号.转换(模组.物品, 1, 15, -1));
+        Assert.Equal(
+            144,
+            第一阶段EEX装备编号.转换(模组.物品, 2, 19, -1));
+        Assert.Equal(
+            88,
+            第一阶段EEX装备编号.转换(模组.物品, 2, 0, 88));
+        Assert.Equal(
+            -1,
+            第一阶段EEX装备编号.转换(模组.物品, 2, 1, 88));
+
+        var 状态 = new 第一阶段战斗控制器(模组)
+            .建立第一场战斗(建立S00战前完成状态(模组));
+        var 林平之 = Assert.Single(
+            状态.战场.单位,
+            项 => 项.静态人物号 == 3 && 项.阵营 == 战场阵营.敌军);
+        var 移动规则 = new 第一阶段移动规则(模组);
+
+        Assert.Equal(144, 林平之.辅助号);
+        Assert.Equal(7, 移动规则.取得最终移动力(林平之));
+        Assert.All(
+            移动规则.取得地形移动消耗(林平之),
+            消耗 => Assert.True(消耗 is 1 or byte.MaxValue));
     }
 
     [Fact]
@@ -1176,6 +1316,26 @@ public sealed class 第一阶段战斗控制器测试
         }
 
         return 结果;
+    }
+
+    private static string Fnv1a坐标摘要(IReadOnlyList<坐标> 坐标) =>
+        Fnv1a(
+            "[" + string.Join(",", 坐标.Select(项 => $"[{项.X},{项.Y}]")) + "]");
+
+    private static string Fnv1a整数数组摘要(IReadOnlyList<int[]> 数组) =>
+        Fnv1a(
+            "[" + string.Join(",", 数组.Select(项 => $"[{string.Join(",", 项)}]")) + "]");
+
+    private static string Fnv1a(string 文本)
+    {
+        var 摘要 = 2166136261U;
+        foreach (var 字符 in 文本)
+        {
+            摘要 ^= 字符;
+            摘要 *= 16777619U;
+        }
+
+        return 摘要.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static 只读模组包? 打开真实模组包()

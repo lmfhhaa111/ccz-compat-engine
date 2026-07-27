@@ -1,0 +1,107 @@
+using 引擎.核心.模组;
+using 引擎.核心.状态;
+
+namespace 引擎.战斗;
+
+/// <summary>
+/// 第一阶段共用的移动预算、地形消耗和“走到敌人身边就停”规则。
+/// </summary>
+public sealed class 第一阶段移动规则
+{
+    private const byte 移动与恶路效果 = 0x28;
+    private readonly 只读模组包 模组;
+
+    public 第一阶段移动规则(只读模组包 模组)
+    {
+        this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
+    }
+
+    public int 取得最终移动力(战场单位状态 单位)
+    {
+        if ((取临时状态(单位, "异常状态位", 0) & 0x02) != 0)
+        {
+            return 0;
+        }
+
+        var 移动力 = (int)模组.DATA.职业详细[单位.职业号].移动力;
+        foreach (var 物品号 in 装备号(单位))
+        {
+            if (物品号 >= 0 && 取得物品(物品号).类型 == 移动与恶路效果)
+            {
+                移动力 = Math.Min(byte.MaxValue, 移动力 + 取得物品(物品号).初始能力);
+            }
+        }
+
+        return 取临时状态(单位, "能力档:5", 3) switch
+        {
+            <= 2 => Math.Max(0, 移动力 - 2),
+            >= 4 => Math.Min(byte.MaxValue, 移动力 + 2),
+            _ => 移动力,
+        };
+    }
+
+    public IReadOnlyList<byte> 取得地形移动消耗(战场单位状态 单位)
+    {
+        var 职业系 = 第一阶段普通物理规则.职业转兵种系(单位.职业号);
+        if (职业系 < 0 || 职业系 >= 模组.DATA.职业地形.Count)
+        {
+            throw new InvalidDataException(
+                $"职业{单位.职业号}换算出的职业系{职业系}越界。");
+        }
+
+        var 原消耗 = 模组.DATA.职业地形[职业系].三十种地形移动消耗;
+        if (!装备号(单位).Any(
+                物品号 => 物品号 >= 0 && 取得物品(物品号).类型 == 移动与恶路效果))
+        {
+            return 原消耗;
+        }
+
+        return 原消耗
+            .Select(消耗 => 消耗 == byte.MaxValue ? 消耗 : (byte)1)
+            .ToArray();
+    }
+
+    public static HashSet<坐标> 建立不可经过格(
+        IReadOnlyList<战场单位状态> 全部单位,
+        战场单位状态 行动者)
+    {
+        var 对手 = 全部单位
+            .Where(项 => 项.在场
+                && 项.记录号 != 行动者.记录号
+                && !战场阵营关系.同一方(项.阵营, 行动者.阵营))
+            .ToArray();
+        var 结果 = 对手.Select(项 => 项.坐标).ToHashSet();
+        foreach (var 对手单位 in 对手)
+        {
+            结果.Add(new 坐标(对手单位.坐标.X, 对手单位.坐标.Y - 1));
+            结果.Add(new 坐标(对手单位.坐标.X + 1, 对手单位.坐标.Y));
+            结果.Add(new 坐标(对手单位.坐标.X, 对手单位.坐标.Y + 1));
+            结果.Add(new 坐标(对手单位.坐标.X - 1, 对手单位.坐标.Y));
+        }
+
+        return 结果;
+    }
+
+    private static IEnumerable<int> 装备号(战场单位状态 单位)
+    {
+        yield return 单位.武器号;
+        yield return 单位.防具号;
+        yield return 单位.辅助号;
+    }
+
+    private 引擎.数据.当前版本.DATA基础物品 取得物品(int 物品号)
+    {
+        if (物品号 < 0 || 物品号 >= 模组.物品.Count)
+        {
+            throw new InvalidDataException($"装备物品号{物品号}越界。");
+        }
+
+        return 模组.物品[物品号];
+    }
+
+    private static int 取临时状态(
+        战场单位状态 单位,
+        string 名称,
+        int 默认值) =>
+        单位.临时状态.FirstOrDefault(项 => 项.名称 == 名称)?.值 ?? 默认值;
+}

@@ -13,12 +13,14 @@ public sealed class 只读模组包
         模组包清单 清单,
         只读模组包身份 身份,
         DATA字段表 DATA,
+        IReadOnlyList<DATA基础物品> 物品,
         IReadOnlyDictionary<string, EEX剧本> 剧本索引)
     {
         this.根目录 = 根目录;
         this.清单 = 清单;
         this.身份 = 身份;
         this.DATA = DATA;
+        this.物品 = 物品;
         this.剧本索引 = 剧本索引;
     }
 
@@ -26,6 +28,7 @@ public sealed class 只读模组包
     public 模组包清单 清单 { get; }
     public 只读模组包身份 身份 { get; }
     public DATA字段表 DATA { get; }
+    public IReadOnlyList<DATA基础物品> 物品 { get; }
 
     public static 只读模组包 打开(string 目录)
     {
@@ -49,6 +52,29 @@ public sealed class 只读模组包
             项 => 项.相对路径,
             StringComparer.OrdinalIgnoreCase);
         var DATA = 读取Json<DATA字段表>(根目录, 转换索引, "数据/DATA字段.json");
+        var Star = 读取Json<Star扩展数据>(
+            根目录,
+            转换索引,
+            "数据/star扩展数据.json");
+        var 物品 = DATA.基础物品
+            .Concat(Star.扩展物品.Select(项 => new DATA基础物品(
+                项.物品号,
+                项.名称,
+                项.类型,
+                项.装备特效号,
+                项.价格字段,
+                项.图标号,
+                项.初始能力,
+                项.特效效果值,
+                项.升级成长,
+                项.宝物图鉴标记,
+                项.原始记录)))
+            .OrderBy(项 => 项.物品号)
+            .ToArray();
+        if (物品.Select(项 => 项.物品号).Where((编号, 位置) => 编号 != 位置).Any())
+        {
+            throw new InvalidDataException("基础物品和star扩展物品合并后不是从0开始的连续物品表。");
+        }
         var 剧本数据项 = 清单.转换数据
             .Where(项 => string.Equals(
                 项.数据类型,
@@ -77,7 +103,7 @@ public sealed class 只读模组包
             原始清单摘要,
             清单.引擎规则版本,
             清单.格式适配器版本);
-        return new 只读模组包(根目录, 清单, 身份, DATA, 剧本索引);
+        return new 只读模组包(根目录, 清单, 身份, DATA, 物品, 剧本索引);
     }
 
     public EEX剧本 取得剧本(string 文件名)
