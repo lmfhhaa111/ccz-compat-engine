@@ -854,6 +854,28 @@ public sealed partial class 第一阶段EEX解释器
     private 单步结果 开始单挑(游戏状态 状态, EEX命令 命令)
     {
         要求参数数(命令, 3);
+        var 我方人物号 = 数值(命令, 0);
+        var 敌方人物号 = 数值(命令, 1);
+        检查人物(状态, 我方人物号);
+        检查人物(状态, 敌方人物号);
+        if (我方人物号 == 敌方人物号)
+        {
+            throw new InvalidOperationException("单挑双方不能是同一个人物。");
+        }
+
+        var 模式 = 读取整数变量(状态, 4083);
+        if (模式 != 2)
+        {
+            throw new InvalidOperationException(
+                $"当前第一阶段只完成了玩家出招的单挑模式2，实际模式是{模式}，不能假装运行。");
+        }
+
+        var 敌方HP = 读取整数变量(状态, 4085) & 0xFF;
+        if (敌方HP == 0)
+        {
+            throw new InvalidOperationException("单挑敌方HP是0，不能开始。");
+        }
+
         var 实例 = Guid.NewGuid();
         var 已更新 = 状态 with
         {
@@ -861,10 +883,23 @@ public sealed partial class 第一阶段EEX解释器
             {
                 进行中 = true,
                 实例ID = 实例,
-                我方人物号 = 数值(命令, 0),
-                敌方人物号 = 数值(命令, 1),
+                我方人物号 = 我方人物号,
+                敌方人物号 = 敌方人物号,
                 背景号 = 数值(命令, 2),
-                阶段 = "等待单挑系统",
+                当前回合 = 1,
+                我方HP = 5,
+                敌方HP = 敌方HP,
+                我方内力 = 5,
+                敌方内力 = 5,
+                我方四能力 = 0x0F553232,
+                敌方四能力 = unchecked((uint)读取整数变量(状态, 4086)),
+                敌方连续防守次数 = 0,
+                上次我方选择 = null,
+                上次敌方选择 = null,
+                阶段 = "等待玩家选择",
+                结果码 = null,
+                表现进度 = 0,
+                已消耗随机序号 = 状态.随机数.随机消耗序号,
             },
         };
         return 开始等待(
@@ -873,7 +908,7 @@ public sealed partial class 第一阶段EEX解释器
             剧本等待类型.单挑,
             0,
             null,
-            [],
+            ["攻击", "突击", "防御", "回避"],
             关联实例ID: 实例);
     }
 
