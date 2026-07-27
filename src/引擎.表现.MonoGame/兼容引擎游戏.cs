@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using 引擎.核心.存档;
 using 引擎.核心.状态;
 
 namespace 引擎.表现.MonoGame;
@@ -11,7 +12,8 @@ public sealed record 兼容引擎运行配置(
     string? 模组包目录 = null,
     string? 验收截图路径 = null,
     string? 验收报告路径 = null,
-    bool 执行片头实播 = false);
+    bool 跳过片头 = false,
+    bool 验收自动开始新游戏 = false);
 
 public sealed class 兼容引擎游戏 : Game
 {
@@ -19,23 +21,23 @@ public sealed class 兼容引擎游戏 : Game
     private readonly GraphicsDeviceManager 图形;
     private readonly 兼容引擎运行配置 配置;
     private readonly 输入边沿服务 输入服务 = new();
+    private readonly 主菜单像素布局 菜单布局 = 主菜单像素布局.建立();
+    private readonly 启动流程状态机 启动流程;
     private readonly List<Texture2D> 纹理资源 = [];
     private SpriteBatch? 图像批次;
-    private Texture2D? 黑色像素;
     private RenderTarget2D? 基准画布;
     private 模组表现资源库? 资源库;
     private 音频播放服务? 音频;
     private Windows片头播放器? 片头;
-    private Texture2D? R背景;
-    private Texture2D? 战场底图;
-    private Texture2D? R人物;
-    private Texture2D? 战场人物;
-    private readonly List<Texture2D> 招式动画帧 = [];
-    private readonly List<Texture2D> 召唤动画帧 = [];
-    private readonly 定时帧播放器 招式动画播放 = new(19, 100, true);
-    private readonly 定时帧播放器 召唤动画播放 = new(25, 100, true);
-    private Texture2D? 归档字模;
+    private Texture2D? 标题画面;
+    private Texture2D? 菜单画面;
+    private 游戏状态容器? 当前游戏;
+    private 游戏状态摘要? 新游戏摘要;
     private int 已更新帧数;
+    private int 上次菜单项目 = -1;
+    private string? 上次菜单提示;
+    private bool 已尝试打开片头;
+    private bool 自动新游戏已执行;
     private bool 截图已写;
     private bool 报告已写;
     private bool 片头打开成功;
@@ -56,6 +58,8 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         this.配置 = 配置;
+        启动流程 = new 启动流程状态机(
+            配置.跳过片头 || string.IsNullOrWhiteSpace(配置.模组包目录));
         图形 = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = 游戏画面规格.基准宽,
@@ -67,14 +71,12 @@ public sealed class 兼容引擎游戏 : Game
         TargetElapsedTime = 游戏画面规格.逻辑更新时间;
         IsMouseVisible = true;
         Window.AllowUserResizing = true;
-        Window.Title = "曹操传兼容引擎";
+        Window.Title = "新金庸群侠传2 - 曹操传兼容引擎";
     }
 
     protected override void LoadContent()
     {
         图像批次 = new SpriteBatch(GraphicsDevice);
-        黑色像素 = new Texture2D(GraphicsDevice, 1, 1);
-        黑色像素.SetData([Color.Black]);
         基准画布 = new RenderTarget2D(
             GraphicsDevice,
             游戏画面规格.基准宽,
@@ -88,29 +90,12 @@ public sealed class 兼容引擎游戏 : Game
         if (配置.模组包目录 is not null)
         {
             资源库 = new 模组表现资源库(配置.模组包目录);
-            R背景 = 建立并登记(资源库.读取R背景(0));
-            战场底图 = 建立并登记(资源库.读取战场底图(0));
-            R人物 = 建立并登记(
-                资源库.读取分帧图片("PMAPOBJ.e5", 0, 0, "Pmpalet.e5", 0, true));
-            战场人物 = 建立并登记(
-                资源库.读取分帧图片("UNIT_MOV.E5", 0, 0, "Spalet.e5", 0, true));
-            for (var i = 0; i < 19; i += 1)
-            {
-                招式动画帧.Add(建立并登记(资源库.读取动画主画面("Meff.e5", 3, i, 0)));
-            }
-
-            for (var i = 0; i < 25; i += 1)
-            {
-                召唤动画帧.Add(建立并登记(资源库.读取动画主画面("Mcall00.e5", 0, i, 0)));
-            }
-            归档字模 = 建立并登记(资源库.读取归档Font字模(0));
-
+            标题画面 = 建立并登记(资源库.读取Logo画面(0));
             音频 = new 音频播放服务(资源库);
             音频.加载第一阶段全部资源();
-            音频.播放音乐(2);
-            音频.播放音效(0, 音效播放模式.单次);
         }
 
+        刷新菜单画面();
         base.LoadContent();
     }
 
@@ -119,46 +104,29 @@ public sealed class 兼容引擎游戏 : Game
         已更新帧数 += 1;
         最近输入 = 输入服务.更新(读取输入());
         音频?.每帧更新();
-        招式动画播放.更新(gameTime.ElapsedGameTime);
-        召唤动画播放.更新(gameTime.ElapsedGameTime);
 
-        if (配置.执行片头实播
-            && 已更新帧数 == 10
-            && 资源库 is not null)
+        if (启动流程.阶段 == 启动画面阶段.片头)
         {
-            try
-            {
-                片头 = new Windows片头播放器();
-                var 路径 = 资源库.取得已核对文件路径(资源库.音频视频.片头视频.包内相对路径);
-                片头.打开并播放(
-                    路径,
-                    Window.Handle,
-                    游戏画面规格.基准宽,
-                    游戏画面规格.基准高);
-                片头打开成功 = true;
-            }
-            catch (Exception 异常)
-            {
-                片头错误 = $"{异常.GetType().Name}: {异常.Message}";
-            }
+            更新片头();
         }
-        else if (已更新帧数 == 12 && 片头 is not null)
+
+        var 动作 = 启动流程.处理输入(最近输入, 菜单布局);
+        if (启动流程.阶段 != 启动画面阶段.片头 && 片头 is not null)
         {
-            try
-            {
-                片头确认播放 = 片头.正在播放;
-            }
-            catch (Exception 异常)
-            {
-                片头错误 = $"{异常.GetType().Name}: {异常.Message}";
-            }
+            关闭片头();
         }
-        else if (已更新帧数 == 15 && 片头 is not null)
+
+        if (配置.验收自动开始新游戏
+            && !自动新游戏已执行
+            && 启动流程.阶段 == 启动画面阶段.主菜单
+            && 已更新帧数 >= 5)
         {
-            片头.跳过并关闭();
-            片头.Dispose();
-            片头 = null;
+            自动新游戏已执行 = true;
+            动作 = 启动流程.执行当前项目();
         }
+
+        执行动作(动作);
+        刷新菜单画面();
 
         if (配置.验收报告路径 is not null
             && !报告已写
@@ -180,9 +148,102 @@ public sealed class 兼容引擎游戏 : Game
         base.Update(gameTime);
     }
 
+    private void 更新片头()
+    {
+        if (!已尝试打开片头 && 已更新帧数 >= 2)
+        {
+            已尝试打开片头 = true;
+            if (资源库 is null)
+            {
+                启动流程.片头无法播放();
+                片头错误 = "没有提供MOD包，无法取得片头视频。";
+                return;
+            }
+
+            try
+            {
+                片头 = new Windows片头播放器();
+                var 路径 = 资源库.取得已核对文件路径(资源库.音频视频.片头视频.包内相对路径);
+                片头.打开并播放(
+                    路径,
+                    Window.Handle,
+                    游戏画面规格.基准宽,
+                    游戏画面规格.基准高);
+                片头打开成功 = true;
+            }
+            catch (Exception 异常)
+            {
+                片头错误 = $"{异常.GetType().Name}: {异常.Message}";
+                关闭片头();
+                启动流程.片头无法播放();
+                return;
+            }
+        }
+
+        if (片头 is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!片头确认播放)
+            {
+                片头确认播放 = 片头.正在播放;
+            }
+
+            if (片头.已自然结束())
+            {
+                关闭片头();
+                启动流程.片头自然结束();
+            }
+        }
+        catch (Exception 异常)
+        {
+            片头错误 = $"{异常.GetType().Name}: {异常.Message}";
+            关闭片头();
+            启动流程.片头无法播放();
+        }
+    }
+
+    private void 执行动作(启动流程动作 动作)
+    {
+        switch (动作)
+        {
+            case 启动流程动作.无:
+                return;
+            case 启动流程动作.开始新游戏:
+                建立新游戏();
+                return;
+            case 启动流程动作.退出游戏:
+                Exit();
+                return;
+            default:
+                throw new InvalidOperationException($"未知启动动作：{动作}");
+        }
+    }
+
+    private void 建立新游戏()
+    {
+        if (资源库 is null)
+        {
+            throw new InvalidOperationException("没有MOD包，不能建立新游戏。");
+        }
+
+        音频?.停止音乐();
+        音频?.停止音效();
+        var 状态 = 新游戏状态工厂.建立(
+            资源库.模组包,
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow);
+        游戏状态核对器.核对(状态, 资源库.模组包);
+        当前游戏 = new 游戏状态容器(状态);
+        新游戏摘要 = 游戏状态比较器.生成摘要(状态);
+    }
+
     protected override void Draw(GameTime gameTime)
     {
-        if (图像批次 is null || 黑色像素 is null || 基准画布 is null)
+        if (图像批次 is null || 基准画布 is null)
         {
             return;
         }
@@ -190,47 +251,14 @@ public sealed class 兼容引擎游戏 : Game
         GraphicsDevice.SetRenderTarget(基准画布);
         GraphicsDevice.Clear(Color.Black);
         图像批次.Begin(samplerState: SamplerState.PointClamp);
-        if (R背景 is not null)
+        if (标题画面 is not null)
         {
-            图像批次.Draw(R背景, new Rectangle(0, 0, 640, 400), Color.White);
+            图像批次.Draw(标题画面, new Rectangle(0, 40, 640, 400), Color.White);
         }
 
-        if (战场底图 is not null)
+        if (启动流程.阶段 == 启动画面阶段.主菜单 && 菜单画面 is not null)
         {
-            图像批次.Draw(
-                战场底图,
-                new Rectangle(320, 200, 320, 240),
-                new Rectangle(0, 0, 320, 240),
-                Color.White);
-        }
-
-        if (R人物 is not null)
-        {
-            图像批次.Draw(R人物, new Vector2(72, 300), Color.White);
-        }
-
-        if (战场人物 is not null)
-        {
-            图像批次.Draw(战场人物, new Vector2(360, 330), Color.White);
-        }
-
-        if (招式动画帧.Count > 0)
-        {
-            图像批次.Draw(招式动画帧[招式动画播放.当前帧], new Vector2(430, 300), Color.White);
-        }
-
-        if (召唤动画帧.Count > 0)
-        {
-            图像批次.Draw(
-                召唤动画帧[召唤动画播放.当前帧],
-                new Rectangle(500, 245, 120, 120),
-                Color.White);
-        }
-
-        图像批次.Draw(黑色像素, new Rectangle(0, 440, 640, 40), Color.White);
-        if (归档字模 is not null)
-        {
-            图像批次.Draw(归档字模, new Rectangle(16, 444, 32, 32), Color.White);
+            图像批次.Draw(菜单画面, Vector2.Zero, Color.White);
         }
 
         图像批次.End();
@@ -276,11 +304,42 @@ public sealed class 兼容引擎游戏 : Game
             逻辑位置 is not null);
     }
 
+    private void 刷新菜单画面()
+    {
+        if (启动流程.阶段 != 启动画面阶段.主菜单
+            || (上次菜单项目 == 启动流程.当前项目
+                && string.Equals(上次菜单提示, 启动流程.最近提示, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        上次菜单项目 = 启动流程.当前项目;
+        上次菜单提示 = 启动流程.最近提示;
+        if (菜单画面 is not null)
+        {
+            纹理资源.Remove(菜单画面);
+            菜单画面.Dispose();
+        }
+
+        菜单画面 = 建立并登记(
+            系统主菜单画面工厂.建立(
+                菜单布局,
+                启动流程.当前项目,
+                启动流程.最近提示));
+    }
+
     private Texture2D 建立并登记(已解码画面 画面)
     {
         var 纹理 = MonoGame纹理工厂.建立纹理(GraphicsDevice, 画面);
         纹理资源.Add(纹理);
         return 纹理;
+    }
+
+    private void 关闭片头()
+    {
+        片头?.跳过并关闭();
+        片头?.Dispose();
+        片头 = null;
     }
 
     private static void 写截图(RenderTarget2D 画布, string 路径)
@@ -295,40 +354,50 @@ public sealed class 兼容引擎游戏 : Game
     {
         var 路径 = Path.GetFullPath(配置.验收报告路径!);
         Directory.CreateDirectory(Path.GetDirectoryName(路径)!);
+        var 状态 = 当前游戏?.当前状态;
         var 报告 = new
         {
-            协议 = "MonoGame正式运行外壳验收/1",
+            协议 = "标题主菜单与新游戏验收/1",
             后端 = "WindowsDX",
-            基准画布 = new { 宽 = 640, 高 = 480, 常规画面高 = 440 },
-            固定逻辑毫秒 = 游戏画面规格.逻辑更新时间.TotalMilliseconds,
-            资源 = new
+            基准画布 = new { 宽 = 640, 高 = 480 },
+            启动 = new
             {
-                R背景 = R背景 is null ? null : new { R背景.Width, R背景.Height },
-                HM00 = 战场底图 is null ? null : new { 战场底图.Width, 战场底图.Height },
-                R人物 = R人物 is null ? null : new { R人物.Width, R人物.Height },
-                战场人物 = 战场人物 is null ? null : new { 战场人物.Width, 战场人物.Height },
-                招式动画 = 招式动画帧.Count == 0
-                    ? null
-                    : new { 招式动画帧[0].Width, 招式动画帧[0].Height, 帧数 = 招式动画帧.Count },
-                召唤动画 = 召唤动画帧.Count == 0
-                    ? null
-                    : new { 召唤动画帧[0].Width, 召唤动画帧[0].Height, 帧数 = 召唤动画帧.Count },
-                归档字模 = 归档字模 is null ? null : new { 归档字模.Width, 归档字模.Height },
+                当前阶段 = 启动流程.阶段.ToString(),
+                片头结束原因 = 启动流程.片头结束原因.ToString(),
+                片头打开成功,
+                片头确认播放,
+                片头错误,
             },
-            音频 = new
+            主菜单 = new
             {
-                已加载音乐 = 音频?.已加载音乐数 ?? 0,
-                已加载音效 = 音频?.已加载音效数 ?? 0,
-                已加载WAV格式 = 音频?.已加载WAV格式数 ?? 0,
-                当前音乐 = 音频?.当前音乐Track号,
-                当前音效 = 音频?.当前WAV编号,
+                标题 = "新金庸群侠传",
+                字体 = "9号宋体",
+                当前项目 = 启动流程.当前项目,
+                项目 = 启动流程状态机.菜单项目,
+                对话框像素 = 菜单布局.对话框,
+                按钮像素 = 菜单布局.按钮,
+                启动流程.最近提示,
             },
-            片头 = new
-            {
-                打开成功 = 片头打开成功,
-                确认进入播放状态 = 片头确认播放,
-                错误 = 片头错误,
-            },
+            新游戏 = 状态 is null || 新游戏摘要 is null
+                ? null
+                : new
+                {
+                    已建立 = true,
+                    新游戏摘要.状态SHA256,
+                    新游戏摘要.状态字节数,
+                    人物槽数 = 状态.队伍与人物.人物.Count,
+                    布尔变量数 = 状态.全局剧情.布尔变量.Length,
+                    整数变量数 = 状态.全局剧情.整数变量.Length,
+                    随机数表长度 = 状态.随机数.当前回合概率表.Length,
+                    剧本 = 状态.剧本解释器.剧本文件,
+                    场景 = 状态.剧本解释器.场景号,
+                    段 = 状态.剧本解释器.段号,
+                    命令 = 状态.剧本解释器.当前命令全局序号,
+                    状态音乐 = 状态.音频.背景音乐Track号,
+                    状态音效 = 状态.音频.当前WAV编号,
+                    实际播放音乐 = 音频?.当前音乐Track号,
+                    实际播放音效 = 音频?.当前WAV编号,
+                },
             输入 = new
             {
                 键盘鼠标已采样 = 最近输入 is not null,
@@ -349,7 +418,7 @@ public sealed class 兼容引擎游戏 : Game
     {
         if (disposing)
         {
-            片头?.Dispose();
+            关闭片头();
             音频?.Dispose();
             foreach (var 纹理 in 纹理资源)
             {
@@ -357,7 +426,6 @@ public sealed class 兼容引擎游戏 : Game
             }
 
             基准画布?.Dispose();
-            黑色像素?.Dispose();
             图像批次?.Dispose();
         }
 

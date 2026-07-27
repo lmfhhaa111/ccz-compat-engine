@@ -13,7 +13,8 @@ internal static class 程序入口
                 读取文本参数(args, "--模组包"),
                 读取文本参数(args, "--验收截图"),
                 读取文本参数(args, "--验收报告"),
-                args.Contains("--实播片头", StringComparer.Ordinal)));
+                args.Contains("--跳过片头", StringComparer.Ordinal),
+                args.Contains("--验收自动新游戏", StringComparer.Ordinal)));
         游戏.Run();
     }
 

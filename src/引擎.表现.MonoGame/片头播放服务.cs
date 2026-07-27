@@ -7,15 +7,7 @@ public enum 片头结束原因
     尚未结束,
     自然播放结束,
     玩家跳过,
-}
-
-public sealed class 片头流程控制器
-{
-    public 片头结束原因 结束原因 { get; private set; }
-    public bool 应进入主菜单 => 结束原因 != 片头结束原因.尚未结束;
-
-    public void 视频自然结束() => 结束原因 = 片头结束原因.自然播放结束;
-    public void 玩家跳过() => 结束原因 = 片头结束原因.玩家跳过;
+    无法播放,
 }
 
 public sealed class Windows片头播放器 : IDisposable

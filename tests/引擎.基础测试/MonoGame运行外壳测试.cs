@@ -136,15 +136,88 @@ public sealed class MonoGame运行外壳测试
     [Fact]
     public void 片头自然结束和跳过都只进入同一个主菜单出口()
     {
-        var 自然 = new 片头流程控制器();
-        var 跳过 = new 片头流程控制器();
+        var 自然 = new 启动流程状态机(false);
+        var 跳过 = new 启动流程状态机(false);
 
-        自然.视频自然结束();
-        跳过.玩家跳过();
+        自然.片头自然结束();
+        跳过.处理输入(
+            输入(新鼠标左键: true),
+            主菜单像素布局.建立());
 
-        Assert.True(自然.应进入主菜单);
-        Assert.True(跳过.应进入主菜单);
-        Assert.NotEqual(自然.结束原因, 跳过.结束原因);
+        Assert.Equal(启动画面阶段.主菜单, 自然.阶段);
+        Assert.Equal(启动画面阶段.主菜单, 跳过.阶段);
+        Assert.NotEqual(自然.片头结束原因, 跳过.片头结束原因);
+    }
+
+    [Fact]
+    public void 主菜单按九号宋体对话框单位固定成同一套像素()
+    {
+        var 布局 = 主菜单像素布局.建立();
+
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(218, 155, 204, 169), 布局.对话框);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(220, 181, 200, 141), 布局.客户区);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(232, 192, 176, 30), 布局.按钮[0]);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(232, 282, 176, 30), 布局.按钮[3]);
+    }
+
+    [Fact]
+    public void 键盘和鼠标都能选择闯荡江湖()
+    {
+        var 布局 = 主菜单像素布局.建立();
+        var 键盘流程 = new 启动流程状态机(true);
+        var 鼠标流程 = new 启动流程状态机(true);
+
+        var 键盘动作 = 键盘流程.处理输入(
+            输入(新按键: new HashSet<游戏输入键> { 游戏输入键.确认 }),
+            布局);
+        var 第一按钮 = 布局.按钮[0];
+        var 鼠标动作 = 鼠标流程.处理输入(
+            输入(
+                新鼠标左键: true,
+                X: 第一按钮.Center.X,
+                Y: 第一按钮.Center.Y),
+            布局);
+
+        Assert.Equal(启动流程动作.开始新游戏, 键盘动作);
+        Assert.Equal(启动流程动作.开始新游戏, 鼠标动作);
+        Assert.Equal(启动画面阶段.新游戏已经建立, 键盘流程.阶段);
+        Assert.Equal(启动画面阶段.新游戏已经建立, 鼠标流程.阶段);
+    }
+
+    [Fact]
+    public void 主菜单上下选择会循环且未完成项目不会误建新游戏()
+    {
+        var 布局 = 主菜单像素布局.建立();
+        var 流程 = new 启动流程状态机(true);
+
+        流程.处理输入(
+            输入(新按键: new HashSet<游戏输入键> { 游戏输入键.上 }),
+            布局);
+        Assert.Equal(3, 流程.当前项目);
+        流程.处理输入(
+            输入(新按键: new HashSet<游戏输入键> { 游戏输入键.下 }),
+            布局);
+        流程.处理输入(
+            输入(新按键: new HashSet<游戏输入键> { 游戏输入键.下 }),
+            布局);
+        var 动作 = 流程.处理输入(
+            输入(新按键: new HashSet<游戏输入键> { 游戏输入键.确认 }),
+            布局);
+
+        Assert.Equal(1, 流程.当前项目);
+        Assert.Equal(启动流程动作.无, 动作);
+        Assert.Equal(启动画面阶段.主菜单, 流程.阶段);
+        Assert.Contains("没有读取或改写任何存档", 流程.最近提示, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 九号宋体主菜单能生成透明叠加画面()
+    {
+        var 画面 = 系统主菜单画面工厂.建立(主菜单像素布局.建立(), 0, null);
+
+        Assert.Equal((640, 480), (画面.宽, 画面.高));
+        Assert.Equal(0, 画面.像素[0].透明度);
+        Assert.Contains(画面.像素, 像素 => 像素.透明度 > 0);
     }
 
     [Fact]
@@ -164,6 +237,7 @@ public sealed class MonoGame运行外壳测试
         var Meff = 资源.读取动画主画面("Meff.e5", 3, 0, 0);
         var Mcall = 资源.读取动画主画面("Mcall00.e5", 0, 0, 0);
         var 字模 = 资源.读取归档Font字模(0);
+        var 标题 = 资源.读取Logo画面(0);
 
         Assert.Equal((640, 400), (背景.宽, 背景.高));
         Assert.Equal((864, 1152), (战场.宽, 战场.高));
@@ -172,9 +246,24 @@ public sealed class MonoGame运行外壳测试
         Assert.True(Meff.宽 > 0 && Meff.高 > 0);
         Assert.Equal((240, 240), (Mcall.宽, Mcall.高));
         Assert.Equal((16, 16), (字模.宽, 字模.高));
+        Assert.Equal((640, 400), (标题.宽, 标题.高));
         Assert.Equal(12, 资源.音频视频.第一阶段音乐.Count);
         Assert.Equal(11, 资源.音频视频.第一阶段音效.Count);
         Assert.Equal(3, 资源.音频视频.音效格式验收样本.Count);
         Assert.Equal("资源/视频/logo.avi", 资源.音频视频.片头视频.包内相对路径);
     }
+
+    private static 输入边沿事件 输入(
+        IReadOnlySet<游戏输入键>? 新按键 = null,
+        bool 新鼠标左键 = false,
+        int X = 0,
+        int Y = 0) =>
+        new(
+            1,
+            新按键 ?? new HashSet<游戏输入键>(),
+            新鼠标左键,
+            false,
+            X,
+            Y,
+            true);
 }
