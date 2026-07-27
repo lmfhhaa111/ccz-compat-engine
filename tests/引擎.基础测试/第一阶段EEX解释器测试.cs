@@ -176,6 +176,89 @@ public sealed class 第一阶段EEX解释器测试
         Assert.True(自由R入口.状态.R剧情场景.自由R取得控制权);
     }
 
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void R00真实变量和人物属性按剧本操作符写入()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 初始 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 原智力 = 初始.队伍与人物.人物[0].智力;
+        var 第一场景 = 跑完当前场景(解释器, 初始);
+
+        Assert.Equal(剧本推进结果类型.场景结束, 第一场景.类型);
+        Assert.Equal(原智力 + 5, 第一场景.状态.队伍与人物.人物[0].智力);
+        Assert.Contains(
+            第一场景.状态.队伍与人物.人物[0].专属剧情状态,
+            项 => 项.名称 == "人物属性:2" && 项.值 == 10);
+        Assert.Contains(
+            第一场景.状态.全局剧情.全局兼容状态,
+            项 => 项.名称 == "布尔变量:451" && 项.值 == 1);
+        foreach (var 编号 in new[] { 4063, 4065, 4066, 4073, 4078, 4079, 4088 })
+        {
+            Assert.Contains(
+                第一场景.状态.全局剧情.全局兼容状态,
+                项 => 项.名称 == $"整数变量:{编号}" && 项.值 == 1);
+        }
+
+        Assert.Contains(
+            第一场景.状态.全局剧情.全局兼容状态,
+            项 => 项.名称 == "整数变量:4094" && 项.值 == 1);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void S00战前剧本直接建立真实九名敌军和全局规则()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var R状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        R状态 = 写扩展整数(R状态, 4094, 1);
+        R状态 = R状态 with
+        {
+            队伍与人物 = R状态.队伍与人物 with
+            {
+                当前队伍人物号 = [0],
+                人物 = R状态.队伍与人物.人物
+                    .Select((人物, 位置) => 位置 == 0
+                        ? 人物 with { 加入状态 = 人物加入状态.已加入 }
+                        : 人物)
+                    .ToArray(),
+            },
+        };
+        var S状态 = 解释器.装入剧本(
+            R状态,
+            new 剧本请求(剧本类别.S战场, 0),
+            "测试真实S00战前");
+        var 结果 = 跑完当前场景(解释器, S状态);
+        if (结果.类型 != 剧本推进结果类型.场景结束)
+        {
+            throw new Xunit.Sdk.XunitException(结果.状态.错误与诊断.最近错误说明);
+        }
+
+        var 敌军 = 结果.状态.战场.单位
+            .Where(项 => 项.阵营 is 战场阵营.敌军 or 战场阵营.援军)
+            .ToArray();
+        Assert.Equal(9, 敌军.Length);
+        Assert.Contains(敌军, 项 => 项.静态人物号 == 3 && 项.坐标 == new 坐标(7, 3));
+        Assert.Contains(敌军, 项 => 项.静态人物号 == 209 && 项.坐标 == new 坐标(8, 11));
+        Assert.Contains(
+            结果.状态.战场.临时全局值,
+            项 => 项.名称 == "最大回合数" && 项.值 == 20);
+        Assert.Equal("战场展示完成", 结果.状态.战场.阶段);
+        游戏状态核对器.核对(结果.状态, 模组);
+    }
+
     private static 剧本推进结果 跑完当前场景(
         第一阶段EEX解释器 解释器,
         游戏状态 初始)
@@ -206,5 +289,20 @@ public sealed class 第一阶段EEX解释器测试
     {
         var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
         return string.IsNullOrWhiteSpace(路径) ? null : 只读模组包.打开(路径);
+    }
+
+    private static 游戏状态 写扩展整数(游戏状态 状态, int 编号, int 值)
+    {
+        var 名称 = $"整数变量:{编号}";
+        return 状态 with
+        {
+            全局剧情 = 状态.全局剧情 with
+            {
+                全局兼容状态 = 状态.全局剧情.全局兼容状态
+                    .Where(项 => 项.名称 != 名称)
+                    .Append(new 命名整数状态(名称, 值))
+                    .ToArray(),
+            },
+        };
     }
 }
