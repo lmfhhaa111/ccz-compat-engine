@@ -23,7 +23,12 @@ esac
   --no-restore \
   -o "$publish_dir"
 
-source_mod="$root_dir/已转换模组/新金庸群侠传2"
+source_mod="${1:-$root_dir/已转换模组/新金庸群侠传2}"
+if [[ ! -d "$source_mod" ]]; then
+  echo "缺少已经核对的转换MOD包目录：$source_mod" >&2
+  exit 1
+fi
+source_mod="$(cd "$source_mod" && pwd)"
 target_mod="$publish_dir/模组/新金庸群侠传2"
 if [[ ! -f "$source_mod/模组清单.json" ]]; then
   echo "缺少已经核对的转换MOD包：$source_mod" >&2
@@ -32,3 +37,4 @@ fi
 
 mkdir -p "$target_mod"
 cp -R "$source_mod"/. "$target_mod"/
+cp "$root_dir/docs/第一版试玩说明.md" "$publish_dir/试玩说明.md"
