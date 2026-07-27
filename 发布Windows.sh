@@ -20,6 +20,8 @@ esac
   -c Release \
   -r win-x64 \
   --self-contained true \
+  -p:DebugSymbols=false \
+  -p:DebugType=None \
   --no-restore \
   -o "$publish_dir"
 
