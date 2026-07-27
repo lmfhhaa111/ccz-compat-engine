@@ -330,6 +330,18 @@ public enum 战场阵营
     援军,
 }
 
+public static class 战场阵营关系
+{
+    public static bool 属于我方(战场阵营 阵营) =>
+        阵营 is 战场阵营.我军 or 战场阵营.友军;
+
+    public static bool 属于敌方(战场阵营 阵营) =>
+        阵营 is 战场阵营.敌军 or 战场阵营.援军;
+
+    public static bool 同一方(战场阵营 左, 战场阵营 右) =>
+        属于我方(左) == 属于我方(右);
+}
+
 public enum 战斗结果
 {
     未结束,

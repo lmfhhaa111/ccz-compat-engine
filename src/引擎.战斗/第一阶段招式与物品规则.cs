@@ -93,7 +93,8 @@ public sealed class 第一阶段招式与物品规则
             throw new InvalidOperationException($"{招式.名称}需要{招式.MP消耗}MP。");
         }
 
-        if (施法者.阵营 == 首目标.阵营 || !在招式施法范围(招式号, 施法者.坐标, 首目标.坐标))
+        if (战场阵营关系.同一方(施法者.阵营, 首目标.阵营)
+            || !在招式施法范围(招式号, 施法者.坐标, 首目标.坐标))
         {
             throw new InvalidOperationException("招式首目标的阵营或距离不合法。");
         }
@@ -210,7 +211,7 @@ public sealed class 第一阶段招式与物品规则
             throw new NotSupportedException($"第一场战斗只核对了71类恢复药，{物品.名称}不是该类型。");
         }
 
-        if (使用者.阵营 != 目标.阵营
+        if (!战场阵营关系.同一方(使用者.阵营, 目标.阵营)
             || Math.Abs(使用者.坐标.X - 目标.坐标.X)
                 + Math.Abs(使用者.坐标.Y - 目标.坐标.Y) > 1)
         {
@@ -351,7 +352,7 @@ public sealed class 第一阶段招式与物品规则
         return 单位
             .Select((目标, 位置) => (目标, 位置))
             .Where(项 => 项.目标.在场
-                && 项.目标.阵营 != 施法者.阵营
+                && !战场阵营关系.同一方(项.目标.阵营, 施法者.阵营)
                 && 目标格.Contains(项.目标.坐标))
             .Select(项 => 项.位置)
             .ToArray();

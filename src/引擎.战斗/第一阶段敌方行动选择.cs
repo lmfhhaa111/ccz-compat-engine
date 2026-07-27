@@ -40,7 +40,7 @@ public sealed class 第一阶段敌方行动选择
     {
         var 全部单位 = 状态.战场.单位;
         var 对手 = 全部单位
-            .Where(项 => 项.在场 && 项.阵营 == 战场阵营.我军)
+            .Where(项 => 项.在场 && 战场阵营关系.属于我方(项.阵营))
             .OrderBy(项 => 项.记录号)
             .ToArray();
         if (对手.Length == 0)

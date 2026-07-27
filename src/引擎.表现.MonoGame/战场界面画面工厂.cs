@@ -42,7 +42,7 @@ public static class 战场界面画面工厂
                 单位.坐标.Y * 格边长 + 2,
                 格边长 - 4,
                 格边长 - 4);
-            var 颜色 = 单位.阵营 == 战场阵营.我军
+            var 颜色 = 战场阵营关系.属于我方(单位.阵营)
                 ? (单位.可以行动 ? DrawingColor.DeepSkyBlue : DrawingColor.SteelBlue)
                 : DrawingColor.IndianRed;
             using var 刷 = new SolidBrush(DrawingColor.FromArgb(225, 颜色));
