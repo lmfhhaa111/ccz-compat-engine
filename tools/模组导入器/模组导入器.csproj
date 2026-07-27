@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/引擎.导入/引擎.导入.csproj" />
+    <ProjectReference Include="../../src/引擎.数据/引擎.数据.csproj" />
+  </ItemGroup>
+</Project>

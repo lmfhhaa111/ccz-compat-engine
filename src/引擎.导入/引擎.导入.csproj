@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../引擎.数据/引擎.数据.csproj" />
+  </ItemGroup>
+</Project>

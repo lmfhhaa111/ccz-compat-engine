@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/引擎.剧本/引擎.剧本.csproj" />
+    <Project Path="src/引擎.导入/引擎.导入.csproj" />
+    <Project Path="src/引擎.战斗/引擎.战斗.csproj" />
+    <Project Path="src/引擎.数据/引擎.数据.csproj" />
+    <Project Path="src/引擎.核心/引擎.核心.csproj" />
+    <Project Path="src/引擎.游戏/引擎.游戏.csproj" />
+    <Project Path="src/引擎.表现.MonoGame/引擎.表现.MonoGame.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/引擎.基础测试/引擎.基础测试.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/模组导入器/模组导入器.csproj" />
+  </Folder>
+</Solution>

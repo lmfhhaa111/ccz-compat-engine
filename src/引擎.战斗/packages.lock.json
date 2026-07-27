@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net9.0": {
+      "引擎.数据": {
+        "type": "Project"
+      },
+      "引擎.核心": {
+        "type": "Project",
+        "dependencies": {
+          "引擎.数据": "[1.0.0, )"
+        }
+      }
+    },
+    "net9.0/win-x64": {}
+  }
+}

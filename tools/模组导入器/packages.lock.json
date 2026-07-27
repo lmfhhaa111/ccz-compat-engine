@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net9.0": {
+      "引擎.导入": {
+        "type": "Project",
+        "dependencies": {
+          "引擎.数据": "[1.0.0, )"
+        }
+      },
+      "引擎.数据": {
+        "type": "Project"
+      }
+    }
+  }
+}
