@@ -275,13 +275,16 @@ public sealed class 第一阶段EEX解释器测试
         var 解释器 = new 第一阶段EEX解释器(模组);
         var 初始 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
         var 原智力 = 初始.队伍与人物.人物[0].智力;
+        var 原长期智力 = 人物长期能力计算器.读取人物长期值(
+            初始.队伍与人物.人物[0],
+            2);
         var 第一场景 = 跑完当前场景(解释器, 初始);
 
         Assert.Equal(剧本推进结果类型.场景结束, 第一场景.类型);
         Assert.Equal(原智力 + 5, 第一场景.状态.队伍与人物.人物[0].智力);
         Assert.Contains(
             第一场景.状态.队伍与人物.人物[0].专属剧情状态,
-            项 => 项.名称 == "人物属性:2" && 项.值 == 10);
+            项 => 项.名称 == "人物属性:2" && 项.值 == 原长期智力 + 10);
         Assert.Contains(
             第一场景.状态.全局剧情.全局兼容状态,
             项 => 项.名称 == "布尔变量:451" && 项.值 == 1);
@@ -616,7 +619,13 @@ public sealed class 第一阶段EEX解释器测试
     private static 只读模组包? 打开真实模组包()
     {
         var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
-        return string.IsNullOrWhiteSpace(路径) ? null : 只读模组包.打开(路径);
+        if (string.IsNullOrWhiteSpace(路径))
+        {
+            throw new InvalidOperationException(
+                "未设置E5_TEST_PACKAGE_DIR，真实模组测试没有执行。");
+        }
+
+        return 只读模组包.打开(路径);
     }
 
     private static 游戏状态 写扩展整数(游戏状态 状态, int 编号, int 值)

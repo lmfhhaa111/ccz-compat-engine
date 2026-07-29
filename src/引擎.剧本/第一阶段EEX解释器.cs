@@ -58,10 +58,20 @@ public sealed record 剧本段条件结果(
 public sealed partial class 第一阶段EEX解释器
 {
     private readonly 只读模组包 模组;
+    private readonly 当前版本战斗常量 战斗常量;
 
     public 第一阶段EEX解释器(只读模组包 模组)
     {
         this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
+        战斗常量 = 模组.读取已核对Json<当前版本战斗常量>(
+            "数据/当前版本战斗常量.json");
+        if (!string.Equals(
+                战斗常量.协议,
+                当前版本战斗常量表.协议,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("当前版本战斗常量协议不匹配。");
+        }
     }
 
     internal EEX剧本 取得当前剧本(游戏状态 状态) =>
@@ -1239,6 +1249,9 @@ public sealed partial class 第一阶段EEX解释器
                     return (状态, false, "单挑系统还没有给出胜负，不能提前完成等待。");
                 }
 
+                // 原引擎把单挑结果写回保留整数变量4084，后续EEX正是读取
+                // 这个变量来分别执行失败、胜利和平手剧情。
+                状态 = 写整数变量(状态, 4084, 状态.单挑.结果码.Value);
                 break;
             default:
                 return (状态, false, $"不能完成等待类型{状态.剧本解释器.等待类型}。");

@@ -11,4 +11,8 @@ fi
 
 "$dotnet" restore "$root_dir/曹操传兼容引擎.slnx" --locked-mode
 "$dotnet" build "$root_dir/曹操传兼容引擎.slnx" -c Release --no-restore
-"$dotnet" test "$root_dir/曹操传兼容引擎.slnx" -c Release --no-build
+"$dotnet" test "$root_dir/曹操传兼容引擎.slnx" \
+  -c Release \
+  --no-build \
+  --filter "类别!=真实模组"
+"$root_dir/验证当前模组.sh"

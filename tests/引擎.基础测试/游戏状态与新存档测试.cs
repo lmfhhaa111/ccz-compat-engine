@@ -269,7 +269,13 @@ public sealed class 游戏状态与新存档测试
     private static 只读模组包? 打开真实模组包()
     {
         var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
-        return string.IsNullOrWhiteSpace(路径) ? null : 只读模组包.打开(路径);
+        if (string.IsNullOrWhiteSpace(路径))
+        {
+            throw new InvalidOperationException(
+                "未设置E5_TEST_PACKAGE_DIR，真实模组测试没有执行。");
+        }
+
+        return 只读模组包.打开(路径);
     }
 
     private static string 新测试目录() =>

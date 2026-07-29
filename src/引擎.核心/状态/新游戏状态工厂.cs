@@ -24,9 +24,24 @@ public static class 新游戏状态工厂
         var 第一条命令 = 遍历命令(R00).First();
         var R00摘要 = 模组.清单.原始文件.Single(
             项 => string.Equals(项.相对路径, "R_00.EEX", StringComparison.OrdinalIgnoreCase)).SHA256;
+        var 战斗常量 = 模组.读取已核对Json<当前版本战斗常量>(
+            "数据/当前版本战斗常量.json");
+        if (!string.Equals(
+                战斗常量.协议,
+                当前版本战斗常量表.协议,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("当前版本战斗常量协议不匹配。");
+        }
+        var 五维修正 = 战斗常量.人物初始五维修正.ToDictionary(
+            项 => 项.人物号,
+            项 => 项.五项修正);
         var 人物 = 模组.DATA.人物
             .OrderBy(项 => 项.人物号)
-            .Select(项 => 建立人物(项, 模组.DATA.职业详细[项.职业号]))
+            .Select(项 => 建立人物(
+                项,
+                模组.DATA.职业详细[项.职业号],
+                五维修正.GetValueOrDefault(项.人物号)))
             .ToArray();
         var 状态 = new 游戏状态(
             new 身份与版本状态(
@@ -181,7 +196,10 @@ public static class 新游戏状态工厂
         return 状态;
     }
 
-    private static 人物运行状态 建立人物(DATA人物 人物, DATA职业详细 职业) =>
+    private static 人物运行状态 建立人物(
+        DATA人物 人物,
+        DATA职业详细 职业,
+        IReadOnlyList<int>? 五维修正) =>
         new(
             人物.人物号,
             人物加入状态.未加入,
@@ -201,7 +219,18 @@ public static class 新游戏状态工厂
             建立装备(人物.初始武器号),
             建立装备(人物.初始防具号),
             建立装备(人物.初始辅助物品号),
-            []);
+            Enumerable.Range(0, 5)
+                .Select(位置 => new 命名整数状态(
+                    $"人物属性:{位置}",
+                    人物长期能力计算器.计算正常值(
+                        人物,
+                        职业,
+                        人物.初始级别,
+                        位置)
+                    + (五维修正 is not null && 位置 < 五维修正.Count
+                        ? 五维修正[位置]
+                        : 0)))
+                .ToArray());
 
     private static 装备运行状态 建立装备(byte 物品号) =>
         new(物品号 == byte.MaxValue ? null : 物品号, 0, 0);
