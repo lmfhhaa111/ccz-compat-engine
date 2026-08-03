@@ -5,6 +5,20 @@ namespace 引擎.基础测试;
 public sealed class MonoGame运行外壳测试
 {
     [Fact]
+    public void 剧情延时每个五十毫秒逻辑更新推进一格()
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(50), 游戏画面规格.逻辑更新时间);
+        Assert.Equal(1, 游戏画面规格.每次逻辑更新推进兼容时间格);
+
+        const int 原始延时参数 = 5;
+        var 剩余兼容时间格 = 原始延时参数 * 2;
+        var 实际毫秒 = 剩余兼容时间格
+            * 游戏画面规格.每次逻辑更新推进兼容时间格
+            * 游戏画面规格.逻辑更新时间.TotalMilliseconds;
+        Assert.Equal(500, 实际毫秒);
+    }
+
+    [Fact]
     public void 鼠标使用与画面相同的整数倍和黑边()
     {
         var 布局 = 逻辑画布.计算布局(1366, 768);
