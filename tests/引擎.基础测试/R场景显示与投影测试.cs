@@ -1,4 +1,5 @@
 using 引擎.核心.状态;
+using 引擎.数据.当前版本;
 using 引擎.表现.MonoGame;
 
 namespace 引擎.基础测试;
@@ -31,6 +32,29 @@ public sealed class R场景显示与投影测试
     }
 
     [Fact]
+    public void 战场视口使用原始四十八像素格并跟随光标()
+    {
+        var 视口 = 战场视口布局.以光标为中心(new 坐标(7, 14), 18, 24);
+
+        Assert.Equal((40, 456, 640, 480), (视口.地图像素X, 视口.地图像素Y, 视口.宽, 视口.高));
+        Assert.Equal(new 坐标(7, 14), 视口.画布转地图格(320, 240, 18, 24));
+        Assert.Equal((296, 216), 视口.地图格转画布(new 坐标(7, 14)));
+    }
+
+    [Fact]
+    public void 当前程序S形象表和Unit条目换算固定()
+    {
+        var 规则 = 当前版本S人物显示规则.建立();
+
+        Assert.Equal(1024, 规则.人物S特殊形象号.Count);
+        Assert.Equal(0, 规则.人物S特殊形象号[0]);
+        Assert.Equal(35, 规则.人物S特殊形象号[202]);
+        Assert.Equal(34, 规则.人物S特殊形象号[204]);
+        Assert.Equal(338, 当前版本S人物显示规则.计算UNIT条目号(35, 0, 2));
+        Assert.Equal(337, 当前版本S人物显示规则.计算UNIT条目号(34, 0, 2));
+    }
+
+    [Fact]
     [Trait("类别", "真实模组")]
     public void 转换包带有完整人物形象表并能读取福威镖局人物帧()
     {
@@ -56,6 +80,26 @@ public sealed class R场景显示与投影测试
                     向右.像素[y * 48 + 47 - x]);
             }
         }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 转换包能按当前程序形象表读取首战真实人物()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径))
+        {
+            return;
+        }
+
+        var 资源 = new 模组表现资源库(路径);
+        var 主角 = 资源.读取战场人物待机帧(0, 18, 0, 0, 0, 0);
+        var 镖师 = 资源.读取战场人物待机帧(204, 16, 2, 2, 1, 0);
+
+        Assert.Equal((48, 48), (主角.宽, 主角.高));
+        Assert.Equal((48, 48), (镖师.宽, 镖师.高));
+        Assert.Contains(主角.像素, 项 => 项.透明度 > 0);
+        Assert.Contains(镖师.像素, 项 => 项.透明度 > 0);
     }
 
     [Fact]

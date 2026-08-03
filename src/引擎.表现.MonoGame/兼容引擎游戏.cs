@@ -38,6 +38,7 @@ public sealed class 兼容引擎游戏 : Game
     private readonly 启动流程状态机 启动流程;
     private readonly List<Texture2D> 纹理资源 = [];
     private readonly Dictionary<Guid, Texture2D> R人物纹理 = [];
+    private readonly Dictionary<int, Texture2D> 战场人物纹理 = [];
     private readonly HashSet<string> 已保存验收画面 = new(StringComparer.Ordinal);
     private readonly int[] 自动R路线 =
     [
@@ -58,6 +59,9 @@ public sealed class 兼容引擎游戏 : Game
     private Texture2D? 剧情界面;
     private Texture2D? 战场底图;
     private Texture2D? 战场界面;
+    private Texture2D? 单挑界面;
+    private Texture2D? 单挑我方人物;
+    private Texture2D? 单挑敌方人物;
     private 游戏状态容器? 当前游戏;
     private 第一阶段EEX解释器? 剧本解释器;
     private 自由R事件派发器? 自由R派发器;
@@ -83,6 +87,8 @@ public sealed class 兼容引擎游戏 : Game
     private int? 已同步音乐;
     private int? 已同步音效;
     private string R人物纹理签名 = "";
+    private string 战场人物纹理签名 = "";
+    private string 单挑纹理签名 = "";
     private bool 自由R需要刷新;
     private bool 自由R正在无点击刷新;
     private bool 自由R正在点击;
@@ -94,6 +100,10 @@ public sealed class 兼容引擎游戏 : Game
     private string? 最后保存路径;
     private string? 读档来源路径;
     private string? 存档提示;
+    private int? 战斗动画记录号;
+    private int 战斗动画开始帧;
+    private string? 战斗消息;
+    private int 战斗消息截止帧;
 
     public 兼容引擎游戏(int? 自动退出帧 = null)
         : this(new 兼容引擎运行配置(自动退出帧))
@@ -160,6 +170,24 @@ public sealed class 兼容引擎游戏 : Game
         已更新帧数 += 1;
         最近输入 = 输入服务.更新(读取输入());
         音频?.每帧更新();
+        if (战斗消息 is not null && 已更新帧数 >= 战斗消息截止帧)
+        {
+            战斗消息 = null;
+            if (当前游戏?.当前状态.战场.进行中 == true)
+            {
+                刷新战场画面();
+            }
+        }
+
+        if (战斗动画记录号 is not null)
+        {
+            if (已更新帧数 - 战斗动画开始帧 >= 20)
+            {
+                战斗动画记录号 = null;
+            }
+
+            刷新战场人物纹理();
+        }
 
         if (启动流程.阶段 == 启动画面阶段.片头)
         {
@@ -184,7 +212,8 @@ public sealed class 兼容引擎游戏 : Game
         执行动作(动作);
         if (当前游戏 is not null
             && (最近输入.新按键.Contains(游戏输入键.保存)
-                || 最近输入.新鼠标右键))
+                || 最近输入.新鼠标右键
+                && !当前游戏.当前状态.战场.进行中))
         {
             保存当前游戏("玩家手动保存");
         }
@@ -566,8 +595,18 @@ public sealed class 兼容引擎游戏 : Game
                     if (剧本结果.状态.单挑.结果码 is null)
                     {
                         更新选择位置(等待.选项.Count);
+                        var 鼠标选择 = 最近输入!.新鼠标左键 && 最近输入.鼠标在画布内
+                            ? 单挑界面画面工厂.命中选项(
+                                最近输入.鼠标逻辑X,
+                                最近输入.鼠标逻辑Y)
+                            : null;
+                        if (鼠标选择 is int 选择位置)
+                        {
+                            剧情当前选择 = 选择位置;
+                        }
+
                         if (最近输入!.新按键.Contains(游戏输入键.确认)
-                            || 最近输入.新鼠标左键
+                            || 鼠标选择 is not null
                             || 配置.验收自动完整路线)
                         {
                             var 选择 = 配置.验收自动完整路线
@@ -853,29 +892,37 @@ public sealed class 兼容引擎游戏 : Game
 
             if (最近输入.新鼠标左键
                 && 最近输入.鼠标在画布内
-                && 最近输入.鼠标逻辑X < 360)
+                && 战场界面画面工厂.命中菜单(
+                    最近输入.鼠标逻辑X,
+                    最近输入.鼠标逻辑Y,
+                    菜单.Count) is null)
             {
-                var 目标 = new 坐标(
-                    最近输入.鼠标逻辑X / 20,
-                    最近输入.鼠标逻辑Y / 20);
-                var 原光标 = 新状态.界面与输入.战场光标;
-                新状态 = 战斗控制器.移动光标(
-                    新状态,
-                    目标.X - 原光标.X,
-                    目标.Y - 原光标.Y);
-                新状态 = 战斗控制器.确认(新状态);
+                var 视口 = 当前战场视口(新状态);
+                var 目标 = 视口.画布转地图格(
+                    最近输入.鼠标逻辑X,
+                    最近输入.鼠标逻辑Y,
+                    18,
+                    24);
+                if (目标 is not null)
+                {
+                    var 原光标 = 新状态.界面与输入.战场光标;
+                    新状态 = 战斗控制器.移动光标(
+                        新状态,
+                        目标.X - 原光标.X,
+                        目标.Y - 原光标.Y);
+                    新状态 = 战斗控制器.确认(新状态);
+                }
             }
             else if (最近输入.新鼠标左键
-                     && 最近输入.鼠标在画布内
-                     && 最近输入.鼠标逻辑X >= 376
-                     && 最近输入.鼠标逻辑X < 621)
+                     && 最近输入.鼠标在画布内)
             {
-                var 菜单位置 = (最近输入.鼠标逻辑Y - 174) / 28;
-                if (最近输入.鼠标逻辑Y >= 174
-                    && 菜单位置 >= 0
-                    && 菜单位置 < 菜单.Count)
+                var 菜单位置 = 战场界面画面工厂.命中菜单(
+                    最近输入.鼠标逻辑X,
+                    最近输入.鼠标逻辑Y,
+                    菜单.Count);
+                if (菜单位置 is int 位置)
                 {
-                    var 项 = 菜单[菜单位置];
+                    var 项 = 菜单[位置];
                     新状态 = 战斗控制器.选择待执行动作(新状态, 项.类型, 项.编号);
                 }
             }
@@ -917,11 +964,19 @@ public sealed class 兼容引擎游戏 : Game
             {
                 新状态 = 战斗控制器.取消选择(新状态);
             }
+            else if (最近输入.新鼠标右键)
+            {
+                新状态 = 战斗控制器.取消选择(新状态);
+            }
         }
 
         if (!ReferenceEquals(新状态, 状态))
         {
             var 动作已经完成 = 战斗动作已经完成(状态, 新状态);
+            if (动作已经完成)
+            {
+                记录战斗反馈(状态, 新状态);
+            }
             当前游戏.替换(新状态);
             if (动作已经完成
                 && S战场派发器 is not null
@@ -1003,6 +1058,48 @@ public sealed class 兼容引擎游戏 : Game
             原 => 原.可以行动
                 && 新单位.TryGetValue(原.记录号, out var 新)
                 && !新.可以行动);
+    }
+
+    private void 记录战斗反馈(游戏状态 原状态, 游戏状态 新状态)
+    {
+        var 新单位 = 新状态.战场.单位.ToDictionary(项 => 项.记录号);
+        var 行动者 = 原状态.战场.当前选择记录号 is int 玩家记录号
+            ? 原状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 玩家记录号)
+            : 原状态.战场.单位.FirstOrDefault(
+                原 => 原.可以行动
+                    && 战场阵营关系.属于敌方(原.阵营)
+                    && 新单位.TryGetValue(原.记录号, out var 新)
+                    && !新.可以行动);
+        if (行动者 is null)
+        {
+            return;
+        }
+
+        var 姓名 = 原状态.队伍与人物.人物[行动者.静态人物号].姓名;
+        var 受伤 = 原状态.战场.单位
+            .Where(原 => 新单位.TryGetValue(原.记录号, out var 新) && 新.HP < 原.HP)
+            .Select(原 =>
+            {
+                var 新 = 新单位[原.记录号];
+                var 目标姓名 = 原状态.队伍与人物.人物[原.静态人物号].姓名;
+                return $"{目标姓名}受到{原.HP - 新.HP}点伤害";
+            })
+            .ToArray();
+        if (受伤.Length > 0)
+        {
+            战斗消息 = $"{姓名}出手，{string.Join("，", 受伤)}";
+            战斗动画记录号 = 行动者.记录号;
+            战斗动画开始帧 = 已更新帧数;
+        }
+        else
+        {
+            var 新行动者 = 新单位[行动者.记录号];
+            战斗消息 = 新行动者.坐标 != 行动者.坐标
+                ? $"{姓名}移动到（{新行动者.坐标.X},{新行动者.坐标.Y}）并结束行动"
+                : $"{姓名}结束行动";
+        }
+
+        战斗消息截止帧 = 已更新帧数 + 90;
     }
 
     private List<战斗菜单项> 建立战斗菜单(游戏状态 状态)
@@ -1167,6 +1264,42 @@ public sealed class 兼容引擎游戏 : Game
                 剧情当前选择,
                 姓名输入,
                 提示));
+        刷新单挑画面();
+    }
+
+    private void 刷新单挑画面()
+    {
+        if (资源库 is null || 当前游戏 is null || 剧本结果?.等待?.类型 != 剧本等待类型.单挑)
+        {
+            return;
+        }
+
+        var 状态 = 当前游戏.当前状态;
+        if (状态.单挑.我方人物号 is not int 我方号 || 状态.单挑.敌方人物号 is not int 敌方号)
+        {
+            return;
+        }
+
+        var 我方姓名 = 状态.队伍与人物.人物[我方号].姓名;
+        var 敌方姓名 = 状态.队伍与人物.人物[敌方号].姓名;
+        替换纹理(
+            ref 单挑界面,
+            单挑界面画面工厂.建立(
+                状态,
+                我方姓名,
+                敌方姓名,
+                剧情当前选择,
+                剧本结果.等待.文字));
+        var 签名 = $"{我方号}/{敌方号}/{状态.R剧情场景.背景原编号}";
+        if (签名 == 单挑纹理签名)
+        {
+            return;
+        }
+
+        单挑纹理签名 = 签名;
+        var 调色板号 = Math.Clamp(状态.R剧情场景.背景原编号, 0, 231);
+        替换纹理(ref 单挑我方人物, 资源库.读取R人物帧(我方号, 1, 0, 0, 调色板号));
+        替换纹理(ref 单挑敌方人物, 资源库.读取R人物帧(敌方号, 3, 0, 0, 调色板号));
     }
 
     private void 刷新R人物纹理()
@@ -1214,12 +1347,99 @@ public sealed class 兼容引擎游戏 : Game
             return;
         }
 
-        var 菜单文字 = 建立战斗菜单(当前游戏.当前状态)
+        if (资源库 is null || 战斗控制器 is null)
+        {
+            return;
+        }
+
+        var 状态 = 当前游戏.当前状态;
+        var 菜单文字 = 建立战斗菜单(状态)
             .Select(项 => 项.文字)
             .ToArray();
+        IReadOnlyList<坐标> 可移动格 = [];
+        IReadOnlyList<坐标> 可选目标格 = [];
+        if (状态.战场.当前选择记录号 is not null)
+        {
+            if (状态.战场.玩家待执行动作 is null)
+            {
+                可移动格 = 战斗控制器.取得当前行动者可移动格(状态);
+            }
+            else
+            {
+                可选目标格 = 战斗控制器.取得当前可选目标格(状态);
+            }
+        }
+
+        var 视口 = 当前战场视口(状态);
+        刷新战场人物纹理();
         替换纹理(
             ref 战场界面,
-            战场界面画面工厂.建立(当前游戏.当前状态, 菜单文字));
+            战场界面画面工厂.建立(
+                状态,
+                视口,
+                资源库,
+                菜单文字,
+                可移动格,
+                可选目标格,
+                战斗消息));
+    }
+
+    private static 战场视口布局 当前战场视口(游戏状态 状态) =>
+        战场视口布局.以光标为中心(状态.界面与输入.战场光标, 18, 24);
+
+    private void 刷新战场人物纹理()
+    {
+        if (资源库 is null || 当前游戏 is null)
+        {
+            return;
+        }
+
+        var 状态 = 当前游戏.当前状态;
+        var 待机动画步 = (已更新帧数 / 18) % 2;
+        var 攻击动画帧 = Math.Clamp((已更新帧数 - 战斗动画开始帧) / 4, 0, 3);
+        var 在场 = 状态.战场.单位.Where(项 => 项.在场).OrderBy(项 => 项.记录号).ToArray();
+        var 签名 = string.Join(
+            ";",
+            在场.Select(项 => $"{项.记录号}/{项.静态人物号}/{项.职业号}/{项.阵营}/{项.朝向}/"
+                + (项.记录号 == 战斗动画记录号 ? $"攻击{攻击动画帧}" : $"待机{待机动画步}")));
+        if (签名 == 战场人物纹理签名)
+        {
+            return;
+        }
+
+        foreach (var 纹理 in 战场人物纹理.Values)
+        {
+            纹理资源.Remove(纹理);
+            纹理.Dispose();
+        }
+
+        战场人物纹理.Clear();
+        战场人物纹理签名 = 签名;
+        foreach (var 单位 in 在场)
+        {
+            var 阵营槽 = 单位.阵营 switch
+            {
+                战场阵营.我军 => 0,
+                战场阵营.友军 => 1,
+                _ => 2,
+            };
+            var 画面 = 单位.记录号 == 战斗动画记录号
+                ? 资源库.读取战场人物攻击帧(
+                    单位.静态人物号,
+                    单位.职业号,
+                    阵营槽,
+                    单位.朝向,
+                    攻击动画帧,
+                    状态.战场.地图号)
+                : 资源库.读取战场人物待机帧(
+                    单位.静态人物号,
+                    单位.职业号,
+                    阵营槽,
+                    单位.朝向,
+                    待机动画步,
+                    状态.战场.地图号);
+            战场人物纹理[单位.记录号] = 建立并登记(画面);
+        }
     }
 
     private void 替换纹理(ref Texture2D? 目标, 已解码画面 画面)
@@ -1257,12 +1477,34 @@ public sealed class 兼容引擎游戏 : Game
 
         if (当前游戏 is not null)
         {
-            if (当前游戏.当前状态.战场.进行中
-                && 当前游戏.当前状态.战场.阶段 != "战前剧本")
+            var 状态 = 当前游戏.当前状态;
+            var 显示战场 = 状态.战场.进行中 && 状态.战场.阶段 != "战前剧本";
+            var 显示单挑 = 状态.单挑.进行中
+                && 剧本结果?.等待?.类型 == 剧本等待类型.单挑;
+            if (显示战场)
             {
                 if (战场底图 is not null)
                 {
-                    图像批次.Draw(战场底图, new Rectangle(0, 0, 360, 480), Color.White);
+                    var 视口 = 当前战场视口(状态);
+                    图像批次.Draw(
+                        战场底图,
+                        new Rectangle(0, 0, 视口.宽, 视口.高),
+                        new Rectangle(视口.地图像素X, 视口.地图像素Y, 视口.宽, 视口.高),
+                        Color.White);
+                    foreach (var 单位 in 状态.战场.单位
+                                 .Where(项 => 项.在场 && 战场人物纹理.ContainsKey(项.记录号))
+                                 .OrderBy(项 => 项.坐标.Y)
+                                 .ThenBy(项 => 项.坐标.X))
+                    {
+                        var (x, y) = 视口.地图格转画布(单位.坐标);
+                        var 正在攻击 = 单位.记录号 == 战斗动画记录号;
+                        图像批次.Draw(
+                            战场人物纹理[单位.记录号],
+                            正在攻击
+                                ? new Rectangle(x - 8, y - 8, 64, 64)
+                                : new Rectangle(x, y, 48, 48),
+                            单位.可以行动 ? Color.White : new Color(150, 150, 150));
+                    }
                 }
 
                 if (战场界面 is not null)
@@ -1281,7 +1523,9 @@ public sealed class 兼容引擎游戏 : Game
                         游戏画面规格.R背景高),
                     Color.White);
                 foreach (var 对象 in 当前游戏.当前状态.R剧情场景.对象
-                             .Where(项 => 项.可见 && R人物纹理.ContainsKey(项.对象ID))
+                             .Where(项 => !显示单挑
+                                 && 项.可见
+                                 && R人物纹理.ContainsKey(项.对象ID))
                              .OrderBy(项 => R场景投影.地图格转画布(项.坐标).Y)
                              .ThenBy(项 => R场景投影.地图格转画布(项.坐标).X))
                 {
@@ -1293,10 +1537,27 @@ public sealed class 兼容引擎游戏 : Game
                 }
             }
 
-            if ((当前游戏.当前状态.战场.阶段 == "战前剧本"
-                || 当前游戏.当前状态.战场.事件扫描中)
+            if (显示单挑)
+            {
+                if (单挑我方人物 is not null)
+                {
+                    图像批次.Draw(单挑我方人物, new Rectangle(74, 120, 144, 192), Color.White);
+                }
+
+                if (单挑敌方人物 is not null)
+                {
+                    图像批次.Draw(单挑敌方人物, new Rectangle(422, 120, 144, 192), Color.White);
+                }
+
+                if (单挑界面 is not null)
+                {
+                    图像批次.Draw(单挑界面, Vector2.Zero, Color.White);
+                }
+            }
+            else if ((状态.战场.阶段 == "战前剧本"
+                || 状态.战场.事件扫描中)
                 && 剧情界面 is not null
-                || !当前游戏.当前状态.战场.进行中 && 剧情界面 is not null)
+                || !状态.战场.进行中 && 剧情界面 is not null)
             {
                 图像批次.Draw(剧情界面, Vector2.Zero, Color.White);
             }
@@ -1429,7 +1690,12 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         string? 文件名 = null;
-        if (当前游戏 is null && 启动流程.阶段 == 启动画面阶段.主菜单)
+        if (当前游戏?.当前状态.单挑.进行中 == true
+            && 剧本结果?.等待?.类型 == 剧本等待类型.单挑)
+        {
+            文件名 = $"单挑_背景{当前游戏.当前状态.单挑.背景号:D2}.png";
+        }
+        else if (当前游戏 is null && 启动流程.阶段 == 启动画面阶段.主菜单)
         {
             文件名 = "主菜单.png";
         }

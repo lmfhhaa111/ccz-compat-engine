@@ -1,6 +1,7 @@
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.战斗;
+using 引擎.表现.MonoGame;
 
 namespace 引擎.基础测试;
 
@@ -94,6 +95,28 @@ public sealed class 第一阶段单挑系统测试
         var 异常 = Assert.Throws<InvalidOperationException>(
             () => 第一阶段单挑系统.提交选择(状态, 1));
         Assert.Contains("不足3点", 异常.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 单挑有独立可操作画面和四个鼠标招式按钮()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 状态 = 建立田伯光单挑(模组);
+        var 画面 = 单挑界面画面工厂.建立(状态, "金权", "田伯光", 1, null);
+
+        Assert.Equal((640, 480), (画面.宽, 画面.高));
+        Assert.Equal(0, 单挑界面画面工厂.命中选项(120, 380));
+        Assert.Equal(1, 单挑界面画面工厂.命中选项(230, 380));
+        Assert.Equal(2, 单挑界面画面工厂.命中选项(345, 380));
+        Assert.Equal(3, 单挑界面画面工厂.命中选项(455, 380));
+        Assert.Null(单挑界面画面工厂.命中选项(20, 20));
+        Assert.Contains(画面.像素, 项 => 项.透明度 > 0);
     }
 
     private static 游戏状态 建立田伯光单挑(只读模组包 模组)

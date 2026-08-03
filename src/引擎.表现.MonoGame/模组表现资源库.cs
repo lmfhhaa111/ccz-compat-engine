@@ -27,12 +27,21 @@ public sealed class 模组表现资源库
         {
             throw new InvalidDataException("当前版本R人物显示规则不完整。");
         }
+
+        S人物显示 = 模组包.读取已核对Json<S人物显示规则>(
+            "数据/当前版本S人物显示规则.json");
+        if (S人物显示.协议 != 当前版本S人物显示规则.协议
+            || S人物显示.人物S特殊形象号.Count != 1024)
+        {
+            throw new InvalidDataException("当前版本S人物显示规则不完整。");
+        }
     }
 
     public 只读模组包 模组包 { get; }
     public E5资源索引 资源索引 { get; }
     public 第一阶段音频视频资源清单 音频视频 { get; }
     public R人物显示规则 R人物显示 { get; }
+    public S人物显示规则 S人物显示 { get; }
 
     public E5资源索引项 取得资源(string 来源文件, int? 条目号)
     {
@@ -165,6 +174,81 @@ public sealed class 模组表现资源库
             调色板号,
             true);
         return 归一朝向 is 1 or 3 ? 水平翻转(画面) : 画面;
+    }
+
+    public 已解码画面 读取战场人物待机帧(
+        int 人物号,
+        int 职业号,
+        int 阵营槽,
+        int 朝向,
+        int 动画步,
+        int 调色板号)
+    {
+        if (人物号 < 0 || 人物号 >= S人物显示.人物S特殊形象号.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(人物号));
+        }
+
+        var 条目号 = 当前版本S人物显示规则.计算UNIT条目号(
+            S人物显示.人物S特殊形象号[人物号],
+            职业号,
+            阵营槽);
+        var 归一朝向 = ((朝向 % 4) + 4) % 4;
+        var 帧号 = 归一朝向 switch
+        {
+            0 => 2 + Math.Abs(动画步) % 2,
+            2 => Math.Abs(动画步) % 2,
+            _ => 4 + Math.Abs(动画步) % 2,
+        };
+        var 资源 = 取得资源("UNIT_MOV.E5", 条目号);
+        var 帧数 = 读取整数属性(资源, "帧数");
+        if (帧号 >= 帧数)
+        {
+            帧号 = Math.Min(帧数 - 1, 归一朝向 == 0 ? 2 : 0);
+        }
+
+        var 画面 = 读取分帧图片(
+            "UNIT_MOV.E5",
+            条目号,
+            帧号,
+            "Spalet.e5",
+            调色板号,
+            true);
+        return 归一朝向 == 3 ? 水平翻转(画面) : 画面;
+    }
+
+    public 已解码画面 读取战场人物攻击帧(
+        int 人物号,
+        int 职业号,
+        int 阵营槽,
+        int 朝向,
+        int 动画步,
+        int 调色板号)
+    {
+        if (人物号 < 0 || 人物号 >= S人物显示.人物S特殊形象号.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(人物号));
+        }
+
+        var 条目号 = 当前版本S人物显示规则.计算UNIT条目号(
+            S人物显示.人物S特殊形象号[人物号],
+            职业号,
+            阵营槽);
+        var 归一朝向 = ((朝向 % 4) + 4) % 4;
+        var 帧号 = 归一朝向 switch
+        {
+            0 => 4 + Math.Abs(动画步) % 4,
+            2 => Math.Abs(动画步) % 4,
+            _ => 8 + Math.Abs(动画步) % 4,
+        };
+        var 画面 = 读取分帧图片(
+            "UNIT_ATK.E5",
+            条目号,
+            帧号,
+            "Spalet.e5",
+            调色板号,
+            true);
+        return 归一朝向 == 3 ? 水平翻转(画面) : 画面;
     }
 
     private static 已解码画面 水平翻转(已解码画面 原图)
