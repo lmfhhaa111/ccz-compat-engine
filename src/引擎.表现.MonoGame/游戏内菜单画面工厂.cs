@@ -26,6 +26,7 @@ public static class 游戏内菜单画面工厂
         已解码画面 工具栏,
         bool 显示工具栏,
         bool 功能按钮可用,
+        bool 保存按钮可用,
         游戏内菜单状态 菜单,
         int 画布宽 = 游戏画面规格.基准宽,
         int 画布高 = 游戏画面规格.基准高)
@@ -35,7 +36,7 @@ public static class 游戏内菜单画面工厂
         画笔.Clear(DrawingColor.Transparent);
         if (显示工具栏)
         {
-            画工具栏(画笔, 状态, 工具栏, 功能按钮可用, 画布宽);
+            画工具栏(画笔, 状态, 工具栏, 功能按钮可用, 保存按钮可用, 画布宽);
         }
         if (菜单.已打开)
         {
@@ -50,6 +51,7 @@ public static class 游戏内菜单画面工厂
         游戏状态? 状态,
         已解码画面 工具栏,
         bool 功能按钮可用,
+        bool 保存按钮可用,
         int 画布宽)
     {
         using var 工具栏位图 = 转为位图(工具栏);
@@ -67,7 +69,12 @@ public static class 游戏内菜单画面工厂
             画笔.DrawLine(亮边, 框.Left, 框.Top, 框.Right - 1, 框.Top);
             画笔.DrawLine(暗边, 框.Right - 1, 框.Top, 框.Right - 1, 框.Bottom - 1);
             画笔.DrawLine(暗边, 框.Right - 1, 框.Bottom - 1, 框.Left, 框.Bottom - 1);
-            var 启用 = i == 0 || 功能按钮可用;
+            var 启用 = i switch
+            {
+                0 => true,
+                1 => 保存按钮可用,
+                _ => 功能按钮可用,
+            };
             if (启用)
             {
                 画笔.DrawImage(工具栏位图, new DrawingRectangle(框.X + 2, 框.Y + 1, 24, 28), i * 24, 0, 24, 28, GraphicsUnit.Pixel);

@@ -33,6 +33,8 @@ public static class 战场界面画面工厂
 {
     private const int 主菜单项高 = 29;
     private const int 子菜单项高 = 28;
+    public static DrawingColor 原版移动范围色 { get; } = DrawingColor.FromArgb(128, 0, 0, 255);
+    public static DrawingColor 原版攻击范围色 { get; } = DrawingColor.FromArgb(128, 255, 0, 0);
 
     public static 已解码画面 建立(
         游戏状态 状态,
@@ -125,25 +127,31 @@ public static class 战场界面画面工厂
         IReadOnlyList<坐标>? 可移动格,
         IReadOnlyList<坐标>? 可选目标格)
     {
+        var 目标格 = (可选目标格 ?? []).ToHashSet();
         foreach (var 格 in 可移动格 ?? [])
         {
+            if (目标格.Contains(格))
+            {
+                continue;
+            }
+
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            using var 刷 = new SolidBrush(DrawingColor.FromArgb(76, 35, 135, 220));
-            画笔.FillRectangle(刷, x + 1, y + 1, Math.Max(1, 宽 - 2), Math.Max(1, 高 - 2));
+            using var 刷 = new SolidBrush(原版移动范围色);
+            画笔.FillRectangle(刷, x, y, 宽, 高);
         }
 
-        foreach (var 格 in 可选目标格 ?? [])
+        foreach (var 格 in 目标格)
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            using var 刷 = new SolidBrush(DrawingColor.FromArgb(104, 235, 74, 55));
-            画笔.FillRectangle(刷, x + 1, y + 1, Math.Max(1, 宽 - 2), Math.Max(1, 高 - 2));
+            using var 刷 = new SolidBrush(原版攻击范围色);
+            画笔.FillRectangle(刷, x, y, 宽, 高);
         }
 
         foreach (var 路径格 in 状态.战场.当前移动路径)
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(路径格);
-            using var 路径刷 = new SolidBrush(DrawingColor.FromArgb(72, 80, 220, 120));
-            画笔.FillRectangle(路径刷, x + 1, y + 1, Math.Max(1, 宽 - 2), Math.Max(1, 高 - 2));
+            using var 路径刷 = new SolidBrush(DrawingColor.FromArgb(64, 0, 0, 255));
+            画笔.FillRectangle(路径刷, x, y, 宽, 高);
         }
 
         if (状态.战场.当前选择记录号 is int 记录号)
@@ -152,13 +160,13 @@ public static class 战场界面画面工厂
             if (选中 is not null)
             {
                 var (x, y, 宽, 高) = 视口.地图格转画布矩形(选中.坐标);
-                using var 选择笔 = new Pen(DrawingColor.DeepSkyBlue, 2);
+                using var 选择笔 = new Pen(DrawingColor.Blue, 2);
                 画笔.DrawRectangle(选择笔, x + 1, y + 1, Math.Max(1, 宽 - 2), Math.Max(1, 高 - 2));
             }
         }
 
         var (光标X, 光标Y, 光标宽, 光标高) = 视口.地图格转画布矩形(状态.界面与输入.战场光标);
-        using var 光标笔 = new Pen(DrawingColor.RoyalBlue, 2);
+        using var 光标笔 = new Pen(DrawingColor.Blue, 2);
         画笔.DrawRectangle(
             光标笔,
             光标X + 1,
