@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net9.0-windows7.0": {
+      "引擎.对照": {
+        "type": "Project"
+      }
+    },
+    "net9.0-windows7.0/win-x64": {}
+  }
+}

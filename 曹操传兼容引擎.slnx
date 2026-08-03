@@ -5,6 +5,7 @@
     <Project Path="src/引擎.战斗/引擎.战斗.csproj" />
     <Project Path="src/引擎.数据/引擎.数据.csproj" />
     <Project Path="src/引擎.核心/引擎.核心.csproj" />
+    <Project Path="src/引擎.对照/引擎.对照.csproj" />
     <Project Path="src/引擎.游戏/引擎.游戏.csproj" />
     <Project Path="src/引擎.表现.MonoGame/引擎.表现.MonoGame.csproj" />
   </Folder>
@@ -15,5 +16,6 @@
   <Folder Name="/tools/">
     <Project Path="tools/完整路线验收器/完整路线验收器.csproj" />
     <Project Path="tools/模组导入器/模组导入器.csproj" />
+    <Project Path="tools/原版自动对照器/原版自动对照器.csproj" />
   </Folder>
 </Solution>

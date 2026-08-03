@@ -796,6 +796,9 @@
           "引擎.核心": "[1.0.0, )"
         }
       },
+      "引擎.对照": {
+        "type": "Project"
+      },
       "引擎.战斗": {
         "type": "Project",
         "dependencies": {
