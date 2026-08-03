@@ -8,16 +8,37 @@ using DrawingRectangle = System.Drawing.Rectangle;
 
 namespace 引擎.表现.MonoGame;
 
+public enum 战场菜单页面
+{
+    主菜单,
+    招式,
+    道具,
+}
+
+public sealed record 战场菜单显示项(
+    string 名称,
+    string 图标,
+    bool 可用,
+    string? 效果 = null,
+    string? 消耗 = null);
+
+public sealed record 战场菜单显示状态(
+    战场菜单页面 页面,
+    IReadOnlyList<战场菜单显示项> 项目,
+    int 当前选择,
+    int 当前MP,
+    int 最大MP);
+
 public static class 战场界面画面工厂
 {
-    public static DrawingRectangle 取得菜单区域(战场视口布局 视口) =>
-        new(视口.总画布宽 - 202, 视口.画布Y + 14, 194, 318);
+    private const int 主菜单项高 = 29;
+    private const int 子菜单项高 = 28;
 
     public static 已解码画面 建立(
         游戏状态 状态,
         战场视口布局 视口,
         模组表现资源库 资源库,
-        IReadOnlyList<string>? 行动菜单 = null,
+        战场菜单显示状态? 行动菜单 = null,
         IReadOnlyList<坐标>? 可移动格 = null,
         IReadOnlyList<坐标>? 可选目标格 = null,
         string? 战斗消息 = null)
@@ -31,7 +52,7 @@ public static class 战场界面画面工厂
         绘制格线和选择(画笔, 状态, 视口, 可移动格, 可选目标格);
         绘制单位血条(画笔, 状态, 视口, 资源库);
         绘制状态栏(画笔, 状态, 视口, 战斗消息);
-        绘制行动菜单(画笔, 视口, 行动菜单);
+        绘制行动菜单(画笔, 状态, 视口, 行动菜单);
         绘制光标人物资料(画笔, 状态, 视口, 资源库);
         绘制胜负(画笔, 状态, 视口);
         return 转为画面(位图);
@@ -40,19 +61,61 @@ public static class 战场界面画面工厂
     public static int? 命中菜单(
         int 画布X,
         int 画布Y,
-        int 项目数,
-        战场视口布局 视口)
+        游戏状态 状态,
+        战场视口布局 视口,
+        战场菜单显示状态? 菜单)
     {
-        var 菜单区域 = 取得菜单区域(视口);
-        if (项目数 <= 0 || !菜单区域.Contains(画布X, 画布Y))
+        if (菜单 is null || 菜单.项目.Count == 0)
         {
             return null;
         }
 
-        var 顶部 = 菜单区域.Top + 30;
-        const int 项高 = 30;
+        var 菜单区域 = 取得菜单区域(状态, 视口, 菜单);
+        if (!菜单区域.Contains(画布X, 画布Y))
+        {
+            return null;
+        }
+
+        var 顶部 = 菜单.页面 == 战场菜单页面.主菜单
+            ? 菜单区域.Top + 5
+            : 菜单区域.Top + 58;
+        var 项高 = 菜单.页面 == 战场菜单页面.主菜单 ? 主菜单项高 : 子菜单项高;
         var 位置 = (画布Y - 顶部) / 项高;
-        return 画布Y >= 顶部 && 位置 >= 0 && 位置 < 项目数 ? 位置 : null;
+        return 画布Y >= 顶部 && 位置 >= 0 && 位置 < 菜单.项目.Count ? 位置 : null;
+    }
+
+    public static DrawingRectangle 取得菜单区域(
+        游戏状态 状态,
+        战场视口布局 视口,
+        战场菜单显示状态 菜单)
+    {
+        var 行动者 = 状态.战场.当前选择记录号 is int 记录号
+            ? 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 记录号 && 项.在场)
+            : null;
+        var 人物位置 = 行动者 is null
+            ? (X: 视口.画布X, Y: 视口.画布Y, 宽: 48, 高: 48)
+            : 视口.地图格转画布矩形(行动者.坐标);
+        var 人物框 = new DrawingRectangle(
+            人物位置.X,
+            人物位置.Y,
+            人物位置.宽,
+            人物位置.高);
+        var 宽 = 菜单.页面 == 战场菜单页面.主菜单 ? 134 : 370;
+        var 高 = 菜单.页面 == 战场菜单页面.主菜单
+            ? 菜单.项目.Count * 主菜单项高 + 10
+            : 菜单.项目.Count * 子菜单项高 + 66;
+        var x = 人物框.Right + 8;
+        if (x + 宽 > 视口.总画布宽 - 8)
+        {
+            x = 人物框.Left - 宽 - 8;
+        }
+
+        x = Math.Clamp(x, 8, Math.Max(8, 视口.总画布宽 - 宽 - 8));
+        var y = Math.Clamp(
+            人物框.Top,
+            视口.画布Y + 8,
+            Math.Max(视口.画布Y + 8, 视口.总画布高 - 高 - 8));
+        return new DrawingRectangle(x, y, 宽, 高);
     }
 
     private static void 绘制格线和选择(
@@ -76,19 +139,6 @@ public static class 战场界面画面工厂
             画笔.FillRectangle(刷, x + 1, y + 1, Math.Max(1, 宽 - 2), Math.Max(1, 高 - 2));
         }
 
-        using var 格线 = new Pen(DrawingColor.FromArgb(65, 255, 255, 255));
-        for (var x = 0; x <= 视口.地图格宽; x += 1)
-        {
-            var 画布X = 视口.地图列边界转画布(x);
-            画笔.DrawLine(格线, 画布X, 视口.画布Y, 画布X, 视口.画布Y + 视口.画布高);
-        }
-
-        for (var y = 0; y <= 视口.地图格高; y += 1)
-        {
-            var 画布Y = 视口.地图行边界转画布(y);
-            画笔.DrawLine(格线, 视口.画布X, 画布Y, 视口.画布X + 视口.画布宽, 画布Y);
-        }
-
         foreach (var 路径格 in 状态.战场.当前移动路径)
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(路径格);
@@ -108,7 +158,7 @@ public static class 战场界面画面工厂
         }
 
         var (光标X, 光标Y, 光标宽, 光标高) = 视口.地图格转画布矩形(状态.界面与输入.战场光标);
-        using var 光标笔 = new Pen(DrawingColor.Gold, 2);
+        using var 光标笔 = new Pen(DrawingColor.RoyalBlue, 2);
         画笔.DrawRectangle(
             光标笔,
             光标X + 1,
@@ -182,44 +232,150 @@ public static class 战场界面画面工厂
 
     private static void 绘制行动菜单(
         Graphics 画笔,
+        游戏状态 状态,
         战场视口布局 视口,
-        IReadOnlyList<string>? 行动菜单)
+        战场菜单显示状态? 行动菜单)
     {
-        if (行动菜单 is null || 行动菜单.Count == 0)
+        if (行动菜单 is null || 行动菜单.项目.Count == 0)
         {
             return;
         }
 
-        using var 背景 = new SolidBrush(DrawingColor.FromArgb(238, 5, 14, 24));
-        using var 边框 = new Pen(DrawingColor.FromArgb(230, 205, 225, 245), 2);
-        var 菜单区域 = 取得菜单区域(视口);
+        var 菜单区域 = 取得菜单区域(状态, 视口, 行动菜单);
+        using var 背景 = new SolidBrush(DrawingColor.FromArgb(246, 246, 242));
+        using var 内框 = new Pen(DrawingColor.FromArgb(180, 180, 180));
+        using var 暗边 = new Pen(DrawingColor.FromArgb(85, 85, 85), 2);
         画笔.FillRectangle(背景, 菜单区域);
-        画笔.DrawRectangle(边框, 菜单区域);
-        using var 标题字体 = new Font("SimSun", 10, FontStyle.Bold, GraphicsUnit.Point);
-        using var 项目字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
-        TextRenderer.DrawText(
-            画笔,
-            "选择行动",
-            标题字体,
-            new DrawingRectangle(菜单区域.X + 12, 菜单区域.Y + 5, 170, 23),
-            DrawingColor.Gold,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-        for (var i = 0; i < 行动菜单.Count; i += 1)
+        画笔.DrawRectangle(暗边, 菜单区域);
+        画笔.DrawRectangle(
+            内框,
+            菜单区域.X + 3,
+            菜单区域.Y + 3,
+            菜单区域.Width - 6,
+            菜单区域.Height - 6);
+        if (行动菜单.页面 == 战场菜单页面.主菜单)
         {
+            绘制主行动菜单(画笔, 菜单区域, 行动菜单);
+        }
+        else
+        {
+            绘制招式或道具菜单(画笔, 菜单区域, 行动菜单);
+        }
+    }
+
+    private static void 绘制主行动菜单(
+        Graphics 画笔,
+        DrawingRectangle 菜单区域,
+        战场菜单显示状态 菜单)
+    {
+        using var 字体 = new Font("SimSun", 11, FontStyle.Regular, GraphicsUnit.Point);
+        using var 图标字体 = new Font("SimSun", 9, FontStyle.Bold, GraphicsUnit.Point);
+        using var 内框 = new Pen(DrawingColor.FromArgb(180, 180, 180));
+        for (var i = 0; i < 菜单.项目.Count; i += 1)
+        {
+            var 项 = 菜单.项目[i];
             var 框 = new DrawingRectangle(
-                菜单区域.X + 10,
-                菜单区域.Y + 30 + i * 30,
-                174,
-                25);
-            using var 菜单刷 = new SolidBrush(DrawingColor.FromArgb(235, 35, 67, 95));
-            画笔.FillRectangle(菜单刷, 框);
+                菜单区域.X + 5,
+                菜单区域.Y + 5 + i * 主菜单项高,
+                菜单区域.Width - 10,
+                主菜单项高 - 1);
+            if (i == 菜单.当前选择)
+            {
+                using var 选择刷 = new SolidBrush(DrawingColor.FromArgb(218, 232, 248));
+                using var 选择框 = new Pen(DrawingColor.FromArgb(40, 88, 155), 2);
+                画笔.FillRectangle(选择刷, 框);
+                画笔.DrawRectangle(选择框, 框);
+            }
+            else
+            {
+                画笔.DrawLine(内框, 框.Left, 框.Bottom, 框.Right, 框.Bottom);
+            }
+
+            var 图标框 = new DrawingRectangle(框.X + 4, 框.Y + 3, 22, 22);
+            using var 图标刷 = new SolidBrush(项.可用
+                ? DrawingColor.FromArgb(218, 226, 205)
+                : DrawingColor.FromArgb(225, 225, 225));
+            画笔.FillRectangle(图标刷, 图标框);
+            画笔.DrawRectangle(Pens.Gray, 图标框);
             TextRenderer.DrawText(
                 画笔,
-                行动菜单[i],
-                项目字体,
-                框,
-                DrawingColor.White,
+                项.图标,
+                图标字体,
+                图标框,
+                项.可用 ? DrawingColor.FromArgb(70, 75, 45) : DrawingColor.Gray,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(
+                画笔,
+                项.名称,
+                字体,
+                new DrawingRectangle(框.X + 34, 框.Y, 框.Width - 38, 框.Height),
+                项.可用 ? DrawingColor.Black : DrawingColor.FromArgb(160, 160, 160),
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    private static void 绘制招式或道具菜单(
+        Graphics 画笔,
+        DrawingRectangle 菜单区域,
+        战场菜单显示状态 菜单)
+    {
+        using var 字体 = new Font("SimSun", 10, FontStyle.Regular, GraphicsUnit.Point);
+        using var 粗体 = new Font("SimSun", 10, FontStyle.Bold, GraphicsUnit.Point);
+        using var 内框 = new Pen(DrawingColor.FromArgb(180, 180, 180));
+        var 标题 = 菜单.页面 == 战场菜单页面.招式 ? "招式" : "道具";
+        TextRenderer.DrawText(
+            画笔,
+            标题,
+            粗体,
+            new DrawingRectangle(菜单区域.X + 10, 菜单区域.Y + 8, 46, 20),
+            DrawingColor.Black,
+            TextFormatFlags.VerticalCenter);
+        if (菜单.页面 == 战场菜单页面.招式)
+        {
+            var 最大MP = Math.Max(1, 菜单.最大MP);
+            var MP比例 = Math.Clamp(菜单.当前MP / (float)最大MP, 0, 1);
+            var 条 = new DrawingRectangle(菜单区域.X + 58, 菜单区域.Y + 10, 160, 16);
+            画笔.FillRectangle(Brushes.DimGray, 条);
+            画笔.FillRectangle(
+                Brushes.Gold,
+                条.X + 2,
+                条.Y + 2,
+                (int)Math.Round((条.Width - 4) * MP比例),
+                条.Height - 4);
+            TextRenderer.DrawText(
+                画笔,
+                $"MP  {菜单.当前MP}/{菜单.最大MP}",
+                粗体,
+                new DrawingRectangle(条.X, 条.Y - 1, 条.Width, 条.Height + 2),
+                DrawingColor.Black,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+
+        var 表头Y = 菜单区域.Y + 34;
+        画笔.DrawRectangle(内框, 菜单区域.X + 7, 表头Y, 菜单区域.Width - 14, 23);
+        TextRenderer.DrawText(画笔, 标题 + "名", 粗体, new DrawingRectangle(菜单区域.X + 12, 表头Y, 142, 23), DrawingColor.Black, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, "效果", 粗体, new DrawingRectangle(菜单区域.X + 160, 表头Y, 140, 23), DrawingColor.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, 菜单.页面 == 战场菜单页面.招式 ? "MP" : "数量", 粗体, new DrawingRectangle(菜单区域.Right - 62, 表头Y, 50, 23), DrawingColor.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+        for (var i = 0; i < 菜单.项目.Count; i += 1)
+        {
+            var 项 = 菜单.项目[i];
+            var 框 = new DrawingRectangle(
+                菜单区域.X + 7,
+                菜单区域.Y + 58 + i * 子菜单项高,
+                菜单区域.Width - 14,
+                子菜单项高);
+            if (i == 菜单.当前选择)
+            {
+                using var 选择刷 = new SolidBrush(DrawingColor.FromArgb(218, 232, 248));
+                画笔.FillRectangle(选择刷, 框);
+                画笔.DrawRectangle(Pens.RoyalBlue, 框);
+            }
+
+            var 颜色 = 项.可用 ? DrawingColor.Black : DrawingColor.FromArgb(155, 155, 155);
+            TextRenderer.DrawText(画笔, 项.名称, 字体, new DrawingRectangle(框.X + 5, 框.Y, 140, 框.Height), 颜色, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(画笔, 项.效果 ?? "", 字体, new DrawingRectangle(框.X + 150, 框.Y, 140, 框.Height), 颜色, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(画笔, 项.消耗 ?? "", 字体, new DrawingRectangle(框.Right - 55, 框.Y, 48, 框.Height), 颜色, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
     }
 
