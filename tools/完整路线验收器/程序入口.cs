@@ -25,7 +25,9 @@ internal static class 程序入口
                 启动读档路径: 读取文本参数(args, "--启动读档"),
                 验收稳定后保存: args.Contains(
                     "--验收稳定后保存",
-                    StringComparer.Ordinal)));
+                    StringComparer.Ordinal),
+                验收开场截图路径: 读取文本参数(args, "--验收开场截图"),
+                验收画面截图目录: 读取文本参数(args, "--验收画面截图目录")));
         游戏.Run();
     }
 

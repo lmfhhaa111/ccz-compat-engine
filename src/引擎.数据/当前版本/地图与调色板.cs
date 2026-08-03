@@ -7,7 +7,8 @@ public sealed record 变长索引画面(
     int 高,
     byte[] 已存画面字节,
     int 缺少尾部字节数,
-    byte[] 多余原始尾部);
+    byte[] 多余原始尾部,
+    string 原始像素排列);
 
 public sealed record R场景逻辑图(
     int 逻辑图号,

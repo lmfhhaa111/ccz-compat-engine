@@ -65,6 +65,42 @@ public sealed class 第一阶段EEX解释器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void 南汉末年开场使用原游戏同一张骑兵背景()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        for (var 场景号 = 1; 场景号 <= 2; 场景号 += 1)
+        {
+            var 完成 = 跑完当前场景(解释器, 状态);
+            Assert.Equal(剧本推进结果类型.场景结束, 完成.类型);
+            状态 = 解释器.开始场景(
+                完成.状态,
+                场景号 + 1,
+                触发来源: "核对开场骑兵背景");
+        }
+
+        var 结果 = 解释器.推进(状态);
+        for (var i = 0; i < 100 && 结果.等待?.文字?.StartsWith("南汉末年", StringComparison.Ordinal) != true; i += 1)
+        {
+            var 等待 = 结果.等待
+                ?? throw new Xunit.Sdk.XunitException($"到达开场文字前意外停止：{结果.类型}");
+            结果 = 解释器.推进(结果.状态, 建立普通测试输入(等待));
+        }
+
+        Assert.Equal(剧本等待类型.文字, 结果.等待!.类型);
+        Assert.StartsWith("南汉末年", 结果.等待.文字, StringComparison.Ordinal);
+        Assert.Equal(R背景类别.外场景, 结果.状态.R剧情场景.背景类别);
+        Assert.Equal(9, 结果.状态.R剧情场景.背景原编号);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 延时状态回读后与不中断路线停在同一个文字边界()
     {
         var 模组 = 打开真实模组包();
@@ -197,7 +233,7 @@ public sealed class 第一阶段EEX解释器测试
         Assert.Equal(剧本推进结果类型.场景结束, 结果.类型);
         Assert.False(结果.状态.R剧情场景.事件扫描中);
         Assert.Equal("江南", 结果.状态.R剧情场景.场所名);
-        Assert.Equal(1, 结果.状态.R剧情场景.背景原编号);
+        Assert.Equal(41, 结果.状态.R剧情场景.背景原编号);
         Assert.Contains(
             结果.状态.R剧情场景.对象,
             项 => 项.静态人物号 == 1001 && 项.可点击 && 项.可见);

@@ -11,6 +11,8 @@ public sealed class 基础工程测试
         Assert.Equal("0.1.0-dev", 引擎版本.当前版本);
         Assert.Equal(640, 游戏画面规格.基准宽);
         Assert.Equal(480, 游戏画面规格.基准高);
+        Assert.Equal(40, 游戏画面规格.R背景上边);
+        Assert.Equal(400, 游戏画面规格.R背景高);
         Assert.Equal(TimeSpan.FromMilliseconds(50), 游戏画面规格.逻辑更新时间);
     }
 

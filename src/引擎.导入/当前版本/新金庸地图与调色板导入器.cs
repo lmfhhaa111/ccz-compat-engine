@@ -30,15 +30,20 @@ public static class 新金庸地图与调色板导入器
 
             长度统计[长度] = 长度统计.GetValueOrDefault(长度) + 1;
             var 主体长度 = Math.Min(长度, 256000);
+            var 原始像素排列 = 条目.零基条目号 < 40 ? "逐行" : "8×8方块";
+            var 逐行像素 = 条目.零基条目号 < 40
+                ? 条目.解码数据[..主体长度].ToArray()
+                : 把八像素方块还原成逐行像素(条目.解码数据);
             结果.Add(
                 new 变长索引画面(
                     条目.零基条目号,
                     "R剧情场景背景",
                     640,
                     400,
-                    条目.解码数据[..主体长度].ToArray(),
+                    逐行像素,
                     Math.Max(0, 256000 - 长度),
-                    条目.解码数据[主体长度..].ToArray()));
+                    条目.解码数据[主体长度..].ToArray(),
+                    原始像素排列));
         }
 
         if (长度统计.GetValueOrDefault(255998) != 2
@@ -52,6 +57,33 @@ public static class 新金庸地图与调色板导入器
         }
 
         return new 导入结果<IReadOnlyList<变长索引画面>>(结果, []);
+    }
+
+    private static byte[] 把八像素方块还原成逐行像素(byte[] 原始字节)
+    {
+        const int 宽 = 640;
+        const int 高 = 400;
+        const int 方块边长 = 8;
+        const int 横向方块数 = 宽 / 方块边长;
+        const int 画面字节数 = 宽 * 高;
+        if (原始字节.Length < 画面字节数)
+        {
+            throw new InvalidDataException(
+                $"8×8方块排列的MMAP画面不足{画面字节数}字节，实际为{原始字节.Length}字节。");
+        }
+
+        var 逐行像素 = new byte[画面字节数];
+        for (var y = 0; y < 高; y += 1)
+        {
+            for (var x = 0; x < 宽; x += 1)
+            {
+                var 方块号 = (y / 方块边长) * 横向方块数 + x / 方块边长;
+                var 方块内位置 = (y % 方块边长) * 方块边长 + x % 方块边长;
+                逐行像素[y * 宽 + x] = 原始字节[方块号 * 方块边长 * 方块边长 + 方块内位置];
+            }
+        }
+
+        return 逐行像素;
     }
 
     public static 导入结果<IReadOnlyList<R场景逻辑图>> 尝试导入Pmap(LS封包 封包)

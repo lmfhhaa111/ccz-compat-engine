@@ -230,7 +230,8 @@ public sealed class MonoGame运行外壳测试
         }
 
         var 资源 = new 模组表现资源库(路径);
-        var 背景 = 资源.读取R背景(0);
+        var 背景 = 资源.读取R背景(9);
+        var 会客厅 = 资源.读取R背景(48);
         var 战场 = 资源.读取战场底图(0);
         var 人物 = 资源.读取分帧图片("PMAPOBJ.e5", 0, 0, "Pmpalet.e5", 0, true);
         var 单位 = 资源.读取分帧图片("UNIT_MOV.E5", 0, 0, "Spalet.e5", 0, true);
@@ -239,7 +240,18 @@ public sealed class MonoGame运行外壳测试
         var 字模 = 资源.读取归档Font字模(0);
         var 标题 = 资源.读取Logo画面(0);
 
+        for (var 画面号 = 0; 画面号 < 232; 画面号 += 1)
+        {
+            var 当前背景 = 资源.读取R背景(画面号);
+            Assert.Equal((640, 400), (当前背景.宽, 当前背景.高));
+            Assert.Equal(256000, 当前背景.像素.Count);
+        }
+
         Assert.Equal((640, 400), (背景.宽, 背景.高));
+        Assert.Equal(new 像素颜色(192, 192, 176, 255), 背景.像素[0]);
+        Assert.Equal(new 像素颜色(80, 64, 64, 255), 背景.像素[200 * 背景.宽 + 320]);
+        Assert.Equal(new 像素颜色(160, 144, 128, 255), 会客厅.像素[0]);
+        Assert.Equal(new 像素颜色(176, 80, 32, 255), 会客厅.像素[200 * 会客厅.宽 + 320]);
         Assert.Equal((864, 1152), (战场.宽, 战场.高));
         Assert.Equal((48, 64), (人物.宽, 人物.高));
         Assert.Equal((48, 48), (单位.宽, 单位.高));

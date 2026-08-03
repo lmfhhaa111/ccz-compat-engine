@@ -658,15 +658,7 @@ public sealed partial class 第一阶段EEX解释器
             throw new InvalidOperationException($"背景索引不能是负数，实际为{原始索引}。");
         }
 
-        // 当前程序按背景类别把剧本编号换成MMAP/Pmpalet条目号：
-        // 内场景直接使用原编号，外场景加40，中国地图加114。
-        var 编号 = 类别值 switch
-        {
-            0 => checked(原始索引 + 40),
-            1 => checked(原始索引 + 114),
-            2 => 原始索引,
-            _ => 原始索引,
-        };
+        var 编号 = 新金庸R背景编号.转为画面条目号(类别值, 原始索引);
         return 继续(
             状态 with
             {

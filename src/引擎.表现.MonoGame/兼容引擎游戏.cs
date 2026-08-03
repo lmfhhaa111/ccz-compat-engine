@@ -19,7 +19,9 @@ public sealed record 兼容引擎运行配置(
     bool 验收自动完整路线 = false,
     string? 存档目录 = null,
     string? 启动读档路径 = null,
-    bool 验收稳定后保存 = false);
+    bool 验收稳定后保存 = false,
+    string? 验收开场截图路径 = null,
+    string? 验收画面截图目录 = null);
 
 public sealed class 兼容引擎游戏 : Game
 {
@@ -36,6 +38,7 @@ public sealed class 兼容引擎游戏 : Game
     private readonly 启动流程状态机 启动流程;
     private readonly List<Texture2D> 纹理资源 = [];
     private readonly Dictionary<Guid, Texture2D> R人物纹理 = [];
+    private readonly HashSet<string> 已保存验收画面 = new(StringComparer.Ordinal);
     private readonly int[] 自动R路线 =
     [
         1002, 32, 1005,
@@ -68,6 +71,7 @@ public sealed class 兼容引擎游戏 : Game
     private bool 已尝试打开片头;
     private bool 自动新游戏已执行;
     private bool 截图已写;
+    private bool 开场截图已写;
     private bool 报告已写;
     private bool 片头打开成功;
     private bool 片头确认播放;
@@ -1244,7 +1248,14 @@ public sealed class 兼容引擎游戏 : Game
         图像批次.Begin(samplerState: SamplerState.PointClamp);
         if (当前游戏 is null && 标题画面 is not null)
         {
-            图像批次.Draw(标题画面, new Rectangle(0, 40, 640, 400), Color.White);
+            图像批次.Draw(
+                标题画面,
+                new Rectangle(
+                    0,
+                    游戏画面规格.R背景上边,
+                    游戏画面规格.基准宽,
+                    游戏画面规格.R背景高),
+                Color.White);
         }
 
         if (当前游戏 is not null)
@@ -1266,7 +1277,11 @@ public sealed class 兼容引擎游戏 : Game
             {
                 图像批次.Draw(
                     剧情背景,
-                    new Rectangle(0, 0, 游戏画面规格.基准宽, 游戏画面规格.基准高),
+                    new Rectangle(
+                        0,
+                        游戏画面规格.R背景上边,
+                        游戏画面规格.基准宽,
+                        游戏画面规格.R背景高),
                     Color.White);
                 foreach (var 对象 in 当前游戏.当前状态.R剧情场景.对象
                              .Where(项 => 项.可见 && R人物纹理.ContainsKey(项.对象ID))
@@ -1295,6 +1310,18 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         图像批次.End();
+
+        保存当前验收画面(基准画布);
+
+        if (!开场截图已写
+            && 配置.验收开场截图路径 is not null
+            && 当前游戏?.当前状态.R剧情场景.背景类别 == R背景类别.外场景
+            && 当前游戏.当前状态.R剧情场景.背景原编号 == 9
+            && 剧本结果?.等待?.文字?.StartsWith("南汉末年", StringComparison.Ordinal) == true)
+        {
+            写截图(基准画布, 配置.验收开场截图路径);
+            开场截图已写 = true;
+        }
 
         if (!截图已写
             && 配置.验收截图路径 is not null
@@ -1397,6 +1424,37 @@ public sealed class 兼容引擎游戏 : Game
         画布.SaveAsPng(输出, 画布.Width, 画布.Height);
     }
 
+    private void 保存当前验收画面(RenderTarget2D 画布)
+    {
+        if (配置.验收画面截图目录 is null)
+        {
+            return;
+        }
+
+        string? 文件名 = null;
+        if (当前游戏 is null && 启动流程.阶段 == 启动画面阶段.主菜单)
+        {
+            文件名 = "主菜单.png";
+        }
+        else if (当前游戏?.当前状态.战场.进行中 == true
+            && 当前游戏.当前状态.战场.阶段 != "战前剧本")
+        {
+            文件名 = $"战场_地图{当前游戏.当前状态.战场.地图号:D2}.png";
+        }
+        else if (当前游戏?.当前状态.R剧情场景.背景类别 is not null
+            and not R背景类别.未设置)
+        {
+            文件名 = $"R_{当前游戏.当前状态.R剧情场景.背景类别}_{当前游戏.当前状态.R剧情场景.背景原编号:D3}.png";
+        }
+
+        if (文件名 is null || !已保存验收画面.Add(文件名))
+        {
+            return;
+        }
+
+        写截图(画布, Path.Combine(配置.验收画面截图目录, 文件名));
+    }
+
     private void 写验收报告()
     {
         var 路径 = Path.GetFullPath(配置.验收报告路径!);
@@ -1495,6 +1553,7 @@ public sealed class 兼容引擎游戏 : Game
                     && !状态.战场.进行中,
             },
             截图已写,
+            开场截图已写,
             帧数 = 已更新帧数,
         };
         File.WriteAllText(

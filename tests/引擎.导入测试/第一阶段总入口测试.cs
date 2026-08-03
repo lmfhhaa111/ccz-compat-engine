@@ -37,5 +37,11 @@ public sealed class 第一阶段总入口测试
         Assert.Contains(数据.引用报告.引用, 项 => 项.引用类型 == "人物");
         Assert.Contains(数据.引用报告.引用, 项 => 项.引用类型 == "背景音乐");
         Assert.Contains(数据.引用报告.引用, 项 => 项.引用类型 == "剧情音效");
+        var 开场骑兵背景 = Assert.Single(
+            数据.引用报告.引用,
+            项 => string.Equals(项.剧本文件, "R_00.EEX", StringComparison.OrdinalIgnoreCase)
+                && 项.命令全局序号 == 84);
+        Assert.Equal(9, 开场骑兵背景.原始编号);
+        Assert.Contains("MMAP[9]", 开场骑兵背景.解析结果, StringComparison.Ordinal);
     }
 }

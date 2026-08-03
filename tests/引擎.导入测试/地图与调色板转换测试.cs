@@ -31,6 +31,13 @@ public sealed class 地图与调色板转换测试
         Assert.Equal(232, MMAP.值!.Count);
         Assert.Equal(2, MMAP.值.Count(画面 => 画面.缺少尾部字节数 == 2));
         Assert.Equal(197, MMAP.值.Count(画面 => 画面.多余原始尾部.Length == 2));
+        Assert.All(MMAP.值.Take(40), 画面 => Assert.Equal("逐行", 画面.原始像素排列));
+        Assert.All(MMAP.值.Skip(40), 画面 => Assert.Equal("8×8方块", 画面.原始像素排列));
+        Assert.Equal("逐行", MMAP.值[9].原始像素排列);
+        Assert.Equal("8×8方块", MMAP.值[48].原始像素排列);
+        var 原始第48项 = 读取封包(模组目录, "MMAP.E5").条目[48].解码数据;
+        Assert.Equal(原始第48项[64], MMAP.值[48].已存画面字节[8]);
+        Assert.Equal(原始第48项[8], MMAP.值[48].已存画面字节[640]);
 
         Assert.True(Pmap.成功);
         Assert.Equal(166, Pmap.值!.Count);
