@@ -14,7 +14,8 @@ public static class 剧情界面画面工厂
         剧本等待请求? 等待,
         int 当前选择,
         string 姓名输入,
-        string? 提示)
+        string? 提示,
+        int 当前文字页 = 0)
     {
         using var 位图 = new Bitmap(
             游戏画面规格.基准宽,
@@ -29,7 +30,17 @@ public static class 剧情界面画面工厂
             switch (等待.类型)
             {
                 case 核心.状态.剧本等待类型.文字:
-                    画文字框(画笔, 字体, 清理说话人标记(等待.文字 ?? ""));
+                    var 页 = 剧情文字分页器.拆分(等待.文字 ?? "");
+                    var 当前页 = Math.Clamp(
+                        当前文字页,
+                        0,
+                        Math.Max(0, 页.Count - 1));
+                    画文字框(
+                        画笔,
+                        字体,
+                        清理说话人标记(页[当前页]),
+                        当前页,
+                        页.Count);
                     break;
                 case 核心.状态.剧本等待类型.选择:
                     画选择框(画笔, 字体, 等待.选项, 当前选择);
@@ -54,21 +65,55 @@ public static class 剧情界面画面工厂
         return 转为画面(位图);
     }
 
-    private static void 画文字框(Graphics 画笔, Font 字体, string 文字)
+    private static void 画文字框(
+        Graphics 画笔,
+        Font 字体,
+        string 文字,
+        int 当前页,
+        int 总页数)
     {
-        var 框 = new DrawingRectangle(18, 350, 604, 112);
+        const int 框底 = 462;
+        const int 文字宽 = 568;
+        var 文字尺寸 = TextRenderer.MeasureText(
+            画笔,
+            文字,
+            字体,
+            new Size(文字宽, int.MaxValue),
+            TextFormatFlags.Left
+            | TextFormatFlags.Top
+            | TextFormatFlags.WordBreak
+            | TextFormatFlags.NoPrefix);
+        var 框高 = Math.Clamp(文字尺寸.Height + 58, 136, 240);
+        var 框 = new DrawingRectangle(18, 框底 - 框高, 604, 框高);
         画面板(画笔, 框);
         TextRenderer.DrawText(
             画笔,
             文字,
             字体,
-            new DrawingRectangle(框.X + 18, 框.Y + 14, 框.Width - 36, 框.Height - 25),
+            new DrawingRectangle(框.X + 18, 框.Y + 14, 文字宽, 框.Height - 52),
             DrawingColor.White,
-            TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+            TextFormatFlags.Left
+            | TextFormatFlags.Top
+            | TextFormatFlags.WordBreak
+            | TextFormatFlags.NoPrefix);
+        using var 页脚字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
+        if (总页数 > 1)
+        {
+            TextRenderer.DrawText(
+                画笔,
+                $"{当前页 + 1}/{总页数}",
+                页脚字体,
+                new DrawingRectangle(框.X + 18, 框.Bottom - 23, 70, 18),
+                DrawingColor.LightGray,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        }
+
         TextRenderer.DrawText(
             画笔,
-            "Enter / 鼠标左键继续",
-            new Font("SimSun", 9),
+            当前页 + 1 < 总页数
+                ? "Enter / 鼠标左键翻页"
+                : "Enter / 鼠标左键继续",
+            页脚字体,
             new DrawingRectangle(框.Right - 180, 框.Bottom - 23, 165, 18),
             DrawingColor.LightGray,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);

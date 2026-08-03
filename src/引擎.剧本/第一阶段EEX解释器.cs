@@ -24,7 +24,8 @@ public sealed record 剧本输入(
     int? 选择位置 = null,
     string? 输入文字 = null,
     long 经过兼容时间格 = 0,
-    bool 外部任务已完成 = false);
+    bool 外部任务已完成 = false,
+    bool 翻到下一页 = false);
 
 public sealed record 剧本等待请求(
     Guid 任务ID,
@@ -1182,6 +1183,26 @@ public sealed partial class 第一阶段EEX解释器
                 break;
             }
             case 剧本等待类型.文字:
+                if (输入.翻到下一页)
+                {
+                    var 页数 = 剧情文字分页器.拆分(数据.输入文本).Count;
+                    if (数据.当前页 + 1 >= 页数)
+                    {
+                        return (状态, false, "当前已经是最后一页文字，不能继续翻页。");
+                    }
+
+                    return (
+                        状态 with
+                        {
+                            剧本解释器 = 状态.剧本解释器 with
+                            {
+                                等待数据 = 数据 with { 当前页 = 数据.当前页 + 1 },
+                            },
+                        },
+                        false,
+                        null);
+                }
+
                 if (!输入.已确认)
                 {
                     return (状态, false, null);
