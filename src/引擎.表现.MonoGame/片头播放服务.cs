@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32;
 
 namespace 引擎.表现.MonoGame;
 
@@ -36,6 +38,13 @@ public sealed class Windows片头播放器 : IDisposable
             throw new FileNotFoundException("片头视频不存在。", 路径);
         }
 
+        if (string.Equals(读取AVI视频编码(路径), "xvid", StringComparison.OrdinalIgnoreCase)
+            && !已安装Xvid解码器())
+        {
+            throw new InvalidOperationException(
+                "当前Windows没有Xvid解码器，已跳过片头并继续进入主菜单。");
+        }
+
         执行($"open \"{路径}\" type avivideo alias {别名} style child parent {父窗口}");
         try
         {
@@ -68,6 +77,47 @@ public sealed class Windows片头播放器 : IDisposable
     public void 跳过并关闭()
     {
         Dispose();
+    }
+
+    public static string? 读取AVI视频编码(string 文件路径)
+    {
+        var 数据 = new byte[4096];
+        using var 文件 = File.OpenRead(文件路径);
+        var 长度 = 文件.Read(数据, 0, 数据.Length);
+        return 读取AVI视频编码(数据.AsSpan(0, 长度));
+    }
+
+    public static string? 读取AVI视频编码(ReadOnlySpan<byte> 数据)
+    {
+        ReadOnlySpan<byte> 流头标记 = "strh"u8;
+        ReadOnlySpan<byte> 视频流标记 = "vids"u8;
+        for (var 位置 = 0; 位置 + 16 <= 数据.Length; 位置 += 1)
+        {
+            if (!数据.Slice(位置, 4).SequenceEqual(流头标记)
+                || !数据.Slice(位置 + 8, 4).SequenceEqual(视频流标记))
+            {
+                continue;
+            }
+
+            return Encoding.ASCII.GetString(数据.Slice(位置 + 12, 4)).TrimEnd('\0', ' ');
+        }
+
+        return null;
+    }
+
+    private static bool 已安装Xvid解码器()
+    {
+        foreach (var 视图 in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            using var 本机 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, 视图);
+            using var 驱动 = 本机.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Drivers32");
+            if (驱动?.GetValue("vidc.xvid") is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void 执行(string 命令)

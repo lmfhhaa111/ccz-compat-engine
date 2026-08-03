@@ -231,6 +231,17 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void AVI视频流头可以识别Xvid编码()
+    {
+        var 数据 = new byte[64];
+        System.Text.Encoding.ASCII.GetBytes("strh").CopyTo(数据, 8);
+        System.Text.Encoding.ASCII.GetBytes("vids").CopyTo(数据, 16);
+        System.Text.Encoding.ASCII.GetBytes("xvid").CopyTo(数据, 20);
+
+        Assert.Equal("xvid", Windows片头播放器.读取AVI视频编码(数据));
+    }
+
+    [Fact]
     public void 片头自然结束和跳过都只进入同一个主菜单出口()
     {
         var 自然 = new 启动流程状态机(false);
