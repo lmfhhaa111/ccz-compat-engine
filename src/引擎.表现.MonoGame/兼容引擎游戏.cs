@@ -778,11 +778,8 @@ public sealed class 兼容引擎游戏 : Game
             .Where(
                 项 =>
                 {
-                    var 脚底 = R场景投影.地图格转画布(项.坐标);
-                    return 画布X >= 脚底.X - 24
-                        && 画布X < 脚底.X + 24
-                        && 画布Y >= 脚底.Y - 64
-                        && 画布Y < 脚底.Y + 8;
+                    var 人物矩形 = R场景投影.R人物画布矩形(项.坐标);
+                    return 人物矩形.Contains(画布X, 画布Y);
                 })
             .LastOrDefault();
 
@@ -1288,10 +1285,10 @@ public sealed class 兼容引擎游戏 : Game
                              .OrderBy(项 => R场景投影.地图格转画布(项.坐标).Y)
                              .ThenBy(项 => R场景投影.地图格转画布(项.坐标).X))
                 {
-                    var 脚底 = R场景投影.地图格转画布(对象.坐标);
+                    var 人物矩形 = R场景投影.R人物画布矩形(对象.坐标);
                     图像批次.Draw(
                         R人物纹理[对象.对象ID],
-                        new Vector2(脚底.X - 24, 脚底.Y - 64),
+                        人物矩形,
                         Color.White);
                 }
             }

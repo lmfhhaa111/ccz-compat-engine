@@ -6,9 +6,9 @@ namespace 引擎.基础测试;
 public sealed class R场景显示与投影测试
 {
     [Theory]
-    [InlineData(53, 48, 352, 212)]
-    [InlineData(39, 45, 264, 144)]
-    [InlineData(39, 26, 416, 68)]
+    [InlineData(53, 48, 352, 252)]
+    [InlineData(39, 45, 264, 184)]
+    [InlineData(39, 26, 416, 108)]
     public void 当前版本等距投影和反向换算逐格一致(
         int 地图X,
         int 地图Y,
@@ -20,6 +20,14 @@ public sealed class R场景显示与投影测试
 
         Assert.Equal(new R画布坐标(画布X, 画布Y), 画布);
         Assert.Equal(地图, R场景投影.画布转最近地图格(画布.X, 画布.Y));
+    }
+
+    [Fact]
+    public void R人物按原程序从投影横坐标开始并落在背景内()
+    {
+        var 矩形 = R场景投影.R人物画布矩形(new 坐标(53, 48));
+
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(352, 188, 48, 64), 矩形);
     }
 
     [Fact]
