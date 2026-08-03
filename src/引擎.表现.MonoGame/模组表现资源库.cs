@@ -43,6 +43,10 @@ public sealed class 模组表现资源库
     public R人物显示规则 R人物显示 { get; }
     public S人物显示规则 S人物显示 { get; }
 
+    public 已解码画面 读取原版工具栏() =>
+        WindowsDIB画面解码器.解码八位索引色(
+            模组包.读取已核对资源("资源/界面/工具栏106.dib"));
+
     public E5资源索引项 取得资源(string 来源文件, int? 条目号)
     {
         var 结果 = 资源索引.资源.Where(

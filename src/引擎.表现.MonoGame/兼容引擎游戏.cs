@@ -21,7 +21,8 @@ public sealed record 兼容引擎运行配置(
     string? 启动读档路径 = null,
     bool 验收稳定后保存 = false,
     string? 验收开场截图路径 = null,
-    string? 验收画面截图目录 = null);
+    string? 验收画面截图目录 = null,
+    string? 验收自动打开菜单页 = null);
 
 public sealed class 兼容引擎游戏 : Game
 {
@@ -40,6 +41,7 @@ public sealed class 兼容引擎游戏 : Game
     private readonly Dictionary<Guid, Texture2D> R人物纹理 = [];
     private readonly Dictionary<int, Texture2D> 战场人物纹理 = [];
     private readonly HashSet<string> 已保存验收画面 = new(StringComparer.Ordinal);
+    private readonly 游戏内菜单状态 游戏内菜单 = new();
     private readonly int[] 自动R路线 =
     [
         1002, 32, 1005,
@@ -62,6 +64,8 @@ public sealed class 兼容引擎游戏 : Game
     private Texture2D? 单挑界面;
     private Texture2D? 单挑我方人物;
     private Texture2D? 单挑敌方人物;
+    private Texture2D? 游戏内菜单画面;
+    private 已解码画面? 原版工具栏画面;
     private 游戏状态容器? 当前游戏;
     private 第一阶段EEX解释器? 剧本解释器;
     private 自由R事件派发器? 自由R派发器;
@@ -77,6 +81,7 @@ public sealed class 兼容引擎游戏 : Game
     private bool 截图已写;
     private bool 开场截图已写;
     private bool 报告已写;
+    private bool 验收菜单已打开;
     private bool 片头打开成功;
     private bool 片头确认播放;
     private string? 片头错误;
@@ -89,6 +94,7 @@ public sealed class 兼容引擎游戏 : Game
     private string R人物纹理签名 = "";
     private string 战场人物纹理签名 = "";
     private string 单挑纹理签名 = "";
+    private string 游戏内菜单画面签名 = "";
     private bool 自由R需要刷新;
     private bool 自由R正在无点击刷新;
     private bool 自由R正在点击;
@@ -152,6 +158,7 @@ public sealed class 兼容引擎游戏 : Game
         {
             资源库 = new 模组表现资源库(配置.模组包目录);
             标题画面 = 建立并登记(资源库.读取Logo画面(0));
+            原版工具栏画面 = 资源库.读取原版工具栏();
             音频 = new 音频播放服务(资源库);
             音频.加载第一阶段全部资源();
         }
@@ -194,7 +201,10 @@ public sealed class 兼容引擎游戏 : Game
             更新片头();
         }
 
-        var 动作 = 启动流程.处理输入(最近输入, 菜单布局);
+        var 菜单已处理输入 = 游戏内菜单.已打开 && 更新游戏内菜单();
+        var 动作 = 菜单已处理输入
+            ? 启动流程动作.无
+            : 启动流程.处理输入(最近输入, 菜单布局);
         if (启动流程.阶段 != 启动画面阶段.片头 && 片头 is not null)
         {
             关闭片头();
@@ -210,29 +220,39 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         执行动作(动作);
-        if (当前游戏 is not null
-            && (最近输入.新按键.Contains(游戏输入键.保存)
-                || 最近输入.新鼠标右键
-                && !当前游戏.当前状态.战场.进行中))
+        if (!验收菜单已打开
+            && !string.IsNullOrWhiteSpace(配置.验收自动打开菜单页)
+            && 当前游戏 is not null
+            && 工具栏功能可用())
         {
-            保存当前游戏("玩家手动保存");
+            验收菜单已打开 = true;
+            打开验收菜单页(配置.验收自动打开菜单页);
+            菜单已处理输入 = true;
+        }
+        if (!菜单已处理输入 && !游戏内菜单.已打开)
+        {
+            菜单已处理输入 = 处理工具栏和快捷键();
         }
 
-        if (当前游戏?.当前状态.战场.进行中 == true
-            && 当前游戏.当前状态.战场.阶段 != "战前剧本"
-            && !当前游戏.当前状态.战场.事件扫描中)
+        if (!菜单已处理输入 && !游戏内菜单.已打开)
         {
-            更新战斗();
-        }
-        else
-        {
-            更新剧情();
+            if (当前游戏?.当前状态.战场.进行中 == true
+                && 当前游戏.当前状态.战场.阶段 != "战前剧本"
+                && !当前游戏.当前状态.战场.事件扫描中)
+            {
+                更新战斗();
+            }
+            else
+            {
+                更新剧情();
+            }
         }
         刷新菜单画面();
+        刷新游戏内菜单画面();
 
         if (配置.验收稳定后保存
             && 最后保存路径 is null
-            && 验收路线已经到达稳定结局()
+            && (验收路线已经到达稳定结局() || 验收菜单已打开)
             && 当前游戏 is not null)
         {
             保存当前游戏("完整路线稳定边界验收");
@@ -262,7 +282,8 @@ public sealed class 兼容引擎游戏 : Game
             Exit();
         }
         else if (Keyboard.GetState().IsKeyDown(Keys.Escape)
-            && 当前游戏?.当前状态.战场.当前选择记录号 is null)
+            && 当前游戏 is null
+            && !游戏内菜单.已打开)
         {
             Exit();
         }
@@ -342,7 +363,7 @@ public sealed class 兼容引擎游戏 : Game
                 建立新游戏();
                 return;
             case 启动流程动作.读取存档:
-                读取最新存档();
+                打开存档页面(游戏内菜单页.读取进度);
                 return;
             case 启动流程动作.退出游戏:
                 Exit();
@@ -397,11 +418,444 @@ public sealed class 兼容引擎游戏 : Game
             "存档");
     }
 
-    private void 保存当前游戏(string 原因)
+    private bool 工具栏功能可用()
+    {
+        var 状态 = 当前游戏?.当前状态;
+        if (状态 is null || 状态.战场.进行中 || 状态.单挑.进行中)
+        {
+            return false;
+        }
+
+        var 许可 = 状态.全局剧情.全局兼容状态
+            .LastOrDefault(项 => string.Equals(项.名称, "R菜单许可", StringComparison.Ordinal))
+            ?.值 ?? 0;
+        return 许可 != 0
+            && 状态.R剧情场景.自由R取得控制权
+            && !状态.R剧情场景.事件扫描中
+            && !状态.剧本解释器.正在执行
+            && 状态.剧本解释器.等待类型 == 剧本等待类型.无;
+    }
+
+    private bool 处理工具栏和快捷键()
+    {
+        if (当前游戏 is null || 最近输入 is null)
+        {
+            return false;
+        }
+
+        var 可用 = 工具栏功能可用();
+        if (最近输入.新按键.Contains(游戏输入键.保存)
+            || 最近输入.新鼠标右键 && 可用)
+        {
+            if (可用)
+            {
+                打开存档页面(游戏内菜单页.保存进度);
+            }
+            return true;
+        }
+
+        if (!最近输入.新鼠标左键 || !最近输入.鼠标在画布内)
+        {
+            return false;
+        }
+
+        var 按钮 = 游戏内菜单状态.命中工具栏按钮(最近输入.鼠标逻辑X, 最近输入.鼠标逻辑Y);
+        if (按钮 is null)
+        {
+            return false;
+        }
+
+        if (按钮 == 0)
+        {
+            游戏内菜单.打开(游戏内菜单页.退出确认);
+        }
+        else if (可用)
+        {
+            switch (按钮.Value)
+            {
+                case 1:
+                    打开存档页面(游戏内菜单页.保存进度);
+                    break;
+                case 2:
+                    打开存档页面(游戏内菜单页.读取进度);
+                    break;
+                case 3:
+                    游戏内菜单.打开(游戏内菜单页.系统设置);
+                    break;
+                case 4:
+                    游戏内菜单.打开(游戏内菜单页.部队装备);
+                    break;
+                case 5:
+                    游戏内菜单.打开(游戏内菜单页.背包物品);
+                    break;
+                case 6:
+                    游戏内菜单.打开(游戏内菜单页.人物情报);
+                    break;
+                case 7:
+                    游戏内菜单.打开(游戏内菜单页.宝物图鉴);
+                    break;
+            }
+        }
+
+        return true;
+    }
+
+    private void 打开存档页面(游戏内菜单页 页面)
+    {
+        游戏内菜单.打开(页面);
+        刷新存档目录();
+    }
+
+    private void 打开验收菜单页(string 页面)
+    {
+        if (!Enum.TryParse<游戏内菜单页>(页面, ignoreCase: false, out var 结果)
+            || 结果 == 游戏内菜单页.无)
+        {
+            throw new ArgumentException($"未知验收菜单页：{页面}");
+        }
+
+        if (结果 is 游戏内菜单页.保存进度 or 游戏内菜单页.读取进度)
+        {
+            打开存档页面(结果);
+        }
+        else
+        {
+            游戏内菜单.打开(结果);
+        }
+    }
+
+    private void 刷新存档目录()
+    {
+        游戏内菜单.存档 = 新引擎存档目录.列出(取得存档目录());
+        if (游戏内菜单.存档.Count == 0)
+        {
+            游戏内菜单.选择位置 = 0;
+            游戏内菜单.滚动位置 = 0;
+            return;
+        }
+
+        游戏内菜单.选择位置 = Math.Clamp(游戏内菜单.选择位置, 0, 游戏内菜单.存档.Count - 1);
+        修正菜单滚动(7);
+    }
+
+    private bool 更新游戏内菜单()
+    {
+        if (最近输入 is null)
+        {
+            return true;
+        }
+
+        if (最近输入.新按键.Contains(游戏输入键.取消))
+        {
+            if (游戏内菜单.确认删除)
+            {
+                游戏内菜单.确认删除 = false;
+                游戏内菜单.提示 = null;
+            }
+            else
+            {
+                游戏内菜单.关闭();
+            }
+            return true;
+        }
+
+        if (最近输入.新鼠标右键)
+        {
+            游戏内菜单.关闭();
+            return true;
+        }
+
+        var 数量 = 当前页面项目数();
+        if (最近输入.新按键.Contains(游戏输入键.上) && 数量 > 0)
+        {
+            游戏内菜单.选择位置 = (游戏内菜单.选择位置 + 数量 - 1) % 数量;
+            游戏内菜单.确认删除 = false;
+            修正菜单滚动(页面可见行数());
+        }
+        else if (最近输入.新按键.Contains(游戏输入键.下) && 数量 > 0)
+        {
+            游戏内菜单.选择位置 = (游戏内菜单.选择位置 + 1) % 数量;
+            游戏内菜单.确认删除 = false;
+            修正菜单滚动(页面可见行数());
+        }
+
+        if (游戏内菜单.当前页 == 游戏内菜单页.系统设置)
+        {
+            if (最近输入.新按键.Contains(游戏输入键.左)) 调整音量(-1);
+            if (最近输入.新按键.Contains(游戏输入键.右)) 调整音量(1);
+        }
+        else if (游戏内菜单.当前页 == 游戏内菜单页.部队装备 && 数量 > 0)
+        {
+            if (最近输入.新按键.Contains(游戏输入键.左))
+            {
+                游戏内菜单.选择位置 = (游戏内菜单.选择位置 + 数量 - 1) % 数量;
+            }
+            if (最近输入.新按键.Contains(游戏输入键.右))
+            {
+                游戏内菜单.选择位置 = (游戏内菜单.选择位置 + 1) % 数量;
+            }
+        }
+
+        处理菜单鼠标(数量);
+
+        if (最近输入.新按键.Contains(游戏输入键.删除)
+            && 游戏内菜单.当前页 is 游戏内菜单页.保存进度 or 游戏内菜单页.读取进度
+            && 游戏内菜单.存档.Count > 0)
+        {
+            删除当前存档();
+        }
+
+        if (最近输入.新按键.Contains(游戏输入键.确认))
+        {
+            执行菜单确认();
+        }
+
+        return true;
+    }
+
+    private int 当前页面项目数()
+    {
+        var 状态 = 当前游戏?.当前状态;
+        return 游戏内菜单.当前页 switch
+        {
+            游戏内菜单页.保存进度 or 游戏内菜单页.读取进度 => 游戏内菜单.存档.Count,
+            游戏内菜单页.系统设置 => 2,
+            游戏内菜单页.部队装备 => 状态?.队伍与人物.当前队伍人物号.Count ?? 0,
+            游戏内菜单页.背包物品 => 状态?.背包和金钱.物品.Count(项 => 项.数量 > 0) ?? 0,
+            游戏内菜单页.人物情报 => 状态?.队伍与人物.人物.Count(项 => 项.加入状态 != 人物加入状态.未加入) ?? 0,
+            游戏内菜单页.宝物图鉴 => 资源库?.模组包.物品.Count(项 => 项.宝物图鉴标记 != 0) ?? 0,
+            _ => 0,
+        };
+    }
+
+    private int 页面可见行数() => 游戏内菜单.当前页 switch
+    {
+        游戏内菜单页.保存进度 or 游戏内菜单页.读取进度 => 7,
+        游戏内菜单页.背包物品 => 8,
+        游戏内菜单页.人物情报 or 游戏内菜单页.宝物图鉴 => 9,
+        _ => 1,
+    };
+
+    private void 修正菜单滚动(int 可见行)
+    {
+        if (游戏内菜单.选择位置 < 游戏内菜单.滚动位置)
+        {
+            游戏内菜单.滚动位置 = 游戏内菜单.选择位置;
+        }
+        else if (游戏内菜单.选择位置 >= 游戏内菜单.滚动位置 + 可见行)
+        {
+            游戏内菜单.滚动位置 = 游戏内菜单.选择位置 - 可见行 + 1;
+        }
+    }
+
+    private void 处理菜单鼠标(int 数量)
+    {
+        if (最近输入 is null || !最近输入.新鼠标左键 || !最近输入.鼠标在画布内)
+        {
+            return;
+        }
+
+        if (最近输入.鼠标逻辑Y is >= 407 and < 435)
+        {
+            if (最近输入.鼠标逻辑X is >= 478 and < 560)
+            {
+                游戏内菜单.关闭();
+                return;
+            }
+            if (最近输入.鼠标逻辑X is >= 76 and < 158)
+            {
+                if (游戏内菜单.当前页 == 游戏内菜单页.部队装备 && 数量 > 0)
+                {
+                    游戏内菜单.选择位置 = (游戏内菜单.选择位置 + 数量 - 1) % 数量;
+                }
+                else
+                {
+                    执行菜单确认();
+                }
+                return;
+            }
+            if (最近输入.鼠标逻辑X is >= 166 and < 248)
+            {
+                if (游戏内菜单.当前页 == 游戏内菜单页.部队装备 && 数量 > 0)
+                {
+                    游戏内菜单.选择位置 = (游戏内菜单.选择位置 + 1) % 数量;
+                }
+                else if (游戏内菜单.当前页 is 游戏内菜单页.保存进度 or 游戏内菜单页.读取进度
+                    && 游戏内菜单.存档.Count > 0)
+                {
+                    删除当前存档();
+                }
+                return;
+            }
+        }
+
+        if (数量 == 0)
+        {
+            return;
+        }
+
+        int? 命中 = null;
+        if (游戏内菜单.当前页 is 游戏内菜单页.保存进度 or 游戏内菜单页.读取进度)
+        {
+            var y0 = 游戏内菜单.当前页 == 游戏内菜单页.保存进度 ? 164 : 116;
+            var 行 = (最近输入.鼠标逻辑Y - y0) / 31;
+            if (最近输入.鼠标逻辑X is >= 74 and < 562 && 行 is >= 0 and < 7)
+            {
+                命中 = 游戏内菜单.滚动位置 + 行;
+            }
+        }
+        else if (游戏内菜单.当前页 == 游戏内菜单页.系统设置)
+        {
+            if (最近输入.鼠标逻辑X is >= 96 and < 516)
+            {
+                if (最近输入.鼠标逻辑Y is >= 130 and < 160) 命中 = 0;
+                if (最近输入.鼠标逻辑Y is >= 168 and < 198) 命中 = 1;
+            }
+        }
+        else if (游戏内菜单.当前页 == 游戏内菜单页.背包物品)
+        {
+            var 行 = (最近输入.鼠标逻辑Y - 146) / 29;
+            if (最近输入.鼠标逻辑X is >= 76 and < 560 && 行 is >= 0 and < 8) 命中 = 游戏内菜单.滚动位置 + 行;
+        }
+        else if (游戏内菜单.当前页 is 游戏内菜单页.人物情报 or 游戏内菜单页.宝物图鉴)
+        {
+            var 行 = (最近输入.鼠标逻辑Y - 120) / 29;
+            if (最近输入.鼠标逻辑X is >= 76 and < 560 && 行 is >= 0 and < 9) 命中 = 游戏内菜单.滚动位置 + 行;
+        }
+
+        if (命中 is not null && 命中 >= 0 && 命中 < 数量)
+        {
+            if (游戏内菜单.当前页 == 游戏内菜单页.系统设置)
+            {
+                游戏内菜单.选择位置 = 命中.Value;
+                调整音量(最近输入.鼠标逻辑X < 306 ? -1 : 1);
+            }
+            else if (游戏内菜单.选择位置 == 命中 && 游戏内菜单.当前页 is 游戏内菜单页.读取进度)
+            {
+                执行菜单确认();
+            }
+            else
+            {
+                游戏内菜单.选择位置 = 命中.Value;
+                游戏内菜单.确认删除 = false;
+            }
+        }
+    }
+
+    private void 执行菜单确认()
+    {
+        switch (游戏内菜单.当前页)
+        {
+            case 游戏内菜单页.保存进度:
+                var 名称 = string.IsNullOrWhiteSpace(游戏内菜单.存档名称)
+                    ? $"手动存档 {DateTime.Now:MM-dd HH:mm}"
+                    : 游戏内菜单.存档名称.Trim();
+                if (保存当前游戏("玩家手动保存", 名称))
+                {
+                    游戏内菜单.提示 = $"保存成功：{名称}";
+                    游戏内菜单.存档名称 = "";
+                    刷新存档目录();
+                }
+                else
+                {
+                    游戏内菜单.提示 = 存档提示;
+                }
+                break;
+            case 游戏内菜单页.读取进度:
+                if (游戏内菜单.存档.Count == 0) break;
+                var 项 = 游戏内菜单.存档[Math.Clamp(游戏内菜单.选择位置, 0, 游戏内菜单.存档.Count - 1)];
+                if (!项.可以读取)
+                {
+                    游戏内菜单.提示 = $"这个存档不能读取：{项.错误}";
+                }
+                else if (读取存档(项.文件路径))
+                {
+                    游戏内菜单.关闭();
+                }
+                else
+                {
+                    游戏内菜单.提示 = 存档提示;
+                }
+                break;
+            case 游戏内菜单页.退出确认:
+                返回标题画面();
+                break;
+        }
+    }
+
+    private void 删除当前存档()
+    {
+        var 项 = 游戏内菜单.存档[Math.Clamp(游戏内菜单.选择位置, 0, 游戏内菜单.存档.Count - 1)];
+        if (!游戏内菜单.确认删除)
+        {
+            游戏内菜单.确认删除 = true;
+            游戏内菜单.提示 = $"准备删除：{项.文件名}";
+            return;
+        }
+
+        try
+        {
+            新引擎存档目录.删除(取得存档目录(), 项.文件路径);
+            游戏内菜单.提示 = "存档已经删除。";
+            游戏内菜单.确认删除 = false;
+            刷新存档目录();
+        }
+        catch (Exception 异常) when (异常 is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            游戏内菜单.提示 = $"删除失败：{异常.Message}";
+        }
+    }
+
+    private void 调整音量(int 增量)
+    {
+        if (当前游戏 is null)
+        {
+            return;
+        }
+
+        var 状态 = 当前游戏.当前状态;
+        var 音频状态 = 状态.音频;
+        if (游戏内菜单.选择位置 == 0)
+        {
+            音频状态 = 音频状态 with { 音乐音量 = Math.Clamp(音频状态.音乐音量 + 增量 / 10f, 0, 1) };
+            已同步音乐 = null;
+        }
+        else
+        {
+            音频状态 = 音频状态 with { 音效音量 = Math.Clamp(音频状态.音效音量 + 增量 / 10f, 0, 1) };
+            已同步音效 = null;
+        }
+        当前游戏.替换(状态 with { 音频 = 音频状态 });
+        同步音频和背景();
+    }
+
+    private void 返回标题画面()
+    {
+        if (当前游戏 is not null)
+        {
+            最近完成状态 = 当前游戏.当前状态;
+        }
+        当前游戏 = null;
+        剧本结果 = null;
+        剧本解释器 = null;
+        自由R派发器 = null;
+        S战场派发器 = null;
+        战斗控制器 = null;
+        音频?.停止音乐();
+        音频?.停止音效();
+        游戏内菜单.关闭();
+        启动流程.返回主菜单();
+        已显示背景编号 = int.MinValue;
+        R人物纹理签名 = "";
+        战场人物纹理签名 = "";
+        单挑纹理签名 = "";
+    }
+
+    private bool 保存当前游戏(string 原因, string 玩家备注 = "")
     {
         if (当前游戏 is null || 资源库 is null)
         {
-            return;
+            return false;
         }
 
         try
@@ -412,13 +866,14 @@ public sealed class 兼容引擎游戏 : Game
                 取得存档目录(),
                 当前父存档ID,
                 原因,
-                "",
+                玩家备注,
                 DateTimeOffset.UtcNow,
                 Guid.NewGuid());
             当前父存档ID = 写出.头.存档ID;
             最后保存路径 = 写出.文件路径;
             存档提示 = $"保存成功：{Path.GetFileName(写出.文件路径)}";
             Window.Title = $"新金庸群侠传2 - {存档提示}";
+            return true;
         }
         catch (Exception 异常) when (
             异常 is IOException
@@ -428,35 +883,16 @@ public sealed class 兼容引擎游戏 : Game
         {
             存档提示 = $"保存失败：{异常.Message}";
             Window.Title = $"新金庸群侠传2 - {存档提示}";
+            return false;
         }
     }
 
-    private void 读取最新存档()
-    {
-        var 目录 = 取得存档目录();
-        var 路径 = Directory.Exists(目录)
-            ? Directory.EnumerateFiles(
-                    目录,
-                    $"*{新引擎存档协议.扩展名}",
-                    SearchOption.TopDirectoryOnly)
-                .OrderByDescending(Path.GetFileName, StringComparer.Ordinal)
-                .FirstOrDefault()
-            : null;
-        if (路径 is null)
-        {
-            启动流程.显示主菜单提示("没有找到新引擎存档。游戏文件没有被改动。");
-            return;
-        }
-
-        读取存档(路径);
-    }
-
-    private void 读取存档(string 路径)
+    private bool 读取存档(string 路径)
     {
         if (资源库 is null)
         {
             启动流程.显示主菜单提示("没有MOD包，不能读取存档。");
-            return;
+            return false;
         }
 
         var 读取 = 新引擎存档读取器.尝试读取(Path.GetFullPath(路径), 资源库.模组包);
@@ -464,7 +900,8 @@ public sealed class 兼容引擎游戏 : Game
         {
             启动流程.显示主菜单提示(
                 $"读档失败：{读取.错误!.阶段}/{读取.错误.说明}");
-            return;
+            存档提示 = $"读档失败：{读取.错误.阶段}/{读取.错误.说明}";
+            return false;
         }
 
         当前父存档ID = 读取.头!.存档ID;
@@ -473,6 +910,7 @@ public sealed class 兼容引擎游戏 : Game
         接管已有状态(读取.状态!);
         启动流程.游戏已经载入();
         Window.Title = $"新金庸群侠传2 - {存档提示}";
+        return true;
     }
 
     private void 接管已有状态(游戏状态 状态)
@@ -1172,6 +1610,22 @@ public sealed class 兼容引擎游戏 : Game
 
     private void 接收文字输入(char 字符)
     {
+        if (游戏内菜单.当前页 == 游戏内菜单页.保存进度)
+        {
+            if (字符 == '\b')
+            {
+                if (游戏内菜单.存档名称.Length > 0)
+                {
+                    游戏内菜单.存档名称 = 游戏内菜单.存档名称[..^1];
+                }
+            }
+            else if (!char.IsControl(字符) && 游戏内菜单.存档名称.Length < 30)
+            {
+                游戏内菜单.存档名称 += 字符;
+            }
+            return;
+        }
+
         if (剧本结果?.等待?.类型 != 剧本等待类型.姓名输入)
         {
             return;
@@ -1566,10 +2020,19 @@ public sealed class 兼容引擎游戏 : Game
             {
                 图像批次.Draw(剧情界面, Vector2.Zero, Color.White);
             }
+
+            if (游戏内菜单画面 is not null)
+            {
+                图像批次.Draw(游戏内菜单画面, Vector2.Zero, Color.White);
+            }
         }
         else if (启动流程.阶段 == 启动画面阶段.主菜单 && 菜单画面 is not null)
         {
             图像批次.Draw(菜单画面, Vector2.Zero, Color.White);
+            if (游戏内菜单画面 is not null)
+            {
+                图像批次.Draw(游戏内菜单画面, Vector2.Zero, Color.White);
+            }
         }
 
         图像批次.End();
@@ -1594,7 +2057,7 @@ public sealed class 兼容引擎游戏 : Game
                         ? Math.Max(1, 配置.自动退出帧.Value - 3)
                         : 20)
                 || 配置.验收自动完整路线
-                && 验收路线已经到达稳定结局()))
+                && (验收路线已经到达稳定结局() || 验收菜单已打开)))
         {
             写截图(基准画布, 配置.验收截图路径);
             截图已写 = true;
@@ -1632,6 +2095,7 @@ public sealed class 兼容引擎游戏 : Game
         if (键盘.IsKeyDown(Keys.I)) 按键.Add(游戏输入键.物品);
         if (键盘.IsKeyDown(Keys.W)) 按键.Add(游戏输入键.待命);
         if (键盘.IsKeyDown(Keys.F5)) 按键.Add(游戏输入键.保存);
+        if (键盘.IsKeyDown(Keys.Delete)) 按键.Add(游戏输入键.删除);
         return new 原始输入状态(
             按键,
             鼠标.LeftButton == ButtonState.Pressed,
@@ -1663,6 +2127,60 @@ public sealed class 兼容引擎游戏 : Game
                 菜单布局,
                 启动流程.当前项目,
                 启动流程.最近提示));
+    }
+
+    private void 刷新游戏内菜单画面()
+    {
+        if (原版工具栏画面 is null || 资源库 is null)
+        {
+            return;
+        }
+
+        if (当前游戏 is null && !游戏内菜单.已打开)
+        {
+            if (游戏内菜单画面 is not null)
+            {
+                纹理资源.Remove(游戏内菜单画面);
+                游戏内菜单画面.Dispose();
+                游戏内菜单画面 = null;
+            }
+            游戏内菜单画面签名 = "";
+            return;
+        }
+
+        var 状态 = 当前游戏?.当前状态;
+        var 存档签名 = string.Join(';', 游戏内菜单.存档.Select(项 => $"{项.文件名}/{项.文件字节数}"));
+        var 签名 = string.Join(
+            '|',
+            状态?.身份与版本.状态代次 ?? -1,
+            状态?.R剧情场景.场所名 ?? "",
+            状态?.全局剧情.红蓝条 ?? 0,
+            状态?.音频.音乐音量 ?? 0,
+            状态?.音频.音效音量 ?? 0,
+            工具栏功能可用(),
+            游戏内菜单.当前页,
+            游戏内菜单.选择位置,
+            游戏内菜单.滚动位置,
+            游戏内菜单.存档名称,
+            游戏内菜单.提示,
+            游戏内菜单.确认删除,
+            存档签名);
+        if (string.Equals(签名, 游戏内菜单画面签名, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        游戏内菜单画面签名 = 签名;
+        替换纹理(
+            ref 游戏内菜单画面,
+            游戏内菜单画面工厂.建立(
+                状态,
+                资源库.模组包.DATA,
+                资源库.模组包.物品,
+                原版工具栏画面,
+                当前游戏 is not null,
+                工具栏功能可用(),
+                游戏内菜单));
     }
 
     private Texture2D 建立并登记(已解码画面 画面)

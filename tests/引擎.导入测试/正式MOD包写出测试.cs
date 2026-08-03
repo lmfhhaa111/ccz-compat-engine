@@ -35,7 +35,7 @@ public sealed class 正式MOD包写出测试
             Assert.True(
                 写出.成功,
                 string.Join(Environment.NewLine, 写出.问题.Select(问题 => $"{问题.代码}: {问题.说明}")));
-            Assert.Equal(92, 写出.值!.原始文件.Count);
+            Assert.Equal(93, 写出.值!.原始文件.Count);
             Assert.Equal(26, 写出.值.警告.Count);
             Assert.Equal(新金庸MOD包写入器.第一阶段格式适配器版本, 写出.值.格式适配器版本);
             Assert.True(File.Exists(Path.Combine(输出目录, "数据", "剧本", "R_00.json")));
@@ -50,6 +50,7 @@ public sealed class 正式MOD包写出测试
                 14,
                 Directory.EnumerateFiles(Path.Combine(输出目录, "资源", "音频", "音效")).Count());
             Assert.True(File.Exists(Path.Combine(输出目录, "资源", "视频", "logo.avi")));
+            Assert.True(File.Exists(Path.Combine(输出目录, "资源", "界面", "工具栏106.dib")));
             Assert.DoesNotContain(
                 Directory.EnumerateFiles(输出目录, "*", SearchOption.AllDirectories),
                 路径 => string.Equals(Path.GetExtension(路径), ".eex", StringComparison.OrdinalIgnoreCase));

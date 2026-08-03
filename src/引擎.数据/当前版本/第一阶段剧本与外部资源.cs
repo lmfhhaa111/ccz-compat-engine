@@ -80,7 +80,8 @@ public sealed record 第一阶段外部资源(
     IReadOnlyList<外部二进制资源> 第一阶段音乐,
     IReadOnlyList<外部二进制资源> 第一阶段音效,
     IReadOnlyList<外部二进制资源> 音效格式验收样本,
-    外部二进制资源 片头视频);
+    外部二进制资源 片头视频,
+    外部二进制资源 原版工具栏位图);
 
 public sealed record 音轨清单项(
     int 音轨号,

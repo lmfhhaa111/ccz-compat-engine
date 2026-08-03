@@ -14,6 +14,7 @@ public enum 游戏输入键
     物品,
     待命,
     保存,
+    删除,
 }
 
 public sealed record 原始输入状态(

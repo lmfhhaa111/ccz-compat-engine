@@ -146,13 +146,33 @@ public static class 新金庸第一阶段导入器
                 "资源/视频/logo.avi",
                 "片头视频",
                 视频字节);
+            var 程序相对路径 = 文件索引.TryGetValue("Ekd5.exe", out var 实际程序相对路径)
+                ? 实际程序相对路径
+                : throw 失败异常(
+                    导入问题代码.原文件缺失,
+                    "没有找到Ekd5.exe，无法取得原版工具栏图标。",
+                    "缺少Ekd5.exe",
+                    "MOD目录中存在Ekd5.exe");
+            var 程序路径 = Path.Combine(根目录, 程序相对路径.Replace('/', Path.DirectorySeparatorChar));
+            var 程序字节 = File.ReadAllBytes(程序路径);
+            原始文件[程序相对路径] = new 原始文件清单项(
+                程序相对路径,
+                程序字节.LongLength,
+                Convert.ToHexStringLower(SHA256.HashData(程序字节)),
+                "原版程序界面资源");
+            var 工具栏 = new 外部二进制资源(
+                程序相对路径,
+                "资源/界面/工具栏106.dib",
+                "原版R场景工具栏12枚图标",
+                WindowsPE位图资源读取器.读取DIB(程序路径, 106));
             var 外部资源 = new 第一阶段外部资源(
                 外部资源协议,
                 音轨,
                 音乐,
                 音效,
                 音效格式验收样本,
-                视频);
+                视频,
+                工具栏);
             var 引用报告 = new 跨文件引用报告(
                 引用报告协议,
                 剧本.命令总数,

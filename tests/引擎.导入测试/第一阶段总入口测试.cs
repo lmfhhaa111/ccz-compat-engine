@@ -21,13 +21,15 @@ public sealed class 第一阶段总入口测试
             结果.成功,
             string.Join(Environment.NewLine, 结果.问题.Select(问题 => $"{问题.代码}: {问题.说明}")));
         var 数据 = 结果.值!;
-        Assert.Equal(92, 数据.原始文件.Count);
+        Assert.Equal(93, 数据.原始文件.Count);
         Assert.Equal(3661, 数据.剧本.命令总数);
         Assert.Equal(80, 数据.剧本.命令种类数);
         Assert.Equal(63, 数据.外部资源.音轨.Count);
         Assert.Equal(13, 数据.外部资源.第一阶段音乐.Count);
         Assert.Equal(14, 数据.外部资源.第一阶段音效.Count);
         Assert.Equal(3, 数据.外部资源.音效格式验收样本.Count);
+        Assert.Equal("资源/界面/工具栏106.dib", 数据.外部资源.原版工具栏位图.包内相对路径);
+        Assert.Equal(9128, 数据.外部资源.原版工具栏位图.数据.Length);
         Assert.Equal(26, 数据.警告.Count);
         Assert.All(
             数据.警告,

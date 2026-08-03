@@ -148,9 +148,15 @@ public sealed class 游戏状态与新存档测试
                 固定存档ID,
                 新引擎存档读取器.读取头部(第二份.文件路径).父存档ID);
             Assert.Equal(2, Directory.EnumerateFiles(目录, $"*{新引擎存档协议.扩展名}").Count());
+            var 目录项 = 新引擎存档目录.列出(目录);
+            Assert.Equal(2, 目录项.Count);
+            Assert.Equal(第二份.文件路径, 目录项[0].文件路径);
+            Assert.All(目录项, 项 => Assert.True(项.可以读取));
             var 第二回读 = 新引擎存档读取器.尝试读取(第二份.文件路径, 模组);
             Assert.True(第二回读.成功);
             Assert.True(游戏状态比较器.比较(人造状态, 第二回读.状态!).完全一致);
+            新引擎存档目录.删除(目录, 第二份.文件路径);
+            Assert.Single(新引擎存档目录.列出(目录));
         }
         finally
         {

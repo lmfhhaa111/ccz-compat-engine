@@ -1,0 +1,74 @@
+using Microsoft.Xna.Framework;
+using 引擎.核心.存档;
+
+namespace 引擎.表现.MonoGame;
+
+public enum 游戏内菜单页
+{
+    无,
+    保存进度,
+    读取进度,
+    系统设置,
+    部队装备,
+    背包物品,
+    人物情报,
+    宝物图鉴,
+    退出确认,
+}
+
+public sealed class 游戏内菜单状态
+{
+    public static readonly IReadOnlyList<Rectangle> 工具栏按钮 = 建立工具栏按钮();
+
+    public 游戏内菜单页 当前页 { get; set; }
+    public int 选择位置 { get; set; }
+    public int 滚动位置 { get; set; }
+    public string 存档名称 { get; set; } = "";
+    public string? 提示 { get; set; }
+    public IReadOnlyList<存档目录项> 存档 { get; set; } = [];
+    public bool 确认删除 { get; set; }
+
+    public bool 已打开 => 当前页 != 游戏内菜单页.无;
+
+    public void 打开(游戏内菜单页 页面)
+    {
+        当前页 = 页面;
+        选择位置 = 0;
+        滚动位置 = 0;
+        存档名称 = "";
+        提示 = null;
+        确认删除 = false;
+    }
+
+    public void 关闭()
+    {
+        当前页 = 游戏内菜单页.无;
+        提示 = null;
+        确认删除 = false;
+    }
+
+    public static int? 命中工具栏按钮(int x, int y)
+    {
+        for (var i = 0; i < 工具栏按钮.Count; i += 1)
+        {
+            if (工具栏按钮[i].Contains(x, y))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private static List<Rectangle> 建立工具栏按钮()
+    {
+        var 结果 = new List<Rectangle>(8);
+        for (var i = 0; i < 8; i += 1)
+        {
+            var 间隔 = i >= 4 ? 5 : 0;
+            结果.Add(new Rectangle(6 + i * 29 + 间隔, 4, 28, 30));
+        }
+
+        return 结果;
+    }
+}

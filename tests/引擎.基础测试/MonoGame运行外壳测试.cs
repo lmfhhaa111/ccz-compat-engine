@@ -108,6 +108,45 @@ public sealed class MonoGame运行外壳测试
             画面.像素.Select(像素 => 像素.红).ToArray());
     }
 
+    [Fact]
+    public void Windows八位DIB按底向上行和调色板解成原版工具栏画面()
+    {
+        var 数据 = new byte[40 + 8 + 8];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(数据.AsSpan(0, 4), 40);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(数据.AsSpan(4, 4), 2);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(数据.AsSpan(8, 4), 2);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(数据.AsSpan(12, 2), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(数据.AsSpan(14, 2), 8);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(数据.AsSpan(32, 4), 2);
+        数据[40] = 3;
+        数据[41] = 2;
+        数据[42] = 1;
+        数据[44] = 30;
+        数据[45] = 20;
+        数据[46] = 10;
+        数据[48] = 1;
+        数据[49] = 0;
+        数据[52] = 0;
+        数据[53] = 1;
+
+        var 画面 = WindowsDIB画面解码器.解码八位索引色(数据);
+
+        Assert.Equal((2, 2), (画面.宽, 画面.高));
+        Assert.Equal(new 像素颜色(1, 2, 3, 255), 画面.像素[0]);
+        Assert.Equal(new 像素颜色(10, 20, 30, 255), 画面.像素[1]);
+        Assert.Equal(new 像素颜色(10, 20, 30, 255), 画面.像素[2]);
+        Assert.Equal(new 像素颜色(1, 2, 3, 255), 画面.像素[3]);
+    }
+
+    [Fact]
+    public void 原版八个工具栏按钮有固定位置和间隔()
+    {
+        Assert.Equal(8, 游戏内菜单状态.工具栏按钮.Count);
+        Assert.Equal(0, 游戏内菜单状态.命中工具栏按钮(8, 8));
+        Assert.Equal(4, 游戏内菜单状态.命中工具栏按钮(127, 8));
+        Assert.Null(游戏内菜单状态.命中工具栏按钮(123, 8));
+    }
+
     [Theory]
     [InlineData("SE00.WAV", 0)]
     [InlineData("SE_M_36.WAV", 136)]

@@ -444,3 +444,76 @@ public sealed record 存档错误(
     string? 字段路径,
     string? 期望值,
     string? 实际值);
+
+public sealed record 存档目录项(
+    string 文件路径,
+    string 文件名,
+    long 文件字节数,
+    新引擎存档头? 头,
+    string? 错误)
+{
+    public bool 可以读取 => 头 is not null && 错误 is null;
+}
+
+public static class 新引擎存档目录
+{
+    public static IReadOnlyList<存档目录项> 列出(string 存档目录)
+    {
+        var 目录 = Path.GetFullPath(存档目录);
+        if (!Directory.Exists(目录))
+        {
+            return [];
+        }
+
+        var 结果 = new List<存档目录项>();
+        foreach (var 路径 in Directory.EnumerateFiles(
+                     目录,
+                     $"*{新引擎存档协议.扩展名}",
+                     SearchOption.TopDirectoryOnly))
+        {
+            var 完整路径 = Path.GetFullPath(路径);
+            try
+            {
+                var 头 = 新引擎存档读取器.读取头部(完整路径);
+                结果.Add(new 存档目录项(
+                    完整路径,
+                    Path.GetFileName(完整路径),
+                    new FileInfo(完整路径).Length,
+                    头,
+                    null));
+            }
+            catch (Exception 异常) when (
+                异常 is IOException
+                or UnauthorizedAccessException
+                or InvalidDataException
+                or System.Text.Json.JsonException
+                or EndOfStreamException)
+            {
+                结果.Add(new 存档目录项(
+                    完整路径,
+                    Path.GetFileName(完整路径),
+                    new FileInfo(完整路径).Length,
+                    null,
+                    异常.Message));
+            }
+        }
+
+        return 结果
+            .OrderByDescending(项 => 项.头?.创建时间 ?? File.GetLastWriteTimeUtc(项.文件路径))
+            .ThenBy(项 => 项.文件名, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public static void 删除(string 存档目录, string 存档路径)
+    {
+        var 目录 = Path.GetFullPath(存档目录);
+        var 路径 = Path.GetFullPath(存档路径);
+        if (!路径.StartsWith($"{目录}{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Path.GetExtension(路径), 新引擎存档协议.扩展名, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("拒绝删除存档目录以外或扩展名不正确的文件。");
+        }
+
+        File.Delete(路径);
+    }
+}
