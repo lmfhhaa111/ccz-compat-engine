@@ -158,6 +158,16 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 实用型页面的鼠标区域与可见行数相符()
+    {
+        Assert.False(游戏内菜单状态.设置音乐区域.Intersects(游戏内菜单状态.设置音效区域));
+        Assert.Equal(6, 游戏内菜单状态.人物情报可见行数);
+        Assert.Equal(216, 游戏内菜单状态.人物情报可见行数 * 游戏内菜单状态.人物情报行高);
+        Assert.Equal(9, 游戏内菜单状态.宝物图鉴可见行数);
+        Assert.Equal(243, 游戏内菜单状态.宝物图鉴可见行数 * 游戏内菜单状态.宝物图鉴行高);
+    }
+
+    [Fact]
     public void 空存档窗口也能生成完整的半透明画面()
     {
         var 菜单 = new 游戏内菜单状态();

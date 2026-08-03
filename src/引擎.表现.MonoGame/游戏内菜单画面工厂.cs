@@ -14,12 +14,10 @@ namespace 引擎.表现.MonoGame;
 
 public static class 游戏内菜单画面工厂
 {
-    private static readonly DrawingColor 面板色 = DrawingColor.FromArgb(245, 232, 232, 224);
-    private static readonly DrawingColor 深色面板 = DrawingColor.FromArgb(245, 10, 18, 30);
     private static readonly DrawingColor 存档背景色 = DrawingColor.FromArgb(250, 9, 15, 27);
     private static readonly DrawingColor 存档卡片色 = DrawingColor.FromArgb(255, 20, 30, 47);
     private static readonly DrawingColor 存档次级色 = DrawingColor.FromArgb(255, 143, 158, 180);
-    private static readonly DrawingColor 存档强调色 = DrawingColor.FromArgb(255, 219, 172, 75);
+    private static readonly DrawingColor 存档强调色 = DrawingColor.FromArgb(255, 79, 142, 220);
 
     public static 已解码画面 建立(
         游戏状态? 状态,
@@ -113,15 +111,19 @@ public static class 游戏内菜单画面工厂
             return;
         }
 
-        var 框 = new DrawingRectangle(54, 64, 532, 378);
-        using var 面板刷 = new SolidBrush(面板色);
-        using var 边框 = new Pen(DrawingColor.FromArgb(70, 70, 70), 2);
-        画笔.FillRectangle(面板刷, 框);
-        画笔.DrawRectangle(边框, 框);
-        using var 标题字体 = 新字体(12, FontStyle.Bold);
-        using var 正文字体 = 新字体(10);
-        TextRenderer.DrawText(画笔, 页标题(菜单.当前页), 标题字体, new DrawingRectangle(72, 76, 490, 28), DrawingColor.Black);
-        画笔.DrawLine(Pens.Gray, 70, 105, 570, 105);
+        画笔.SmoothingMode = SmoothingMode.AntiAlias;
+        画圆角面板(画笔, new DrawingRectangle(20, 54, 600, 390), 12, 存档背景色, DrawingColor.FromArgb(255, 48, 64, 87));
+        using var 标题字体 = 新现代字体(16, FontStyle.Bold);
+        using var 正文字体 = 新现代字体(9.5f);
+        using var 小字体 = 新现代字体(8.5f);
+        TextRenderer.DrawText(画笔, 页标题(菜单.当前页), 标题字体, new DrawingRectangle(36, 66, 350, 28), DrawingColor.White, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, 页面说明(菜单.当前页), 小字体, new DrawingRectangle(36, 94, 430, 17), 存档次级色, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        var 角标 = 页面角标(状态, 全物品, 菜单.当前页);
+        if (!string.IsNullOrWhiteSpace(角标))
+        {
+            画胶囊(画笔, new DrawingRectangle(510, 69, 92, 24), 角标, 存档强调色, 小字体);
+        }
+        画圆角面板(画笔, new DrawingRectangle(34, 118, 572, 254), 8, DrawingColor.FromArgb(255, 14, 23, 38), DrawingColor.FromArgb(255, 38, 53, 74));
 
         switch (菜单.当前页)
         {
@@ -141,14 +143,14 @@ public static class 游戏内菜单画面工厂
                 画宝物图鉴(画笔, 状态, 全物品, 菜单, 正文字体);
                 break;
             case 游戏内菜单页.退出确认:
-                TextRenderer.DrawText(画笔, "要返回标题画面吗？\n\n没有保存的进度会丢失。", 正文字体, new DrawingRectangle(120, 160, 400, 100), DrawingColor.Black);
+                画退出确认(画笔, 正文字体, 小字体);
                 画底部按钮(画笔, "确认返回", null, "取消", 正文字体);
                 break;
         }
 
         if (!string.IsNullOrWhiteSpace(菜单.提示))
         {
-            TextRenderer.DrawText(画笔, 菜单.提示, 正文字体, new DrawingRectangle(76, 396, 480, 24), DrawingColor.DarkRed, TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(画笔, 菜单.提示, 小字体, new DrawingRectangle(260, 376, 300, 20), DrawingColor.FromArgb(255, 255, 194, 110), TextFormatFlags.EndEllipsis | TextFormatFlags.Right);
         }
     }
 
@@ -214,7 +216,7 @@ public static class 游戏内菜单画面工厂
             TextRenderer.DrawText(画笔, "双击记录可直接读取 · ↑↓ 选择", 小字体, new DrawingRectangle(34, 398, 340, 28), 存档次级色, TextFormatFlags.VerticalCenter);
         }
 
-        画现代按钮(画笔, 转换(游戏内菜单状态.存档主要按钮), 是保存 ? "保存" : "读取", 存档强调色, DrawingColor.FromArgb(255, 31, 24, 11), 加粗小字体);
+        画现代按钮(画笔, 转换(游戏内菜单状态.存档主要按钮), 是保存 ? "保存" : "读取", 存档强调色, DrawingColor.White, 加粗小字体);
         画现代按钮(画笔, 转换(游戏内菜单状态.存档删除按钮), "删除", DrawingColor.FromArgb(255, 58, 31, 38), DrawingColor.FromArgb(255, 255, 175, 185), 小字体);
         画现代按钮(画笔, 转换(游戏内菜单状态.存档返回按钮), "返回", DrawingColor.FromArgb(255, 35, 47, 65), DrawingColor.White, 小字体);
         if (菜单.确认删除)
@@ -338,11 +340,29 @@ public static class 游戏内菜单画面工厂
     {
         var 音乐 = (int)Math.Round((状态?.音频.音乐音量 ?? 1) * 10);
         var 音效 = (int)Math.Round((状态?.音频.音效音量 ?? 1) * 10);
-        画选择行(画笔, 0, 菜单.选择位置, $"音乐音量　{音乐}/10", 130, 字体);
-        画选择行(画笔, 1, 菜单.选择位置, $"音效音量　{音效}/10", 168, 字体);
-        TextRenderer.DrawText(画笔, "← → 调整音量，设置会随存档保存。", 字体, new DrawingRectangle(96, 220, 450, 24), DrawingColor.Black);
-        TextRenderer.DrawText(画笔, "方向键：移动/选择　Enter/空格：确认　Esc：取消\nF5：打开保存界面　鼠标：点击按钮和场景人物", 字体, new DrawingRectangle(96, 260, 450, 70), DrawingColor.DimGray);
+        画音量卡片(画笔, 0, 菜单.选择位置, "背景音乐", "剧情与战斗音乐", 音乐, 130, 字体);
+        画音量卡片(画笔, 1, 菜单.选择位置, "游戏音效", "攻击、界面与提示音", 音效, 188, 字体);
+        画圆角面板(画笔, new DrawingRectangle(76, 260, 484, 82), 7, DrawingColor.FromArgb(255, 20, 30, 47), DrawingColor.FromArgb(255, 38, 53, 74));
+        using var 小字体 = 新现代字体(8.5f);
+        TextRenderer.DrawText(画笔, "快捷操作", 字体, new DrawingRectangle(92, 271, 120, 20), DrawingColor.White, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, "← → 调整音量　　↑ ↓ 选择项目　　Esc 返回\nF5 打开保存界面　　鼠标可点击场景人物和菜单", 小字体, new DrawingRectangle(92, 296, 450, 40), 存档次级色, TextFormatFlags.WordBreak);
         画底部按钮(画笔, null, null, "返回", 字体);
+    }
+
+    private static void 画音量卡片(Graphics 画笔, int 索引, int 当前, string 标题, string 说明, int 音量, int y, Font 字体)
+    {
+        var 选中 = 索引 == 当前;
+        画圆角面板(画笔, new DrawingRectangle(76, y, 484, 48), 7, 选中 ? DrawingColor.FromArgb(255, 37, 51, 72) : 存档卡片色, 选中 ? 存档强调色 : DrawingColor.FromArgb(255, 38, 53, 74));
+        using var 小字体 = 新现代字体(8.2f);
+        TextRenderer.DrawText(画笔, 标题, 字体, new DrawingRectangle(92, y + 5, 140, 20), DrawingColor.White, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, 说明, 小字体, new DrawingRectangle(92, y + 25, 150, 16), 存档次级色, TextFormatFlags.VerticalCenter);
+        for (var i = 0; i < 10; i += 1)
+        {
+            var 色 = i < 音量 ? 存档强调色 : DrawingColor.FromArgb(255, 48, 61, 80);
+            using var 刷 = new SolidBrush(色);
+            画笔.FillRectangle(刷, 272 + i * 22, y + 16, 16, 12);
+        }
+        TextRenderer.DrawText(画笔, $"{音量}/10", 字体, new DrawingRectangle(500, y + 6, 44, 30), 选中 ? 存档强调色 : DrawingColor.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
     private static void 画部队页(Graphics 画笔, 游戏状态? 状态, IReadOnlyList<DATA基础物品>? 物品, 游戏内菜单状态 菜单, Font 字体)
@@ -350,33 +370,54 @@ public static class 游戏内菜单画面工厂
         var 队伍 = 状态?.队伍与人物.当前队伍人物号 ?? [];
         if (状态 is null || 队伍.Count == 0)
         {
-            TextRenderer.DrawText(画笔, "当前没有已加入队伍的人物。", 字体, new DrawingRectangle(82, 130, 450, 24), DrawingColor.Black);
+            画空状态(画笔, "当前没有队伍成员", "剧情推进后，已加入的人物会显示在这里。", 字体);
             return;
         }
 
         var 位置 = Math.Clamp(菜单.选择位置, 0, 队伍.Count - 1);
         var 人物 = 状态.队伍与人物.人物[队伍[位置]];
-        TextRenderer.DrawText(画笔, $"{位置 + 1}/{队伍.Count}　{人物.姓名}　等级 {人物.等级}　经验 {人物.经验}", 字体, new DrawingRectangle(82, 120, 460, 24), DrawingColor.Black);
-        TextRenderer.DrawText(画笔, $"HP {人物.长期HP}　MP {人物.长期MP}\n武力 {人物.武力}　统帅 {人物.统帅}　智力 {人物.智力}　敏捷 {人物.敏捷}　士气 {人物.士气}", 字体, new DrawingRectangle(82, 158, 460, 60), DrawingColor.Black);
-        TextRenderer.DrawText(画笔, $"武器：{装备名(人物.武器, 物品)}\n防具：{装备名(人物.防具, 物品)}\n辅助：{装备名(人物.辅助, 物品)}", 字体, new DrawingRectangle(82, 232, 460, 80), DrawingColor.Black);
+        using var 人名字体 = 新现代字体(14, FontStyle.Bold);
+        using var 小字体 = 新现代字体(8.5f);
+        画圆角面板(画笔, new DrawingRectangle(48, 132, 170, 220), 8, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
+        TextRenderer.DrawText(画笔, "当前成员", 小字体, new DrawingRectangle(62, 146, 142, 18), 存档次级色);
+        TextRenderer.DrawText(画笔, 人物.姓名, 人名字体, new DrawingRectangle(62, 168, 142, 30), DrawingColor.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(画笔, $"等级 {人物.等级}　经验 {人物.经验}", 小字体, new DrawingRectangle(62, 201, 142, 18), 存档次级色);
+        画数值徽章(画笔, "HP", 人物.长期HP, 62, 232, 小字体);
+        画数值徽章(画笔, "MP", 人物.长期MP, 136, 232, 小字体);
+        TextRenderer.DrawText(画笔, $"队伍位置　{位置 + 1} / {队伍.Count}", 小字体, new DrawingRectangle(62, 282, 142, 20), DrawingColor.FromArgb(255, 218, 225, 236));
+        TextRenderer.DrawText(画笔, "使用左右方向键，或点击下方按钮切换成员。", 小字体, new DrawingRectangle(62, 310, 142, 34), 存档次级色, TextFormatFlags.WordBreak);
+
+        画圆角面板(画笔, new DrawingRectangle(232, 132, 360, 88), 8, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
+        TextRenderer.DrawText(画笔, "人物能力", 字体, new DrawingRectangle(248, 142, 120, 20), DrawingColor.White);
+        TextRenderer.DrawText(画笔, $"武力 {人物.武力}　统帅 {人物.统帅}　智力 {人物.智力}\n敏捷 {人物.敏捷}　士气 {人物.士气}", 小字体, new DrawingRectangle(248, 169, 326, 42), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
+        画圆角面板(画笔, new DrawingRectangle(232, 230, 360, 122), 8, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
+        TextRenderer.DrawText(画笔, "当前装备", 字体, new DrawingRectangle(248, 240, 120, 20), DrawingColor.White);
+        TextRenderer.DrawText(画笔, $"武器　{装备名(人物.武器, 物品)}\n防具　{装备名(人物.防具, 物品)}\n辅助　{装备名(人物.辅助, 物品)}", 小字体, new DrawingRectangle(248, 266, 326, 64), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
         var 招式 = 人物.已学招式.Count == 0 ? "无" : string.Join("、", 人物.已学招式.Select(项 => 项.招式号));
-        TextRenderer.DrawText(画笔, $"已学招式：{招式}", 字体, new DrawingRectangle(82, 324, 460, 40), DrawingColor.Black, TextFormatFlags.WordBreak);
+        TextRenderer.DrawText(画笔, $"招式：{招式}", 小字体, new DrawingRectangle(248, 331, 326, 18), 存档次级色, TextFormatFlags.EndEllipsis);
         画底部按钮(画笔, "上一个", "下一个", "返回", 字体);
+    }
+
+    private static void 画数值徽章(Graphics 画笔, string 标签, int 值, int x, int y, Font 字体)
+    {
+        画圆角面板(画笔, new DrawingRectangle(x, y, 70, 34), 6, DrawingColor.FromArgb(255, 14, 23, 38), DrawingColor.FromArgb(255, 45, 60, 80));
+        TextRenderer.DrawText(画笔, 标签, 字体, new DrawingRectangle(x + 5, y + 2, 25, 28), 存档次级色, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, 值.ToString(CultureInfo.InvariantCulture), 字体, new DrawingRectangle(x + 25, y + 2, 39, 28), DrawingColor.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
     private static void 画背包页(Graphics 画笔, 游戏状态? 状态, IReadOnlyList<DATA基础物品>? 全物品, 游戏内菜单状态 菜单, Font 字体)
     {
         var 物品 = 状态?.背包和金钱.物品.Where(项 => 项.数量 > 0).OrderBy(项 => 项.物品号).ToArray() ?? [];
-        TextRenderer.DrawText(画笔, $"金钱：{状态?.背包和金钱.金钱 ?? 0}", 字体, new DrawingRectangle(80, 116, 250, 22), DrawingColor.Black);
+        画胶囊(画笔, new DrawingRectangle(434, 126, 140, 24), $"金钱  {状态?.背包和金钱.金钱 ?? 0}", 存档强调色, 字体);
         画列表(画笔, 物品.Length, 菜单, 146, 8, 索引 =>
         {
             var 项 = 物品[索引];
             var 名称 = 全物品?.FirstOrDefault(物 => 物.物品号 == 项.物品号)?.名称 ?? $"物品{项.物品号}";
-            return $"{名称}　×{项.数量}";
+            return $"{名称}　　　　　　　　　持有 ×{项.数量}";
         }, 字体);
         if (物品.Length == 0)
         {
-            TextRenderer.DrawText(画笔, "背包是空的。", 字体, new DrawingRectangle(82, 154, 440, 24), DrawingColor.Black);
+            画空状态(画笔, "背包是空的", "剧情奖励和购买的物品会出现在这里。", 字体);
         }
         画底部按钮(画笔, null, null, "返回", 字体);
     }
@@ -384,16 +425,37 @@ public static class 游戏内菜单画面工厂
     private static void 画人物情报(Graphics 画笔, 游戏状态? 状态, DATA字段表? 数据, 游戏内菜单状态 菜单, Font 字体)
     {
         var 人物 = 状态?.队伍与人物.人物.Where(项 => 项.加入状态 != 人物加入状态.未加入).ToArray() ?? [];
-        画列表(画笔, 人物.Length, 菜单, 120, 9, 索引 =>
-        {
-            var 项 = 人物[索引];
-            var 职业 = 数据 is not null && 项.职业号 >= 0 && 项.职业号 < 数据.职业详细.Count ? $"职业{项.职业号}" : $"职业{项.职业号}";
-            return $"{项.姓名,-8}　Lv.{项.等级,-3}　{职业}　HP {项.长期HP}　{项.加入状态}";
-        }, 字体);
         if (人物.Length == 0)
         {
-            TextRenderer.DrawText(画笔, "还没有可查看的人物情报。", 字体, new DrawingRectangle(82, 140, 440, 24), DrawingColor.Black);
+            画空状态(画笔, "还没有人物情报", "遇到或加入队伍的人物会出现在这里。", 字体);
+            画底部按钮(画笔, null, null, "返回", 字体);
+            return;
         }
+
+        using var 小字体 = 新现代字体(8.5f);
+        var 起始 = Math.Clamp(菜单.滚动位置, 0, Math.Max(0, 人物.Length - 1));
+        for (var 行 = 0; 行 < 6 && 起始 + 行 < 人物.Length; 行 += 1)
+        {
+            var 索引 = 起始 + 行;
+            var 项 = 人物[索引];
+            var y = 132 + 行 * 36;
+            var 选中 = 索引 == 菜单.选择位置;
+            画圆角面板(画笔, new DrawingRectangle(48, y, 238, 31), 5, 选中 ? DrawingColor.FromArgb(255, 37, 51, 72) : 存档卡片色, 选中 ? 存档强调色 : DrawingColor.FromArgb(255, 31, 44, 63));
+            TextRenderer.DrawText(画笔, 项.姓名, 字体, new DrawingRectangle(60, y, 105, 31), DrawingColor.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(画笔, $"Lv.{项.等级}", 小字体, new DrawingRectangle(166, y, 48, 31), 存档次级色, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(画笔, 项.加入状态.ToString(), 小字体, new DrawingRectangle(214, y, 60, 31), 选中 ? DrawingColor.FromArgb(255, 139, 202, 255) : 存档次级色, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        }
+
+        var 当前 = 人物[Math.Clamp(菜单.选择位置, 0, 人物.Length - 1)];
+        画圆角面板(画笔, new DrawingRectangle(300, 132, 292, 211), 7, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
+        using var 名称字体 = 新现代字体(13, FontStyle.Bold);
+        TextRenderer.DrawText(画笔, 当前.姓名, 名称字体, new DrawingRectangle(316, 145, 180, 28), DrawingColor.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        画胶囊(画笔, new DrawingRectangle(502, 148, 72, 22), 当前.加入状态.ToString(), DrawingColor.FromArgb(255, 77, 188, 139), 小字体);
+        TextRenderer.DrawText(画笔, $"等级 {当前.等级}　经验 {当前.经验}　职业编号 {当前.职业号}", 小字体, new DrawingRectangle(316, 182, 258, 20), 存档次级色, TextFormatFlags.VerticalCenter);
+        画数值徽章(画笔, "HP", 当前.长期HP, 316, 214, 小字体);
+        画数值徽章(画笔, "MP", 当前.长期MP, 392, 214, 小字体);
+        TextRenderer.DrawText(画笔, "基础能力", 小字体, new DrawingRectangle(316, 266, 90, 18), 存档次级色);
+        TextRenderer.DrawText(画笔, $"武力 {当前.武力}　统帅 {当前.统帅}　智力 {当前.智力}\n敏捷 {当前.敏捷}　士气 {当前.士气}", 字体, new DrawingRectangle(316, 287, 258, 44), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
         画底部按钮(画笔, null, null, "返回", 字体);
     }
 
@@ -406,37 +468,23 @@ public static class 游戏内菜单画面工厂
             var 项 = 宝物[索引];
             return 持有.Contains(项.物品号)
                 ? $"已获得　{项.名称}　能力 {项.初始能力}"
-                : "未获得　？？？？";
+                : "未获得　尚未发现";
         }, 字体);
-        TextRenderer.DrawText(画笔, $"发现 {宝物.Count(项 => 持有.Contains(项.物品号))} / {宝物.Length}", 字体, new DrawingRectangle(410, 80, 140, 22), DrawingColor.Black, TextFormatFlags.Right);
         画底部按钮(画笔, null, null, "返回", 字体);
     }
 
     private static void 画列表(Graphics 画笔, int 数量, 游戏内菜单状态 菜单, int y, int 行数, Func<int, string> 文字, Font 字体)
     {
         var 起始 = Math.Clamp(菜单.滚动位置, 0, Math.Max(0, 数量 - 1));
+        var 步长 = 行数 >= 9 ? 27 : 29;
         for (var 行 = 0; 行 < 行数 && 起始 + 行 < 数量; 行 += 1)
         {
             var 索引 = 起始 + 行;
-            var 框 = new DrawingRectangle(76, y + 行 * 29, 484, 27);
-            if (索引 == 菜单.选择位置)
-            {
-                using var 选择刷 = new SolidBrush(DrawingColor.FromArgb(185, 190, 215, 245));
-                画笔.FillRectangle(选择刷, 框);
-            }
-            TextRenderer.DrawText(画笔, 文字(索引), 字体, 框, DrawingColor.Black, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            var 框 = new DrawingRectangle(76, y + 行 * 步长, 484, 步长 - 2);
+            var 选中 = 索引 == 菜单.选择位置;
+            画圆角面板(画笔, 框, 5, 选中 ? DrawingColor.FromArgb(255, 37, 51, 72) : 存档卡片色, 选中 ? 存档强调色 : DrawingColor.FromArgb(255, 31, 44, 63));
+            TextRenderer.DrawText(画笔, 文字(索引), 字体, new DrawingRectangle(框.X + 10, 框.Y, 框.Width - 20, 框.Height), 选中 ? DrawingColor.White : DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
-    }
-
-    private static void 画选择行(Graphics 画笔, int 索引, int 当前, string 文字, int y, Font 字体)
-    {
-        var 框 = new DrawingRectangle(96, y, 420, 30);
-        if (索引 == 当前)
-        {
-            using var 刷 = new SolidBrush(DrawingColor.FromArgb(185, 190, 215, 245));
-            画笔.FillRectangle(刷, 框);
-        }
-        TextRenderer.DrawText(画笔, 文字, 字体, 框, DrawingColor.Black, TextFormatFlags.VerticalCenter);
     }
 
     private static void 画底部提示(Graphics 画笔, string 文字, Font 字体) =>
@@ -444,16 +492,31 @@ public static class 游戏内菜单画面工厂
 
     private static void 画底部按钮(Graphics 画笔, string? 主要, string? 次要, string 返回, Font 字体)
     {
-        if (主要 is not null) 画按钮(画笔, new DrawingRectangle(76, 407, 82, 27), 主要, 字体);
-        if (次要 is not null) 画按钮(画笔, new DrawingRectangle(166, 407, 82, 27), 次要, 字体);
-        画按钮(画笔, new DrawingRectangle(478, 407, 82, 27), 返回, 字体);
+        if (主要 is not null)
+        {
+            var 危险 = 主要.Contains("确认", StringComparison.Ordinal);
+            画现代按钮(画笔, new DrawingRectangle(76, 407, 82, 27), 主要, 危险 ? DrawingColor.FromArgb(255, 111, 42, 52) : 存档强调色, DrawingColor.White, 字体);
+        }
+        if (次要 is not null) 画现代按钮(画笔, new DrawingRectangle(166, 407, 82, 27), 次要, DrawingColor.FromArgb(255, 35, 47, 65), DrawingColor.White, 字体);
+        画现代按钮(画笔, new DrawingRectangle(478, 407, 82, 27), 返回, DrawingColor.FromArgb(255, 35, 47, 65), DrawingColor.White, 字体);
     }
 
-    private static void 画按钮(Graphics 画笔, DrawingRectangle 框, string 文字, Font 字体)
+    private static void 画退出确认(Graphics 画笔, Font 字体, Font 小字体)
     {
-        画笔.FillRectangle(Brushes.WhiteSmoke, 框);
-        画笔.DrawRectangle(Pens.Gray, 框.X, 框.Y, 框.Width - 1, 框.Height - 1);
-        TextRenderer.DrawText(画笔, 文字, 字体, 框, DrawingColor.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        using var 图标刷 = new SolidBrush(DrawingColor.FromArgb(255, 111, 42, 52));
+        画笔.FillEllipse(图标刷, 274, 142, 92, 92);
+        using var 大字 = 新现代字体(27, FontStyle.Bold);
+        using var 确认标题字体 = 新现代字体(13, FontStyle.Bold);
+        TextRenderer.DrawText(画笔, "！", 大字, new DrawingRectangle(274, 142, 92, 92), DrawingColor.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, "返回标题画面？", 确认标题字体, new DrawingRectangle(170, 246, 300, 30), DrawingColor.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, "没有保存的进度会丢失。建议先返回游戏保存。", 小字体, new DrawingRectangle(150, 284, 340, 42), 存档次级色, TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
+    }
+
+    private static void 画空状态(Graphics 画笔, string 标题, string 说明, Font 字体)
+    {
+        using var 小字体 = 新现代字体(8.5f);
+        TextRenderer.DrawText(画笔, 标题, 字体, new DrawingRectangle(110, 210, 420, 28), DrawingColor.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, 说明, 小字体, new DrawingRectangle(110, 242, 420, 38), 存档次级色, TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
     }
 
     private static string 页标题(游戏内菜单页 页) => 页 switch
@@ -468,6 +531,35 @@ public static class 游戏内菜单画面工厂
         游戏内菜单页.退出确认 => "返回标题画面",
         _ => "",
     };
+
+    private static string 页面说明(游戏内菜单页 页) => 页 switch
+    {
+        游戏内菜单页.系统设置 => "调整声音与查看常用操作，修改会随存档保存",
+        游戏内菜单页.部队装备 => "查看当前队伍成员、能力、装备和已经学会的招式",
+        游戏内菜单页.背包物品 => "查看当前持有的物品数量与金钱",
+        游戏内菜单页.人物情报 => "浏览已经加入或离开过队伍的人物资料",
+        游戏内菜单页.宝物图鉴 => "记录已经发现的宝物，未获得条目保持隐藏",
+        游戏内菜单页.退出确认 => "返回标题画面前，请确认当前进度已经保存",
+        _ => "",
+    };
+
+    private static string 页面角标(游戏状态? 状态, IReadOnlyList<DATA基础物品>? 物品, 游戏内菜单页 页) => 页 switch
+    {
+        游戏内菜单页.系统设置 => "游戏设置",
+        游戏内菜单页.部队装备 => $"队伍 {状态?.队伍与人物.当前队伍人物号.Count ?? 0} 人",
+        游戏内菜单页.背包物品 => $"物品 {状态?.背包和金钱.物品.Count(项 => 项.数量 > 0) ?? 0} 种",
+        游戏内菜单页.人物情报 => $"人物 {状态?.队伍与人物.人物.Count(项 => 项.加入状态 != 人物加入状态.未加入) ?? 0} 名",
+        游戏内菜单页.宝物图鉴 => 宝物进度(状态, 物品),
+        游戏内菜单页.退出确认 => "危险操作",
+        _ => "",
+    };
+
+    private static string 宝物进度(游戏状态? 状态, IReadOnlyList<DATA基础物品>? 物品)
+    {
+        var 持有 = 状态?.背包和金钱.物品.Where(项 => 项.数量 > 0).Select(项 => 项.物品号).ToHashSet() ?? [];
+        var 宝物 = 物品?.Where(项 => 项.宝物图鉴标记 != 0).ToArray() ?? [];
+        return $"发现 {宝物.Count(项 => 持有.Contains(项.物品号))} / {宝物.Length}";
+    }
 
     private static string 显示名称(新引擎存档头 头) =>
         string.IsNullOrWhiteSpace(头.玩家备注) ? 头.保存原因 : 头.玩家备注;
