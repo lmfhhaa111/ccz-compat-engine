@@ -26,14 +26,16 @@ public static class 游戏内菜单画面工厂
         已解码画面 工具栏,
         bool 显示工具栏,
         bool 功能按钮可用,
-        游戏内菜单状态 菜单)
+        游戏内菜单状态 菜单,
+        int 画布宽 = 游戏画面规格.基准宽,
+        int 画布高 = 游戏画面规格.基准高)
     {
-        using var 位图 = new Bitmap(游戏画面规格.基准宽, 游戏画面规格.基准高, PixelFormat.Format32bppArgb);
+        using var 位图 = new Bitmap(画布宽, 画布高, PixelFormat.Format32bppArgb);
         using var 画笔 = Graphics.FromImage(位图);
         画笔.Clear(DrawingColor.Transparent);
         if (显示工具栏)
         {
-            画工具栏(画笔, 状态, 工具栏, 功能按钮可用);
+            画工具栏(画笔, 状态, 工具栏, 功能按钮可用, 画布宽);
         }
         if (菜单.已打开)
         {
@@ -47,15 +49,16 @@ public static class 游戏内菜单画面工厂
         Graphics 画笔,
         游戏状态? 状态,
         已解码画面 工具栏,
-        bool 功能按钮可用)
+        bool 功能按钮可用,
+        int 画布宽)
     {
         using var 工具栏位图 = 转为位图(工具栏);
         using var 背景 = new SolidBrush(DrawingColor.FromArgb(240, 240, 240));
         using var 暗边 = new Pen(DrawingColor.FromArgb(120, 120, 120));
         using var 亮边 = new Pen(DrawingColor.White);
-        画笔.FillRectangle(背景, 0, 0, 640, 40);
-        画笔.DrawLine(暗边, 0, 38, 639, 38);
-        画笔.DrawLine(亮边, 0, 39, 639, 39);
+        画笔.FillRectangle(背景, 0, 0, 画布宽, 40);
+        画笔.DrawLine(暗边, 0, 38, 画布宽 - 1, 38);
+        画笔.DrawLine(亮边, 0, 39, 画布宽 - 1, 39);
 
         for (var i = 0; i < 游戏内菜单状态.工具栏按钮.Count; i += 1)
         {

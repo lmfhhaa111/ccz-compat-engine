@@ -31,6 +31,16 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 战场扩大画布后窗口和鼠标仍使用同一整数倍()
+    {
+        var 布局 = 逻辑画布.计算布局(1728, 2440, 864, 1220);
+
+        Assert.Equal(2, 布局.整数倍);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(0, 0, 1728, 2440), 布局.窗口内画面);
+        Assert.Equal(new Microsoft.Xna.Framework.Point(360, 764), 布局.换算鼠标(720, 1528));
+    }
+
+    [Fact]
     public void 按住确认不会穿透成多次确认()
     {
         var 服务 = new 输入边沿服务();

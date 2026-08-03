@@ -6,39 +6,80 @@ public sealed record 战场视口布局(
     int 地图像素X,
     int 地图像素Y,
     int 宽,
-    int 高)
+    int 高,
+    int 画布X,
+    int 画布Y,
+    int 画布宽,
+    int 画布高,
+    int 地图格宽,
+    int 地图格高,
+    int 总画布宽,
+    int 总画布高)
 {
-    public const int 格边长 = 48;
+    public const int 原始格边长 = 48;
+    public const int 战斗顶部界面高 = 68;
 
-    public static 战场视口布局 以光标为中心(
-        坐标 光标,
-        int 地图格宽,
-        int 地图格高,
-        int 画布宽 = 游戏画面规格.基准宽,
-        int 画布高 = 游戏画面规格.基准高)
+    public static 战场视口布局 原尺寸完整显示(int 地图格宽, int 地图格高)
     {
-        var 地图宽 = checked(地图格宽 * 格边长);
-        var 地图高 = checked(地图格高 * 格边长);
-        var x = Math.Clamp(
-            光标.X * 格边长 + 格边长 / 2 - 画布宽 / 2,
+        if (地图格宽 <= 0 || 地图格高 <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(地图格宽), "战场尺寸必须大于零。");
+        }
+
+        var 地图宽 = checked(地图格宽 * 原始格边长);
+        var 地图高 = checked(地图格高 * 原始格边长);
+        var 总画布宽 = Math.Max(游戏画面规格.基准宽, 地图宽);
+        var 地图画布X = (总画布宽 - 地图宽) / 2;
+
+        return new 战场视口布局(
             0,
-            Math.Max(0, 地图宽 - 画布宽));
-        var y = Math.Clamp(
-            光标.Y * 格边长 + 格边长 / 2 - 画布高 / 2,
             0,
-            Math.Max(0, 地图高 - 画布高));
-        return new 战场视口布局(x, y, Math.Min(画布宽, 地图宽), Math.Min(画布高, 地图高));
+            地图宽,
+            地图高,
+            地图画布X,
+            战斗顶部界面高,
+            地图宽,
+            地图高,
+            地图格宽,
+            地图格高,
+            总画布宽,
+            checked(战斗顶部界面高 + 地图高));
     }
 
     public 坐标? 画布转地图格(int 画布X, int 画布Y, int 地图格宽, int 地图格高)
     {
-        var x = (地图像素X + 画布X) / 格边长;
-        var y = (地图像素Y + 画布Y) / 格边长;
-        return x >= 0 && x < 地图格宽 && y >= 0 && y < 地图格高
-            ? new 坐标(x, y)
-            : null;
+        if (地图格宽 != this.地图格宽 || 地图格高 != this.地图格高)
+        {
+            throw new ArgumentException("点击换算使用的战场尺寸与当前视口不一致。");
+        }
+
+        if (画布X < this.画布X
+            || 画布Y < this.画布Y
+            || 画布X >= this.画布X + 画布宽
+            || 画布Y >= this.画布Y + 画布高)
+        {
+            return null;
+        }
+
+        return new 坐标(
+            (画布X - this.画布X) / 原始格边长,
+            (画布Y - this.画布Y) / 原始格边长);
     }
 
-    public (int X, int Y) 地图格转画布(坐标 地图格) =>
-        (地图格.X * 格边长 - 地图像素X, 地图格.Y * 格边长 - 地图像素Y);
+    public (int X, int Y) 地图格转画布(坐标 地图格)
+    {
+        var 矩形 = 地图格转画布矩形(地图格);
+        return (矩形.X, 矩形.Y);
+    }
+
+    public (int X, int Y, int 宽, int 高) 地图格转画布矩形(坐标 地图格) =>
+        (
+            画布X + 地图格.X * 原始格边长,
+            画布Y + 地图格.Y * 原始格边长,
+            原始格边长,
+            原始格边长);
+
+    public int 地图列边界转画布(int 列) => 画布X + 列 * 原始格边长;
+
+    public int 地图行边界转画布(int 行) => 画布Y + 行 * 原始格边长;
 }

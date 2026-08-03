@@ -247,6 +247,7 @@ public sealed class 兼容引擎游戏 : Game
                 更新剧情();
             }
         }
+        同步逻辑画布和窗口();
         刷新菜单画面();
         刷新游戏内菜单画面();
 
@@ -1360,6 +1361,7 @@ public sealed class 兼容引擎游戏 : Game
         else
         {
             var 菜单 = 建立战斗菜单(新状态);
+            var 视口 = 当前战场视口(新状态);
             if (最近输入!.新按键.Contains(游戏输入键.上))
             {
                 新状态 = 战斗控制器.移动光标(新状态, 0, -1);
@@ -1382,14 +1384,14 @@ public sealed class 兼容引擎游戏 : Game
                 && 战场界面画面工厂.命中菜单(
                     最近输入.鼠标逻辑X,
                     最近输入.鼠标逻辑Y,
-                    菜单.Count) is null)
+                    菜单.Count,
+                    视口) is null)
             {
-                var 视口 = 当前战场视口(新状态);
                 var 目标 = 视口.画布转地图格(
                     最近输入.鼠标逻辑X,
                     最近输入.鼠标逻辑Y,
-                    18,
-                    24);
+                    视口.地图格宽,
+                    视口.地图格高);
                 if (目标 is not null)
                 {
                     var 原光标 = 新状态.界面与输入.战场光标;
@@ -1406,7 +1408,8 @@ public sealed class 兼容引擎游戏 : Game
                 var 菜单位置 = 战场界面画面工厂.命中菜单(
                     最近输入.鼠标逻辑X,
                     最近输入.鼠标逻辑Y,
-                    菜单.Count);
+                    菜单.Count,
+                    视口);
                 if (菜单位置 is int 位置)
                 {
                     var 项 = 菜单[位置];
@@ -1888,8 +1891,53 @@ public sealed class 兼容引擎游戏 : Game
                 战斗消息));
     }
 
-    private static 战场视口布局 当前战场视口(游戏状态 状态) =>
-        战场视口布局.以光标为中心(状态.界面与输入.战场光标, 18, 24);
+    private 战场视口布局 当前战场视口(游戏状态 状态)
+    {
+        var 地图格宽 = 战场底图?.Width / 战场视口布局.原始格边长 ?? 18;
+        var 地图格高 = 战场底图?.Height / 战场视口布局.原始格边长 ?? 24;
+        return 战场视口布局.原尺寸完整显示(地图格宽, 地图格高);
+    }
+
+    private void 同步逻辑画布和窗口()
+    {
+        if (基准画布 is null)
+        {
+            return;
+        }
+
+        var 显示战场 = 当前游戏?.当前状态.战场.进行中 == true
+            && 当前游戏.当前状态.战场.阶段 != "战前剧本"
+            && 战场底图 is not null;
+        var 目标宽 = 游戏画面规格.基准宽;
+        var 目标高 = 游戏画面规格.基准高;
+        if (显示战场)
+        {
+            var 视口 = 当前战场视口(当前游戏!.当前状态);
+            目标宽 = 视口.总画布宽;
+            目标高 = 视口.总画布高;
+        }
+
+        if (基准画布.Width == 目标宽 && 基准画布.Height == 目标高)
+        {
+            return;
+        }
+
+        GraphicsDevice.SetRenderTarget(null);
+        基准画布.Dispose();
+        图形.PreferredBackBufferWidth = 目标宽;
+        图形.PreferredBackBufferHeight = 目标高;
+        图形.ApplyChanges();
+        基准画布 = new RenderTarget2D(
+            GraphicsDevice,
+            目标宽,
+            目标高,
+            false,
+            SurfaceFormat.Color,
+            DepthFormat.None,
+            0,
+            RenderTargetUsage.PreserveContents);
+        游戏内菜单画面签名 = "";
+    }
 
     private void 刷新战场人物纹理()
     {
@@ -1992,7 +2040,7 @@ public sealed class 兼容引擎游戏 : Game
                     var 视口 = 当前战场视口(状态);
                     图像批次.Draw(
                         战场底图,
-                        new Rectangle(0, 0, 视口.宽, 视口.高),
+                        new Rectangle(视口.画布X, 视口.画布Y, 视口.画布宽, 视口.画布高),
                         new Rectangle(视口.地图像素X, 视口.地图像素Y, 视口.宽, 视口.高),
                         Color.White);
                     foreach (var 单位 in 状态.战场.单位
@@ -2000,13 +2048,19 @@ public sealed class 兼容引擎游戏 : Game
                                  .OrderBy(项 => 项.坐标.Y)
                                  .ThenBy(项 => 项.坐标.X))
                     {
-                        var (x, y) = 视口.地图格转画布(单位.坐标);
+                        var (x, y, 宽, 高) = 视口.地图格转画布矩形(单位.坐标);
                         var 正在攻击 = 单位.记录号 == 战斗动画记录号;
+                        var 攻击外扩X = Math.Max(1, 宽 / 6);
+                        var 攻击外扩Y = Math.Max(1, 高 / 6);
                         图像批次.Draw(
                             战场人物纹理[单位.记录号],
                             正在攻击
-                                ? new Rectangle(x - 8, y - 8, 64, 64)
-                                : new Rectangle(x, y, 48, 48),
+                                ? new Rectangle(
+                                    x - 攻击外扩X,
+                                    y - 攻击外扩Y,
+                                    宽 + 攻击外扩X * 2,
+                                    高 + 攻击外扩Y * 2)
+                                : new Rectangle(x, y, 宽, 高),
                             单位.可以行动 ? Color.White : new Color(150, 150, 150));
                     }
                 }
@@ -2112,7 +2166,9 @@ public sealed class 兼容引擎游戏 : Game
         GraphicsDevice.Clear(Color.Black);
         var 布局 = 逻辑画布.计算布局(
             GraphicsDevice.PresentationParameters.BackBufferWidth,
-            GraphicsDevice.PresentationParameters.BackBufferHeight);
+            GraphicsDevice.PresentationParameters.BackBufferHeight,
+            基准画布.Width,
+            基准画布.Height);
         图像批次.Begin(samplerState: SamplerState.PointClamp);
         图像批次.Draw(基准画布, 布局.窗口内画面, Color.White);
         图像批次.End();
@@ -2125,7 +2181,9 @@ public sealed class 兼容引擎游戏 : Game
         var 鼠标 = Mouse.GetState();
         var 布局 = 逻辑画布.计算布局(
             Math.Max(1, GraphicsDevice.PresentationParameters.BackBufferWidth),
-            Math.Max(1, GraphicsDevice.PresentationParameters.BackBufferHeight));
+            Math.Max(1, GraphicsDevice.PresentationParameters.BackBufferHeight),
+            基准画布?.Width ?? 游戏画面规格.基准宽,
+            基准画布?.Height ?? 游戏画面规格.基准高);
         var 逻辑位置 = 布局.换算鼠标(鼠标.X, 鼠标.Y);
         var 按键 = new HashSet<游戏输入键>();
         if (键盘.IsKeyDown(Keys.Up)) 按键.Add(游戏输入键.上);
@@ -2202,6 +2260,8 @@ public sealed class 兼容引擎游戏 : Game
             状态?.全局剧情.红蓝条 ?? 0,
             状态?.音频.音乐音量 ?? 0,
             状态?.音频.音效音量 ?? 0,
+            基准画布?.Width ?? 游戏画面规格.基准宽,
+            基准画布?.Height ?? 游戏画面规格.基准高,
             工具栏功能可用(),
             游戏内菜单.当前页,
             游戏内菜单.选择位置,
@@ -2225,7 +2285,9 @@ public sealed class 兼容引擎游戏 : Game
                 原版工具栏画面,
                 当前游戏 is not null,
                 工具栏功能可用(),
-                游戏内菜单));
+                游戏内菜单,
+                基准画布?.Width ?? 游戏画面规格.基准宽,
+                基准画布?.Height ?? 游戏画面规格.基准高));
     }
 
     private Texture2D 建立并登记(已解码画面 画面)
