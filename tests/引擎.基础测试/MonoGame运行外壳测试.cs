@@ -147,6 +147,30 @@ public sealed class MonoGame运行外壳测试
         Assert.Null(游戏内菜单状态.命中工具栏按钮(123, 8));
     }
 
+    [Fact]
+    public void 现代存档窗口的列表和三个操作按钮互不重叠()
+    {
+        Assert.Equal(5, 游戏内菜单状态.存档可见行数);
+        Assert.False(游戏内菜单状态.存档列表区域.Intersects(游戏内菜单状态.存档主要按钮));
+        Assert.False(游戏内菜单状态.存档主要按钮.Intersects(游戏内菜单状态.存档删除按钮));
+        Assert.False(游戏内菜单状态.存档删除按钮.Intersects(游戏内菜单状态.存档返回按钮));
+        Assert.True(游戏内菜单状态.存档列表区域.Contains(40, 140));
+    }
+
+    [Fact]
+    public void 空存档窗口也能生成完整的半透明画面()
+    {
+        var 菜单 = new 游戏内菜单状态();
+        菜单.打开(游戏内菜单页.保存进度);
+        var 工具栏 = new 已解码画面(192, 28, new 像素颜色[192 * 28]);
+
+        var 画面 = 游戏内菜单画面工厂.建立(null, null, null, 工具栏, false, false, 菜单);
+
+        Assert.Equal((640, 480), (画面.宽, 画面.高));
+        Assert.True(画面.像素[60 * 640 + 25].透明度 > 0);
+        Assert.True(画面.像素[400 * 640 + 400].透明度 > 0);
+    }
+
     [Theory]
     [InlineData("SE00.WAV", 0)]
     [InlineData("SE_M_36.WAV", 136)]

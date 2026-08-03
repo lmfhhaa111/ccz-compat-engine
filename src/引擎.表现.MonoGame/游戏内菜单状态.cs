@@ -19,6 +19,12 @@ public enum 游戏内菜单页
 public sealed class 游戏内菜单状态
 {
     public static readonly IReadOnlyList<Rectangle> 工具栏按钮 = 建立工具栏按钮();
+    public static readonly Rectangle 存档列表区域 = new(34, 132, 340, 220);
+    public static readonly Rectangle 存档主要按钮 = new(386, 394, 94, 34);
+    public static readonly Rectangle 存档删除按钮 = new(488, 394, 56, 34);
+    public static readonly Rectangle 存档返回按钮 = new(552, 394, 54, 34);
+    public const int 存档可见行数 = 5;
+    public const int 存档行高 = 44;
 
     public 游戏内菜单页 当前页 { get; set; }
     public int 选择位置 { get; set; }
