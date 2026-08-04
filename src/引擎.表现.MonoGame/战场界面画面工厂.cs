@@ -13,6 +13,7 @@ public enum 战场菜单页面
     主菜单,
     招式,
     道具,
+    交换,
 }
 
 public sealed record 战场菜单显示项(
@@ -92,7 +93,7 @@ public static class 战场界面画面工厂
         战场菜单显示状态 菜单)
     {
         var 行动者 = 状态.战场.当前选择记录号 is int 记录号
-            ? 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 记录号 && 项.在场)
+            ? 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 记录号 && 项.参与战场)
             : null;
         var 人物位置 = 行动者 is null
             ? (X: 视口.画布X, Y: 视口.画布Y, 宽: 48, 高: 48)
@@ -156,7 +157,7 @@ public static class 战场界面画面工厂
 
         if (状态.战场.当前选择记录号 is int 记录号)
         {
-            var 选中 = 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 记录号 && 项.在场);
+            var 选中 = 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 记录号 && 项.参与战场);
             if (选中 is not null)
             {
                 var (x, y, 宽, 高) = 视口.地图格转画布矩形(选中.坐标);
@@ -181,7 +182,7 @@ public static class 战场界面画面工厂
         战场视口布局 视口,
         模组表现资源库 资源库)
     {
-        foreach (var 单位 in 状态.战场.单位.Where(项 => 项.在场))
+        foreach (var 单位 in 状态.战场.单位.Where(项 => 项.参与战场))
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(单位.坐标);
 
@@ -394,7 +395,7 @@ public static class 战场界面画面工厂
         模组表现资源库 资源库)
     {
         var 单位 = 状态.战场.单位.FirstOrDefault(
-            项 => 项.在场 && 项.坐标 == 状态.界面与输入.战场光标);
+            项 => 项.参与战场 && 项.坐标 == 状态.界面与输入.战场光标);
         if (单位 is null)
         {
             return;

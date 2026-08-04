@@ -42,7 +42,7 @@ public sealed class 第一阶段敌方行动选择
     {
         var 全部单位 = 状态.战场.单位;
         var 对手 = 全部单位
-            .Where(项 => 项.在场 && 战场阵营关系.属于我方(项.阵营))
+            .Where(项 => 项.参与战场 && 战场阵营关系.属于我方(项.阵营))
             .OrderBy(项 => 项.记录号)
             .ToArray();
         if (对手.Length == 0)
@@ -60,7 +60,7 @@ public sealed class 第一阶段敌方行动选择
         var 运行方针 = 读取运行方针(行动者.AI方针);
         var 指定人物 = 行动者.AI目标人物号 is int 指定人物号
             ? 全部单位.FirstOrDefault(
-                项 => 项.在场 && 项.静态人物号 == 指定人物号)
+                项 => 项.参与战场 && 项.静态人物号 == 指定人物号)
             : null;
         if (行动者.AI目标人物号 is not null && 指定人物 is null)
         {
@@ -452,7 +452,7 @@ public sealed class 第一阶段敌方行动选择
         int 移动力)
     {
         var 其他单位 = 全部单位
-            .Where(项 => 项.在场 && 项.记录号 != 行动者.记录号)
+            .Where(项 => 项.参与战场 && 项.记录号 != 行动者.记录号)
             .ToArray();
         var 不可停留 = 其他单位
             .Select(项 => 项.坐标)

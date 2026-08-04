@@ -141,7 +141,7 @@ public static class 游戏内菜单画面工厂
                 画设置页(画笔, 状态, 菜单, 正文字体);
                 break;
             case 游戏内菜单页.部队装备:
-                画部队页(画笔, 状态, 全物品, 菜单, 正文字体);
+                画部队页(画笔, 状态, 数据, 全物品, 菜单, 正文字体);
                 break;
             case 游戏内菜单页.背包物品:
                 画背包页(画笔, 状态, 全物品, 菜单, 正文字体);
@@ -375,7 +375,13 @@ public static class 游戏内菜单画面工厂
         TextRenderer.DrawText(画笔, $"{音量}/10", 字体, new DrawingRectangle(500, y + 6, 44, 30), 选中 ? 存档强调色 : DrawingColor.White, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
-    private static void 画部队页(Graphics 画笔, 游戏状态? 状态, IReadOnlyList<DATA基础物品>? 物品, 游戏内菜单状态 菜单, Font 字体)
+    private static void 画部队页(
+        Graphics 画笔,
+        游戏状态? 状态,
+        DATA字段表? 数据,
+        IReadOnlyList<DATA基础物品>? 物品,
+        游戏内菜单状态 菜单,
+        Font 字体)
     {
         var 队伍 = 状态?.队伍与人物.当前队伍人物号 ?? [];
         if (状态 is null || 队伍.Count == 0)
@@ -384,7 +390,7 @@ public static class 游戏内菜单画面工厂
             return;
         }
 
-        var 位置 = Math.Clamp(菜单.选择位置, 0, 队伍.Count - 1);
+        var 位置 = Math.Clamp(菜单.人物选择位置, 0, 队伍.Count - 1);
         var 人物 = 状态.队伍与人物.人物[队伍[位置]];
         using var 人名字体 = 新现代字体(14, FontStyle.Bold);
         using var 小字体 = 新现代字体(8.5f);
@@ -401,11 +407,84 @@ public static class 游戏内菜单画面工厂
         TextRenderer.DrawText(画笔, "人物能力", 字体, new DrawingRectangle(248, 142, 120, 20), DrawingColor.White);
         TextRenderer.DrawText(画笔, $"武力 {人物.武力}　统帅 {人物.统帅}　智力 {人物.智力}\n敏捷 {人物.敏捷}　士气 {人物.士气}", 小字体, new DrawingRectangle(248, 169, 326, 42), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
         画圆角面板(画笔, new DrawingRectangle(232, 230, 360, 122), 8, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
-        TextRenderer.DrawText(画笔, "当前装备", 字体, new DrawingRectangle(248, 240, 120, 20), DrawingColor.White);
-        TextRenderer.DrawText(画笔, $"武器　{装备名(人物.武器, 物品)}\n防具　{装备名(人物.防具, 物品)}\n辅助　{装备名(人物.辅助, 物品)}", 小字体, new DrawingRectangle(248, 266, 326, 64), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
-        var 招式 = 人物.已学招式.Count == 0 ? "无" : string.Join("、", 人物.已学招式.Select(项 => 项.招式号));
-        TextRenderer.DrawText(画笔, $"招式：{招式}", 小字体, new DrawingRectangle(248, 331, 326, 18), 存档次级色, TextFormatFlags.EndEllipsis);
-        画底部按钮(画笔, "上一个", "下一个", "返回", 字体);
+        if (菜单.装备阶段 == 部队装备操作阶段.选择仓库物品)
+        {
+            TextRenderer.DrawText(画笔, "选择仓库装备", 字体, new DrawingRectangle(248, 238, 160, 20), DrawingColor.White);
+            var 候选 = 取得可装备仓库项(状态, 数据, 菜单, 人物);
+            var 起始 = Math.Clamp(菜单.滚动位置, 0, Math.Max(0, 候选.Length));
+            for (var 行 = 0; 行 < 4 && 起始 + 行 <= 候选.Length; 行 += 1)
+            {
+                var 索引 = 起始 + 行;
+                var 选中 = 索引 == 菜单.选择位置;
+                var y = 262 + 行 * 21;
+                if (选中)
+                {
+                    using var 选中刷 = new SolidBrush(DrawingColor.FromArgb(255, 37, 51, 72));
+                    画笔.FillRectangle(选中刷, 244, y, 336, 19);
+                }
+                var 文字 = 索引 == 0
+                    ? "卸下当前装备"
+                    : $"{物品名(候选[索引 - 1].物品号, 物品)}　Lv.{候选[索引 - 1].等级}　经验 {候选[索引 - 1].经验}";
+                TextRenderer.DrawText(画笔, 文字, 小字体, new DrawingRectangle(250, y, 324, 19), 选中 ? DrawingColor.White : DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+        }
+        else
+        {
+            TextRenderer.DrawText(画笔, "当前装备", 字体, new DrawingRectangle(248, 240, 120, 20), DrawingColor.White);
+            var 装备 = new[]
+            {
+                ("武器", 人物.武器),
+                ("防具", 人物.防具),
+                ("辅助", 人物.辅助),
+            };
+            for (var 槽 = 0; 槽 < 装备.Length; 槽 += 1)
+            {
+                var y = 264 + 槽 * 24;
+                var 选中 = 菜单.装备阶段 == 部队装备操作阶段.选择槽位
+                    && 菜单.选择位置 == 槽;
+                if (选中)
+                {
+                    using var 选中刷 = new SolidBrush(DrawingColor.FromArgb(255, 37, 51, 72));
+                    画笔.FillRectangle(选中刷, 244, y, 336, 21);
+                }
+                TextRenderer.DrawText(
+                    画笔,
+                    $"{装备[槽].Item1}　{物品名(装备[槽].Item2.物品号, 物品)}　Lv.{装备[槽].Item2.等级}  经验 {装备[槽].Item2.经验}",
+                    小字体,
+                    new DrawingRectangle(250, y, 324, 21),
+                    选中 ? DrawingColor.White : DrawingColor.FromArgb(255, 218, 225, 236),
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+            var 招式 = 人物.已学招式.Count == 0 ? "无" : string.Join("、", 人物.已学招式.Select(项 => 项.招式号));
+            TextRenderer.DrawText(画笔, $"招式：{招式}", 小字体, new DrawingRectangle(248, 336, 326, 14), 存档次级色, TextFormatFlags.EndEllipsis);
+        }
+
+        var 左按钮 = 菜单.装备阶段 == 部队装备操作阶段.浏览人物 ? "上一个" : "确认";
+        var 中按钮 = 菜单.装备阶段 == 部队装备操作阶段.浏览人物 ? "下一个" : null;
+        画底部按钮(画笔, 左按钮, 中按钮, 菜单.装备阶段 == 部队装备操作阶段.浏览人物 ? "返回" : "上一步", 字体);
+    }
+
+    private static 装备实例状态[] 取得可装备仓库项(
+        游戏状态 状态,
+        DATA字段表? 数据,
+        游戏内菜单状态 菜单,
+        人物运行状态 人物)
+    {
+        if (数据 is null)
+        {
+            return [];
+        }
+
+        var 槽位 = (装备槽位)Math.Clamp(菜单.装备槽选择位置, 0, 2);
+        return 状态.背包和金钱.装备实例
+            .Where(项 => 项.物品号 >= 0
+                && 项.物品号 < 数据.基础物品.Count
+                && 当前版本装备与商店规则.取得装备槽位(数据.基础物品[项.物品号]) == 槽位
+                && 当前版本装备与商店规则.可以装备(数据, 人物.职业号, 项.物品号))
+            .OrderBy(项 => 项.物品号)
+            .ThenBy(项 => 项.等级)
+            .ThenBy(项 => 项.经验)
+            .ToArray();
     }
 
     private static void 画数值徽章(Graphics 画笔, string 标签, int 值, int x, int y, Font 字体)
@@ -588,6 +667,11 @@ public static class 游戏内菜单画面工厂
         var 名称 = 物品?.FirstOrDefault(项 => 项.物品号 == 编号)?.名称 ?? $"物品{编号}";
         return $"{名称}　Lv.{装备.等级}";
     }
+
+    private static string 物品名(int? 编号, IReadOnlyList<DATA基础物品>? 物品) =>
+        编号 is not int 实际编号
+            ? "无"
+            : 物品?.FirstOrDefault(项 => 项.物品号 == 实际编号)?.名称 ?? $"物品{实际编号}";
 
     private static void 画状态框(Graphics 画笔, DrawingRectangle 框, string 文字, Font 字体)
     {

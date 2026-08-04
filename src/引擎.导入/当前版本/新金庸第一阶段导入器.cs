@@ -12,6 +12,16 @@ public static class 新金庸第一阶段导入器
     public const string 外部资源协议 = "新金庸第一阶段外部资源/1";
     public const string 引用报告协议 = "新金庸第一阶段跨文件引用/1";
 
+    private static readonly string[] 全部剧本文件名 =
+    [
+        "R_00.EEX",
+        "S_00.EEX",
+        "R_01.EEX",
+        .. Enumerable.Range(2, 14).Select(编号 => $"R_{编号:D2}.EEX"),
+        .. Enumerable.Range(17, 5).Select(编号 => $"R_{编号:D2}.EEX"),
+        .. Enumerable.Range(1, 21).Select(编号 => $"S_{编号:D2}.EEX"),
+    ];
+
     private static readonly Dictionary<int, int[]> 人物参数位置 =
         new Dictionary<int, int[]>
         {
@@ -60,43 +70,24 @@ public static class 新金庸第一阶段导入器
                 项 => 项.相对路径,
                 StringComparer.OrdinalIgnoreCase);
 
-            var R字节 = 读取并登记(
-                根目录,
-                文件索引,
-                原始文件,
-                "R_00.EEX",
-                "第一阶段R剧情剧本");
-            var S字节 = 读取并登记(
-                根目录,
-                文件索引,
-                原始文件,
-                "S_00.EEX",
-                "第一阶段S战场剧本");
-            var R01字节 = 读取并登记(
-                根目录,
-                文件索引,
-                原始文件,
-                "R_01.EEX",
-                "第一战胜利后的R剧情剧本");
-            var R结果 = 新金庸EEX导入器.尝试导入("R_00.EEX", R字节);
-            var S结果 = 新金庸EEX导入器.尝试导入("S_00.EEX", S字节);
-            var R01结果 = 新金庸EEX导入器.尝试导入("R_01.EEX", R01字节);
-            if (!R结果.成功)
+            var 剧本文件 = new List<EEX剧本>(全部剧本文件名.Length);
+            foreach (var 文件名 in 全部剧本文件名)
             {
-                return new 导入结果<新金庸第一阶段数据集>(null, R结果.问题);
+                var 字节 = 读取并登记(
+                    根目录,
+                    文件索引,
+                    原始文件,
+                    文件名,
+                    "完整R/S剧本");
+                var 结果 = 新金庸EEX导入器.尝试导入(文件名, 字节);
+                if (!结果.成功)
+                {
+                    return new 导入结果<新金庸第一阶段数据集>(null, 结果.问题);
+                }
+
+                剧本文件.Add(结果.值!);
             }
 
-            if (!S结果.成功)
-            {
-                return new 导入结果<新金庸第一阶段数据集>(null, S结果.问题);
-            }
-
-            if (!R01结果.成功)
-            {
-                return new 导入结果<新金庸第一阶段数据集>(null, R01结果.问题);
-            }
-
-            var 剧本文件 = new[] { R结果.值!, S结果.值!, R01结果.值! };
             核对当前第一阶段剧本(剧本文件);
             var 所有命令 = 剧本文件
                 .SelectMany(新金庸EEX导入器.遍历命令)
@@ -277,20 +268,13 @@ public static class 新金庸第一阶段导入器
                         导入问题代码.可选资源缺失,
                         导入问题级别.警告,
                         "读取音轨清单",
-                        $"Track{音轨号}列出的MP3不存在；当前没有剧本命令使用它。",
+                        第一阶段使用
+                            ? $"Track{音轨号}列出的MP3不存在；相关剧情会继续运行，但该段没有音乐。"
+                            : $"Track{音轨号}列出的MP3不存在；当前没有剧本命令使用它。",
                         new 导入位置("mp3list.txt", 字段: $"Track{音轨号}"),
                         清单路径,
                         "路径对应的MP3存在",
                         处理建议: "保留空缺和原音轨编号，不能把后续音轨前移或拿相似文件替换。"));
-            }
-
-            if (第一阶段使用 && !存在)
-            {
-                throw 失败异常(
-                    导入问题代码.原文件缺失,
-                    $"第一阶段实际使用的Track{音轨号}文件不存在。",
-                    清单路径,
-                    "对应MP3存在");
             }
 
             结果.Add(new 音轨清单项(
@@ -355,8 +339,10 @@ public static class 新金庸第一阶段导入器
         foreach (var 音轨号 in 使用音轨号)
         {
             var 项 = 音轨[音轨号 - 2];
-            var 实际路径 = 项.实际相对路径
-                ?? throw new InvalidOperationException($"Track{音轨号}已经核对存在但没有实际路径。");
+            if (项.实际相对路径 is not string 实际路径)
+            {
+                continue;
+            }
             var 数据 = 读取并登记(
                 根目录,
                 文件索引,

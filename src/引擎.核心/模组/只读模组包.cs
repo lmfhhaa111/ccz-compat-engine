@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using 引擎.数据.当前版本;
 using 引擎.数据.模组包;
 
@@ -29,6 +30,9 @@ public sealed class 只读模组包
     public 只读模组包身份 身份 { get; }
     public DATA字段表 DATA { get; }
     public IReadOnlyList<DATA基础物品> 物品 { get; }
+    public IReadOnlyList<string> 剧本文件 => 剧本索引.Keys
+        .OrderBy(项 => 项, StringComparer.OrdinalIgnoreCase)
+        .ToArray();
 
     public static 只读模组包 打开(string 目录)
     {
@@ -114,6 +118,28 @@ public sealed class 只读模组包
         }
 
         return 剧本;
+    }
+
+    public bool 包含剧本(string 文件名) => 剧本索引.ContainsKey(文件名);
+
+    public (int 宽, int 高) 取得战场地图尺寸(int 地图号)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(地图号);
+        var 索引 = 读取已核对Json<E5资源索引>("数据/E5资源索引.json");
+        var 资源 = 索引.资源.Single(
+            项 => string.Equals(项.来源文件, "Hexzmap.e5", StringComparison.OrdinalIgnoreCase)
+                && 项.条目号 == 地图号);
+        if (!资源.属性.TryGetValue("格宽", out var 宽文本)
+            || !资源.属性.TryGetValue("格高", out var 高文本)
+            || !int.TryParse(宽文本, NumberStyles.Integer, CultureInfo.InvariantCulture, out var 宽)
+            || !int.TryParse(高文本, NumberStyles.Integer, CultureInfo.InvariantCulture, out var 高)
+            || 宽 <= 0
+            || 高 <= 0)
+        {
+            throw new InvalidDataException($"Hexzmap第{地图号}项缺少有效尺寸。");
+        }
+
+        return (宽, 高);
     }
 
     public byte[] 读取已核对资源(string 相对路径)

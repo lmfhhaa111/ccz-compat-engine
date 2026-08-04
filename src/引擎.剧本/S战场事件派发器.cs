@@ -120,8 +120,7 @@ public sealed class S战场事件派发器
             }
         }
 
-        if (状态.战场.结果 == 战斗结果.胜利
-            && 状态.全局剧情.布尔变量[0])
+        if (状态.战场.结果 == 战斗结果.胜利)
         {
             if (状态.剧本解释器.场景号 != 3)
             {
@@ -129,11 +128,12 @@ public sealed class S战场事件派发器
                     状态,
                     3,
                     1,
-                    "第一战胜利后场景");
+                    $"{状态.剧本解释器.剧本文件}胜利后场景");
                 var 战后结果 = 解释器.推进(状态);
                 全部跟踪.AddRange(战后结果.跟踪);
                 if (战后结果.类型 is 剧本推进结果类型.等待
-                    or 剧本推进结果类型.错误)
+                    or 剧本推进结果类型.错误
+                    or 剧本推进结果类型.请求切换剧本)
                 {
                     return 战后结果 with { 跟踪 = 全部跟踪 };
                 }
@@ -141,13 +141,12 @@ public sealed class S战场事件派发器
                 状态 = 战后结果.状态;
             }
 
-            return 建立胜利后的R01请求(状态, 全部跟踪);
+            return 建立胜利后的R请求(状态, 全部跟踪);
         }
 
         var 完成 = 清理扫描状态(
             状态,
-            状态.战场.结果 == 战斗结果.失败
-                && 状态.全局剧情.布尔变量[1]);
+            状态.战场.结果 == 战斗结果.失败);
         return new 剧本推进结果(
             完成,
             剧本推进结果类型.场景结束,
@@ -155,11 +154,38 @@ public sealed class S战场事件派发器
             全部跟踪);
     }
 
-    private static 剧本推进结果 建立胜利后的R01请求(
+    private 剧本推进结果 建立胜利后的R请求(
         游戏状态 状态,
         IReadOnlyList<剧本跟踪项> 跟踪)
     {
-        var 请求 = new 剧本请求(剧本类别.R剧情, 1);
+        var 文件名 = Path.GetFileNameWithoutExtension(状态.剧本解释器.剧本文件);
+        if (!文件名.StartsWith("S_", StringComparison.OrdinalIgnoreCase)
+            || !int.TryParse(文件名.AsSpan(2), out var 当前编号))
+        {
+            throw new InvalidDataException($"无法从战场剧本名换算后续R剧本：{文件名}");
+        }
+
+        int? 后续编号 = null;
+        for (var 编号 = 当前编号 + 1; 编号 < 100; 编号 += 1)
+        {
+            if (解释器.包含剧本($"R_{编号:D2}.EEX"))
+            {
+                后续编号 = 编号;
+                break;
+            }
+        }
+
+        if (后续编号 is null)
+        {
+            var 最终状态 = 清理扫描状态(状态, true);
+            return new 剧本推进结果(
+                最终状态,
+                剧本推进结果类型.场景结束,
+                null,
+                跟踪);
+        }
+
+        var 请求 = new 剧本请求(剧本类别.R剧情, 后续编号.Value);
         var 完成 = 清理扫描状态(状态, true) with
         {
             全局剧情 = 状态.全局剧情 with { 下一剧本 = 请求 },

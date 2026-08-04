@@ -341,7 +341,7 @@ public static class 游戏状态核对器
             "战场.单位.记录号",
             "全部唯一",
             "存在重复");
-        var 占用 = 状态.战场.单位.Where(单位 => 单位.在场).Select(单位 => 单位.坐标).ToArray();
+        var 占用 = 状态.战场.单位.Where(单位 => 单位.参与战场).Select(单位 => 单位.坐标).ToArray();
         要求(
             占用.Distinct().Count() == 占用.Length,
             "战场.单位.坐标",

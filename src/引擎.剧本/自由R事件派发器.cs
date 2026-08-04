@@ -58,10 +58,9 @@ public sealed class 自由R事件派发器
     {
         ArgumentNullException.ThrowIfNull(状态);
         if (状态.剧本解释器.类别 != 剧本类别.R剧情
-            || !string.Equals(状态.剧本解释器.剧本文件, "R_00.EEX", StringComparison.OrdinalIgnoreCase)
             || !状态.R剧情场景.自由R取得控制权)
         {
-            throw new InvalidOperationException("当前不是R_00自由活动状态，不能派发自由R事件。");
+            throw new InvalidOperationException("当前不是自由活动状态，不能派发R事件。");
         }
 
         if (状态.剧本解释器.正在执行 || 状态.R剧情场景.事件扫描中)
@@ -115,11 +114,17 @@ public sealed class 自由R事件派发器
         if (状态.R剧情场景.事件扫描下一段 == 1)
         {
             var R剧本 = 解释器.取得当前剧本(状态);
-            var 自由R场景 = R剧本.场景.Single(项 => 项.场景号 == 5);
+            var 事件场景号 = 状态.R剧情场景.自由事件场景号;
+            if (事件场景号 <= 0)
+            {
+                throw new InvalidDataException("自由R已经取得控制权，但没有记录对应的事件场景。");
+            }
+            var 自由R场景 = R剧本.场景.Single(
+                项 => 项.场景号 == 事件场景号);
             int? 最后成立段 = null;
             foreach (var 段 in 自由R场景.段)
             {
-                var 条件 = 解释器.测试段条件(状态, 5, 段.段号);
+                var 条件 = 解释器.测试段条件(状态, 事件场景号, 段.段号);
                 全部跟踪.AddRange(条件.跟踪);
                 if (条件.成立)
                 {
@@ -139,7 +144,7 @@ public sealed class 自由R事件派发器
             {
                 状态 = 解释器.开始场景(
                     状态,
-                    5,
+                    事件场景号,
                     最后成立段.Value,
                     状态.剧本解释器.触发来源);
                 var 当前段结果 = 解释器.推进(状态);

@@ -13,11 +13,9 @@ public sealed class 第一阶段EEX解释器测试
         Guid.Parse("71111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset 固定时间 =
         new(2026, 7, 27, 18, 0, 0, TimeSpan.Zero);
-    private static readonly string[] 第一阶段剧本 = ["R_00.EEX", "S_00.EEX"];
-
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 命令目录与R00和S00真实并集逐项一致()
+    public void 命令目录与全部真实剧本的指令并集逐项一致()
     {
         var 模组 = 打开真实模组包();
         if (模组 is null)
@@ -25,7 +23,7 @@ public sealed class 第一阶段EEX解释器测试
             return;
         }
 
-        var 真实 = 第一阶段剧本
+        var 真实 = 模组.剧本文件
             .SelectMany(文件 => 模组.取得剧本(文件).命令种类)
             .Distinct()
             .Order()
@@ -35,7 +33,7 @@ public sealed class 第一阶段EEX解释器测试
             .Order()
             .ToArray();
 
-        Assert.Equal(76, 目录.Length);
+        Assert.Equal(99, 目录.Length);
         Assert.Equal(真实, 目录);
         Assert.Equal(目录.Length, 目录.Distinct().Count());
     }

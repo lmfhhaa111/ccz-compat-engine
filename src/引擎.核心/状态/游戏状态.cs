@@ -205,7 +205,8 @@ public sealed record R剧情场景状态(
     IReadOnlyList<坐标> 动态阻挡,
     IReadOnlyList<R移动任务状态> 移动任务,
     bool 事件扫描中,
-    int 事件扫描下一段);
+    int 事件扫描下一段,
+    int 自由事件场景号 = 0);
 
 public enum R背景类别
 {
@@ -291,7 +292,8 @@ public sealed record 单挑状态(
     string 阶段,
     int? 结果码,
     int 表现进度,
-    long 已消耗随机序号);
+    long 已消耗随机序号,
+    int 模式 = 0);
 
 public sealed record 战场状态(
     bool 进行中,
@@ -376,7 +378,18 @@ public sealed record 战场单位状态(
     int 累计受击次数,
     int SP,
     int 经验,
-    IReadOnlyList<命名整数状态> 临时状态);
+    IReadOnlyList<命名整数状态> 临时状态,
+    int 武器等级 = 1,
+    int 武器经验 = 0,
+    int 防具等级 = 1,
+    int 防具经验 = 0,
+    int 辅助等级 = 1,
+    int 辅助经验 = 0,
+    bool 隐藏 = false,
+    IReadOnlyList<int>? 剧情已学招式号 = null)
+{
+    public bool 参与战场 => 在场 && !隐藏;
+}
 
 public sealed record 随机数状态(
     uint 全局随机状态,

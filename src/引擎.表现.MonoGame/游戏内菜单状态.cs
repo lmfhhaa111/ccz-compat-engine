@@ -16,6 +16,13 @@ public enum 游戏内菜单页
     退出确认,
 }
 
+public enum 部队装备操作阶段
+{
+    浏览人物,
+    选择槽位,
+    选择仓库物品,
+}
+
 public sealed class 游戏内菜单状态
 {
     public static readonly IReadOnlyList<Rectangle> 工具栏按钮 = 建立工具栏按钮();
@@ -41,6 +48,9 @@ public sealed class 游戏内菜单状态
     public string? 提示 { get; set; }
     public IReadOnlyList<存档目录项> 存档 { get; set; } = [];
     public bool 确认删除 { get; set; }
+    public 部队装备操作阶段 装备阶段 { get; set; }
+    public int 人物选择位置 { get; set; }
+    public int 装备槽选择位置 { get; set; }
 
     public bool 已打开 => 当前页 != 游戏内菜单页.无;
 
@@ -52,6 +62,9 @@ public sealed class 游戏内菜单状态
         存档名称 = "";
         提示 = null;
         确认删除 = false;
+        装备阶段 = 部队装备操作阶段.浏览人物;
+        人物选择位置 = 0;
+        装备槽选择位置 = 0;
     }
 
     public void 关闭()
