@@ -23,6 +23,7 @@ public sealed class 第一阶段敌方行动选择
     private readonly 第一阶段普通物理规则 普通物理;
     private readonly 第一阶段招式与物品规则 招式规则;
     private readonly 第一阶段移动规则 移动规则;
+    private readonly 第一阶段攻击范围模板 攻击范围;
     private readonly IReadOnlyList<int> 剧本方针转运行方针;
 
     public 第一阶段敌方行动选择(只读模组包 模组, 第一阶段战场地图 地图)
@@ -32,6 +33,7 @@ public sealed class 第一阶段敌方行动选择
         普通物理 = new 第一阶段普通物理规则(模组, 地图);
         招式规则 = new 第一阶段招式与物品规则(模组, 地图);
         移动规则 = new 第一阶段移动规则(模组);
+        攻击范围 = new 第一阶段攻击范围模板(模组);
         var 常量 = 模组.读取已核对Json<当前版本战斗常量>("数据/当前版本战斗常量.json");
         剧本方针转运行方针 = 常量.剧本方针转运行方针;
     }
@@ -413,15 +415,7 @@ public sealed class 第一阶段敌方行动选择
     public bool 在普通攻击范围(int 职业号, 坐标 攻击点, 坐标 目标点)
     {
         var 模板 = 模组.DATA.职业详细[职业号].攻击范围模板号;
-        var dx = Math.Abs(攻击点.X - 目标点.X);
-        var dy = Math.Abs(攻击点.Y - 目标点.Y);
-        return 模板 switch
-        {
-            1 => Math.Max(dx, dy) == 1,
-            5 => (dx == 0 && dy is 1 or 2) || (dy == 0 && dx is 1 or 2),
-            _ => throw new NotSupportedException(
-                $"第一项成果尚未核对普通攻击范围模板{模板}，不能把它当成相邻攻击。"),
-        };
+        return 攻击范围.包含(模板, 攻击点, 目标点);
     }
 
     public 第一阶段移动图 取得当前移动图(

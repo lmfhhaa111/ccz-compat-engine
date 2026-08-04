@@ -380,10 +380,8 @@ public sealed class 第一阶段战斗控制器
         return 状态.战场.单位
             .Where(项 => 项.参与战场 && 类型 switch
             {
-                玩家战斗动作类型.物品 =>
-                    战场阵营关系.同一方(项.阵营, 行动者.阵营)
-                    && 项.HP < 取得HP上限(项)
-                    && (项.记录号 == 行动者.记录号 || 曼哈顿距离(行动者.坐标, 项.坐标) <= 1),
+                玩家战斗动作类型.物品 when 状态.战场.玩家待执行编号 is int 物品号 =>
+                    招式与物品.可以使用战斗物品(状态, 行动者, 物品号, 项),
                 玩家战斗动作类型.普通攻击 =>
                     !战场阵营关系.同一方(项.阵营, 行动者.阵营)
                     && 敌方行动选择.在普通攻击范围(行动者.职业号, 行动者.坐标, 项.坐标),
@@ -457,14 +455,17 @@ public sealed class 第一阶段战斗控制器
         return 结果;
     }
 
-    public IReadOnlyList<int> 取得当前可用恢复药(游戏状态 状态) =>
+    public IReadOnlyList<int> 取得当前可用战斗物品(游戏状态 状态) =>
         状态.背包和金钱.物品
             .Where(项 => 项.数量 > 0
                 && 项.物品号 >= 0
                 && 项.物品号 < 模组.物品.Count
-                && 模组.物品[项.物品号].类型 == 71)
+                && 模组.物品[项.物品号].类型 is >= 71 and <= 84)
             .Select(项 => 项.物品号)
             .ToArray();
+
+    public IReadOnlyList<int> 取得当前可用恢复药(游戏状态 状态) =>
+        取得当前可用战斗物品(状态);
 
     public IReadOnlyList<玩家战斗动作> 取得全部合法玩家动作(游戏状态 状态)
     {
@@ -487,7 +488,7 @@ public sealed class 第一阶段战斗控制器
             .Where(项 => 项.参与战场 && 战场阵营关系.属于我方(项.阵营))
             .OrderBy(项 => 项.记录号)
             .ToArray();
-        var 恢复药 = 取得当前可用恢复药(状态);
+        var 战斗物品 = 取得当前可用战斗物品(状态);
         var 动作 = new List<玩家战斗动作>();
         foreach (var 行动者 in 我方)
         {
@@ -541,12 +542,14 @@ public sealed class 第一阶段战斗控制器
                     }
                 }
 
-                foreach (var 物品号 in 恢复药)
+                foreach (var 物品号 in 战斗物品)
                 {
                     foreach (var 目标 in 同方.Where(
-                                 目标 => 目标.HP < 取得HP上限(目标)
-                                     && (目标.记录号 == 行动者.记录号
-                                         || 曼哈顿距离(落点, 目标.坐标) <= 1)))
+                                 目标 => 招式与物品.可以使用战斗物品(
+                                     状态,
+                                     行动者 with { 坐标 = 落点 },
+                                     物品号,
+                                     目标)))
                     {
                         动作.Add(
                             new 玩家战斗动作(
@@ -664,7 +667,7 @@ public sealed class 第一阶段战斗控制器
 
         if (类型 == 玩家战斗动作类型.物品
             && (动作编号 is null
-                || !取得当前可用恢复药(状态).Contains(动作编号.Value)))
+                || !取得当前可用战斗物品(状态).Contains(动作编号.Value)))
         {
             throw new InvalidOperationException("选择的恢复药当前不能使用。");
         }
@@ -1046,6 +1049,8 @@ public sealed class 第一阶段战斗控制器
         {
             var 治疗 = 合法动作
                 .Where(项 => 项.类型 == 玩家战斗动作类型.物品
+                    && 项.物品号 is int 物品号
+                    && 模组.物品[物品号].类型 == 71
                     && 项.目标记录号 == 危险我方.记录号)
                 .OrderByDescending(项 => 项.行动者记录号 == 危险我方.记录号)
                 .ThenByDescending(项 => 到最近敌人的距离(状态, 项.落点))
@@ -1774,7 +1779,7 @@ public sealed class 第一阶段战斗控制器
         }
         else
         {
-            throw new InvalidDataException($"尚未实现绝技穿透模板{穿透模板}。");
+            throw new InvalidDataException($"绝技穿透模板{穿透模板}不在当前版本的0、1、2、5、7支持表内。");
         }
 
         return new[] { 主目标位置 }
