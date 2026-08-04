@@ -14,6 +14,7 @@ public enum 战场菜单页面
     招式,
     道具,
     交换,
+    绝技,
 }
 
 public sealed record 战场菜单显示项(
