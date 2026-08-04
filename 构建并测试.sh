@@ -16,3 +16,4 @@ fi
   --no-build \
   --filter "类别!=真实模组"
 "$root_dir/验证当前模组.sh"
+"$root_dir/审计功能缺口.sh"

@@ -17,5 +17,6 @@
     <Project Path="tools/完整路线验收器/完整路线验收器.csproj" />
     <Project Path="tools/模组导入器/模组导入器.csproj" />
     <Project Path="tools/原版自动对照器/原版自动对照器.csproj" />
+    <Project Path="tools/功能缺口审计器/功能缺口审计器.csproj" />
   </Folder>
 </Solution>
