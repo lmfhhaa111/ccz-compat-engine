@@ -323,7 +323,31 @@ public sealed record 战场状态(
     int 事件扫描下一段,
     string 动作阶段,
     int 攻击轮次,
-    IReadOnlyList<命名整数状态> 临时全局值);
+    IReadOnlyList<命名整数状态> 临时全局值)
+{
+    public IReadOnlyList<战斗表现事件状态> 表现事件 { get; init; } = [];
+}
+
+public enum 普通攻击表现类别
+{
+    主动攻击,
+    反击,
+    反击后反击,
+}
+
+public sealed record 战斗表现事件状态(
+    long 序号,
+    普通攻击表现类别 类别,
+    int 攻击轮次,
+    战场单位状态 攻击者,
+    战场单位状态 目标,
+    战场单位状态 目标结算后,
+    bool 命中,
+    bool 重击,
+    int HP伤害,
+    int MP伤害,
+    int 表现后HP,
+    int 表现后MP);
 
 public enum 战场阵营
 {

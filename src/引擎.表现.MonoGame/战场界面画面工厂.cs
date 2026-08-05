@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using 引擎.核心.状态;
@@ -42,6 +43,11 @@ public sealed record 战场攻击预览显示状态(
     int 预计伤害,
     int 命中率);
 
+public sealed record 战斗表现显示状态(
+    战斗表现事件状态 事件,
+    bool 显示伤害数字,
+    bool 显示人物资料框);
+
 public static class 战场界面画面工厂
 {
     private const int 主菜单项高 = 29;
@@ -62,7 +68,8 @@ public static class 战场界面画面工厂
         IReadOnlyList<坐标>? 可选目标格 = null,
         string? 战斗消息 = null,
         战场攻击预览显示状态? 攻击预览 = null,
-        战场状态条设置? 状态条设置 = null)
+        战场状态条设置? 状态条设置 = null,
+        战斗表现显示状态? 战斗表现 = null)
     {
         using var 位图 = new Bitmap(
             视口.总画布宽,
@@ -77,15 +84,144 @@ public static class 战场界面画面工厂
             视口,
             资源库,
             (状态条设置 ?? 战场状态条设置.默认).标准化());
+        绘制战斗表现(画笔, 状态, 视口, 资源库, 战斗表现);
         绘制状态栏(画笔, 状态, 视口, 战斗消息);
         绘制攻击预览(画笔, 视口, 攻击预览);
         绘制行动菜单(画笔, 状态, 视口, 行动菜单);
-        if (攻击预览 is null)
+        if (攻击预览 is null && 战斗表现 is null)
         {
             绘制光标人物资料(画笔, 状态, 视口, 资源库);
         }
         绘制胜负(画笔, 状态, 视口);
         return 转为画面(位图);
+    }
+
+    private static void 绘制战斗表现(
+        Graphics 画笔,
+        游戏状态 状态,
+        战场视口布局 视口,
+        模组表现资源库 资源库,
+        战斗表现显示状态? 表现)
+    {
+        if (表现 is null)
+        {
+            return;
+        }
+
+        var 事件 = 表现.事件;
+        var 目标 = 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 事件.目标.记录号)
+            ?? 事件.目标;
+        var (格X, 格Y, 格宽, _) = 视口.地图格转画布矩形(事件.目标.坐标);
+        if (表现.显示伤害数字)
+        {
+            var 数值 = 事件.HP伤害 > 0 ? 事件.HP伤害 : 事件.MP伤害;
+            if (数值 > 0)
+            {
+                using var 字体 = new Font("SimSun", 17, FontStyle.Bold, GraphicsUnit.Pixel);
+                var 文字 = 数值.ToString(CultureInfo.InvariantCulture);
+                var 区域 = new DrawingRectangle(格X - 20, Math.Max(0, 格Y - 24), 格宽 + 40, 30);
+                var 描边色 = DrawingColor.White;
+                foreach (var (偏移X, 偏移Y) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
+                {
+                    TextRenderer.DrawText(
+                        画笔,
+                        文字,
+                        字体,
+                        new DrawingRectangle(区域.X + 偏移X, 区域.Y + 偏移Y, 区域.Width, 区域.Height),
+                        描边色,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
+
+                TextRenderer.DrawText(
+                    画笔,
+                    文字,
+                    字体,
+                    区域,
+                    事件.MP伤害 > 0
+                        ? DrawingColor.DeepSkyBlue
+                        : 事件.重击 ? DrawingColor.FromArgb(255, 30, 30) : DrawingColor.Red,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+        }
+
+        if (!表现.显示人物资料框 || 事件.HP伤害 == 0 && 事件.MP伤害 == 0)
+        {
+            return;
+        }
+
+        const int 框宽 = 300;
+        const int 框高 = 126;
+        var 框X = Math.Clamp(格X + 格宽 + 10, 8, Math.Max(8, 视口.总画布宽 - 框宽 - 8));
+        var 框Y = Math.Clamp(格Y - 82, 8, Math.Max(8, 视口.总画布高 - 框高 - 8));
+        var 框 = new DrawingRectangle(框X, 框Y, 框宽, 框高);
+        using var 背景 = new SolidBrush(DrawingColor.FromArgb(188, 12, 12, 12));
+        using var 边框 = new Pen(DrawingColor.FromArgb(220, 220, 220), 2);
+        using var 标题字体 = new Font("SimSun", 15, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var 数值字体 = new Font("SimSun", 14, FontStyle.Bold, GraphicsUnit.Pixel);
+        画笔.FillRectangle(背景, 框);
+        画笔.DrawRectangle(边框, 框);
+
+        var 姓名 = 状态.队伍与人物.人物[目标.静态人物号].姓名;
+        var 名称色 = 战场阵营关系.属于敌方(目标.阵营)
+            ? DrawingColor.FromArgb(255, 70, 70)
+            : DrawingColor.White;
+        TextRenderer.DrawText(
+            画笔,
+            姓名,
+            标题字体,
+            new DrawingRectangle(框X + 14, 框Y + 10, 120, 25),
+            名称色,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(
+            画笔,
+            $"Lv {目标.等级}  职业 {目标.职业号}",
+            标题字体,
+            new DrawingRectangle(框X + 136, 框Y + 10, 150, 25),
+            DrawingColor.White,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+        var 特殊效果 = new 当前版本特殊效果规则(资源库.模组包);
+        var 最大HP = Math.Max(1, 特殊效果.计算最大HP(目标));
+        var 最大MP = Math.Max(1, 特殊效果.计算最大MP(目标));
+        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 43, "命", 目标.HP, 最大HP, DrawingColor.LimeGreen);
+        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 69, "内", 目标.MP, 最大MP, DrawingColor.DeepSkyBlue);
+        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 95, "气", 目标.SP, 255, DrawingColor.HotPink);
+    }
+
+    private static void 绘制资料数值行(
+        Graphics 画笔,
+        Font 字体,
+        int 框X,
+        int Y,
+        string 名称,
+        int 当前,
+        int 最大,
+        DrawingColor 颜色)
+    {
+        TextRenderer.DrawText(
+            画笔,
+            名称,
+            字体,
+            new DrawingRectangle(框X + 14, Y - 3, 26, 22),
+            颜色,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        var 条 = new DrawingRectangle(框X + 44, Y, 150, 10);
+        using var 空条 = new SolidBrush(DrawingColor.FromArgb(220, 20, 20, 20));
+        using var 满条 = new SolidBrush(颜色);
+        画笔.FillRectangle(空条, 条);
+        var 宽 = (int)Math.Round(条.Width * Math.Clamp(当前 / (float)Math.Max(1, 最大), 0, 1));
+        if (宽 > 0)
+        {
+            画笔.FillRectangle(满条, 条.X, 条.Y, 宽, 条.Height);
+        }
+        画笔.DrawRectangle(Pens.White, 条);
+        TextRenderer.DrawText(
+            画笔,
+            $"{当前} / {最大}",
+            字体,
+            new DrawingRectangle(框X + 202, Y - 6, 84, 24),
+            DrawingColor.White,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
     public static 已解码画面 建立范围(
