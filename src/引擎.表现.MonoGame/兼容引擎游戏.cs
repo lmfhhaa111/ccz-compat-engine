@@ -71,6 +71,7 @@ public sealed class 兼容引擎游戏 : Game
     private readonly 启动流程状态机 启动流程;
     private readonly List<Texture2D> 纹理资源 = [];
     private readonly Dictionary<Guid, Texture2D> R人物纹理 = [];
+    private readonly HashSet<Guid> R有可见人物图像对象ID = [];
     private readonly Dictionary<int, Texture2D> 战场人物纹理 = [];
     private readonly HashSet<string> 已保存验收画面 = new(StringComparer.Ordinal);
     private readonly 游戏内菜单状态 游戏内菜单 = new();
@@ -3501,16 +3502,21 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         R人物纹理.Clear();
+        R有可见人物图像对象ID.Clear();
         R人物纹理签名 = 签名;
         foreach (var 对象 in 可见)
         {
-            R人物纹理[对象.对象ID] = 建立并登记(
-                资源库.读取R人物帧(
-                    对象.静态人物号,
-                    对象.朝向,
-                    对象.动作,
-                    对象.动画步,
-                    状态.R剧情场景.背景原编号));
+            var 画面 = 资源库.读取R人物帧(
+                对象.静态人物号,
+                对象.朝向,
+                对象.动作,
+                对象.动画步,
+                状态.R剧情场景.背景原编号);
+            R人物纹理[对象.对象ID] = 建立并登记(画面);
+            if (画面.像素.Count(像素 => 像素.透明度 >= 64) >= 48)
+            {
+                R有可见人物图像对象ID.Add(对象.对象ID);
+            }
         }
     }
 
@@ -3820,7 +3826,10 @@ public sealed class 兼容引擎游戏 : Game
                     }
 
                     foreach (var 对象 in 状态.R剧情场景.对象.Where(
-                                 项 => R地点光标画面工厂.应该显示对话光圈(
+                                 项 => R有可见人物图像对象ID.Contains(项.对象ID)
+                                     && !当前版本R场景对象规则.是地点槽(
+                                         资源库.模组包.DATA.人物[项.静态人物号])
+                                     && R地点光标画面工厂.应该显示对话光圈(
                                      玩家正在选择地点,
                                      项.可见,
                                      项.可点击,
