@@ -61,7 +61,8 @@ public static class 战场界面画面工厂
         IReadOnlyList<坐标>? 可移动格 = null,
         IReadOnlyList<坐标>? 可选目标格 = null,
         string? 战斗消息 = null,
-        战场攻击预览显示状态? 攻击预览 = null)
+        战场攻击预览显示状态? 攻击预览 = null,
+        战场状态条设置? 状态条设置 = null)
     {
         using var 位图 = new Bitmap(
             视口.总画布宽,
@@ -70,7 +71,12 @@ public static class 战场界面画面工厂
         using var 画笔 = Graphics.FromImage(位图);
         画笔.Clear(DrawingColor.Transparent);
         绘制选择(画笔, 状态, 视口);
-        绘制单位血条(画笔, 状态, 视口, 资源库);
+        绘制单位血条(
+            画笔,
+            状态,
+            视口,
+            资源库,
+            (状态条设置 ?? 战场状态条设置.默认).标准化());
         绘制状态栏(画笔, 状态, 视口, 战斗消息);
         绘制攻击预览(画笔, 视口, 攻击预览);
         绘制行动菜单(画笔, 状态, 视口, 行动菜单);
@@ -291,8 +297,14 @@ public static class 战场界面画面工厂
         Graphics 画笔,
         游戏状态 状态,
         战场视口布局 视口,
-        模组表现资源库 资源库)
+        模组表现资源库 资源库,
+        战场状态条设置 设置)
     {
+        if (设置.显示项数 == 0)
+        {
+            return;
+        }
+
         var 特殊效果 = new 当前版本特殊效果规则(资源库.模组包);
         using var 我方血 = new SolidBrush(DrawingColor.FromArgb(35, 225, 80));
         using var 敌方血 = new SolidBrush(DrawingColor.FromArgb(245, 55, 45));
@@ -307,32 +319,47 @@ public static class 战场界面画面工厂
         foreach (var 单位 in 状态.战场.单位.Where(项 => 项.参与战场))
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(单位.坐标);
-
-            var 最大HP = 特殊效果.计算最大HP(单位);
-            var 最大MP = 特殊效果.计算最大MP(单位);
-            var 血量比例 = Math.Clamp(单位.HP / (float)Math.Max(1, 最大HP), 0, 1);
-            var 法力比例 = Math.Clamp(单位.MP / (float)Math.Max(1, 最大MP), 0, 1);
-            var 精神比例 = Math.Clamp(单位.SP / 255f, 0, 1);
-            var 经验比例 = Math.Clamp(单位.经验 / 150f, 0, 1);
             var 血 = 战场阵营关系.属于我方(单位.阵营) ? 我方血 : 敌方血;
             var 状态条X = x + 2;
-            var 状态条Y = y + Math.Max(1, 高 - 16);
+            var 状态条Y = y + Math.Max(0, 高 - 设置.显示项数 * 设置.每条高度);
             var 状态条宽 = Math.Max(3, 宽 - 4);
-            绘制细状态条(状态条Y, 血量比例, 空血, 血);
-            绘制细状态条(状态条Y + 4, 法力比例, 空法力, 法力);
-            绘制细状态条(状态条Y + 8, 精神比例, 空精神, 精神);
-            绘制细状态条(状态条Y + 12, 经验比例, 空经验, 经验);
-
-            void 绘制细状态条(int 条Y, float 数值比例, Brush 空条, Brush 数值条)
+            var 当前条Y = 状态条Y;
+            if (设置.显示HP)
             {
-                画笔.FillRectangle(状态条边框, 状态条X, 条Y, 状态条宽, 4);
+                var 最大HP = 特殊效果.计算最大HP(单位);
+                绘制细状态条(单位.HP / (float)Math.Max(1, 最大HP), 空血, 血);
+            }
+            if (设置.显示MP)
+            {
+                var 最大MP = 特殊效果.计算最大MP(单位);
+                绘制细状态条(单位.MP / (float)Math.Max(1, 最大MP), 空法力, 法力);
+            }
+            if (设置.显示SP)
+            {
+                绘制细状态条(单位.SP / 255f, 空精神, 精神);
+            }
+            if (设置.显示经验)
+            {
+                绘制细状态条(单位.经验 / 150f, 空经验, 经验);
+            }
+
+            void 绘制细状态条(float 数值比例, Brush 空条, Brush 数值条)
+            {
+                画笔.FillRectangle(
+                    状态条边框,
+                    状态条X,
+                    当前条Y,
+                    状态条宽,
+                    设置.每条高度);
                 var 内宽 = Math.Max(1, 状态条宽 - 2);
-                画笔.FillRectangle(空条, 状态条X + 1, 条Y + 1, 内宽, 2);
-                var 数值宽 = (int)Math.Round(内宽 * 数值比例);
+                var 内高 = Math.Max(1, 设置.每条高度 - 2);
+                画笔.FillRectangle(空条, 状态条X + 1, 当前条Y + 1, 内宽, 内高);
+                var 数值宽 = (int)Math.Round(内宽 * Math.Clamp(数值比例, 0, 1));
                 if (数值宽 > 0)
                 {
-                    画笔.FillRectangle(数值条, 状态条X + 1, 条Y + 1, 数值宽, 2);
+                    画笔.FillRectangle(数值条, 状态条X + 1, 当前条Y + 1, 数值宽, 内高);
                 }
+                当前条Y += 设置.每条高度;
             }
         }
     }

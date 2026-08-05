@@ -34,8 +34,8 @@ public sealed class 游戏内菜单状态
     public static readonly Rectangle 存档主要按钮 = new(400, 398, 82, 32);
     public static readonly Rectangle 存档删除按钮 = new(490, 398, 56, 32);
     public static readonly Rectangle 存档返回按钮 = new(554, 398, 54, 32);
-    public static readonly Rectangle 设置音乐区域 = new(156, 132, 436, 48);
-    public static readonly Rectangle 设置音效区域 = new(156, 190, 436, 48);
+    public static readonly Rectangle 设置音乐区域 = 设置项目区域(0);
+    public static readonly Rectangle 设置音效区域 = 设置项目区域(1);
     public static readonly Rectangle 人物情报列表区域 = new(150, 132, 176, 216);
     public static readonly Rectangle 宝物图鉴列表区域 = new(156, 120, 436, 243);
     public static readonly Rectangle 战前大厅按钮 = new(536, 4, 94, 30);
@@ -69,6 +69,7 @@ public sealed class 游戏内菜单状态
     public List<int> 出战选择人物号 { get; } = [];
     public int 交易数量 { get; set; } = 1;
     public int 页面分区选择位置 { get; set; }
+    public 战场状态条设置 状态条设置 { get; set; } = 战场状态条设置.默认;
 
     public bool 已打开 => 当前页 != 游戏内菜单页.无;
 
@@ -123,6 +124,8 @@ public sealed class 游戏内菜单状态
 
         return null;
     }
+
+    public static Rectangle 设置项目区域(int 索引) => new(156, 132 + 索引 * 50, 436, 44);
 
     private static List<Rectangle> 建立工具栏按钮()
     {

@@ -581,15 +581,81 @@ public static class 游戏内菜单画面工厂
 
     private static void 画设置页(Graphics 画笔, 游戏状态? 状态, 游戏内菜单状态 菜单, Font 字体)
     {
+        if (菜单.页面分区选择位置 == 1)
+        {
+            画战场显示设置(画笔, 菜单, 字体);
+            return;
+        }
+
         var 音乐 = (int)Math.Round((状态?.音频.音乐音量 ?? 1) * 10);
         var 音效 = (int)Math.Round((状态?.音频.音效音量 ?? 1) * 10);
         画音量卡片(画笔, 0, 菜单.选择位置, "背景音乐", "剧情与战斗音乐", 音乐, 132, 字体);
-        画音量卡片(画笔, 1, 菜单.选择位置, "游戏音效", "攻击、界面与提示音", 音效, 190, 字体);
+        画音量卡片(画笔, 1, 菜单.选择位置, "游戏音效", "攻击、界面与提示音", 音效, 182, 字体);
         画圆角面板(画笔, new DrawingRectangle(156, 260, 436, 82), 4, DrawingColor.FromArgb(255, 20, 30, 47), DrawingColor.FromArgb(255, 38, 53, 74));
         using var 小字体 = 新现代字体(8.5f);
         TextRenderer.DrawText(画笔, "快捷操作", 字体, new DrawingRectangle(172, 271, 120, 20), DrawingColor.White, TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(画笔, "← → 调整音量　　↑ ↓ 选择项目　　Esc 返回\nF5 打开保存界面　　鼠标可点击场景人物和菜单", 小字体, new DrawingRectangle(172, 296, 402, 40), 存档次级色, TextFormatFlags.WordBreak);
         画底部按钮(画笔, null, null, "返回", 字体);
+    }
+
+    private static void 画战场显示设置(Graphics 画笔, 游戏内菜单状态 菜单, Font 字体)
+    {
+        var 设置 = 菜单.状态条设置;
+        画战场显示卡片(
+            画笔,
+            0,
+            菜单.选择位置,
+            "状态条高度",
+            $"可调范围 {战场状态条设置.最小高度}～{战场状态条设置.最大高度} 像素",
+            $"{设置.每条高度} 像素",
+            存档强调色,
+            字体);
+        画战场显示卡片(画笔, 1, 菜单.选择位置, "HP", "生命值状态条", 设置.显示HP ? "显示" : "隐藏", DrawingColor.FromArgb(255, 35, 225, 80), 字体);
+        画战场显示卡片(画笔, 2, 菜单.选择位置, "MP", "法力值状态条", 设置.显示MP ? "显示" : "隐藏", DrawingColor.FromArgb(255, 255, 222, 34), 字体);
+        画战场显示卡片(画笔, 3, 菜单.选择位置, "SP", "精神值状态条", 设置.显示SP ? "显示" : "隐藏", DrawingColor.FromArgb(255, 45, 142, 255), 字体);
+        画战场显示卡片(画笔, 4, 菜单.选择位置, "经验", "升级经验状态条", 设置.显示经验 ? "显示" : "隐藏", DrawingColor.FromArgb(255, 255, 92, 190), 字体);
+        using var 小字体 = 新现代字体(8.2f);
+        TextRenderer.DrawText(
+            画笔,
+            "← → 调整　　回车切换显示/隐藏　　设置对所有存档生效",
+            小字体,
+            new DrawingRectangle(166, 382, 420, 18),
+            存档次级色,
+            TextFormatFlags.VerticalCenter);
+        画底部按钮(画笔, null, null, "返回", 字体);
+    }
+
+    private static void 画战场显示卡片(
+        Graphics 画笔,
+        int 索引,
+        int 当前,
+        string 标题,
+        string 说明,
+        string 当前值,
+        DrawingColor 标记色,
+        Font 字体)
+    {
+        var 区域 = 游戏内菜单状态.设置项目区域(索引);
+        var 框 = new DrawingRectangle(区域.X, 区域.Y, 区域.Width, 区域.Height);
+        var 选中 = 索引 == 当前;
+        画圆角面板(
+            画笔,
+            框,
+            4,
+            选中 ? DrawingColor.FromArgb(255, 37, 51, 72) : 存档卡片色,
+            选中 ? 存档强调色 : DrawingColor.FromArgb(255, 38, 53, 74));
+        using var 小字体 = 新现代字体(8.2f);
+        using var 标记刷 = new SolidBrush(标记色);
+        画笔.FillRectangle(标记刷, 框.X + 12, 框.Y + 10, 5, 24);
+        TextRenderer.DrawText(画笔, 标题, 字体, new DrawingRectangle(框.X + 26, 框.Y + 3, 126, 20), DrawingColor.White, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, 说明, 小字体, new DrawingRectangle(框.X + 26, 框.Y + 23, 190, 16), 存档次级色, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(
+            画笔,
+            当前值,
+            字体,
+            new DrawingRectangle(框.Right - 126, 框.Y + 7, 106, 28),
+            选中 ? 存档强调色 : DrawingColor.White,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
     private static void 画音量卡片(Graphics 画笔, int 索引, int 当前, string 标题, string 说明, int 音量, int y, Font 字体)
@@ -884,7 +950,7 @@ public static class 游戏内菜单画面工厂
 
     private static string 页面说明(游戏内菜单页 页) => 页 switch
     {
-        游戏内菜单页.系统设置 => "调整声音与查看常用操作，修改会随存档保存",
+        游戏内菜单页.系统设置 => "调整声音和战场状态条；战场显示设置对所有存档生效",
         游戏内菜单页.部队装备 => "查看当前队伍成员、能力、装备和已经学会的招式",
         游戏内菜单页.背包物品 => "查看当前持有的物品数量与金钱",
         游戏内菜单页.人物情报 => "浏览已经加入或离开过队伍的人物资料",
@@ -899,7 +965,7 @@ public static class 游戏内菜单画面工厂
 
     private static string[] 页面分区(游戏内菜单页 页) => 页 switch
     {
-        游戏内菜单页.系统设置 => ["声音", "快捷键"],
+        游戏内菜单页.系统设置 => ["声音", "战场显示"],
         游戏内菜单页.部队装备 => ["成员", "能力", "装备"],
         游戏内菜单页.背包物品 => ["物品", "金钱"],
         游戏内菜单页.人物情报 => ["名单", "资料", "能力"],
