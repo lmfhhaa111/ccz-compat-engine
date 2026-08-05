@@ -5,15 +5,16 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using DrawingColor = System.Drawing.Color;
 using DrawingRectangle = System.Drawing.Rectangle;
+using TextRenderer = 引擎.表现.MonoGame.清晰文字绘制;
 
 namespace 引擎.表现.MonoGame;
 
 public static class 系统主菜单画面工厂
 {
     private static readonly DrawingColor 透明色 = DrawingColor.FromArgb(0, 0, 0, 0);
-    private static readonly DrawingColor 面板色 = DrawingColor.FromArgb(235, 250, 250, 250);
-    private static readonly DrawingColor 按钮色 = DrawingColor.FromArgb(205, 255, 255, 255);
-    private static readonly DrawingColor 普通边色 = DrawingColor.FromArgb(128, 128, 128);
+    private static readonly DrawingColor 面板色 = DrawingColor.FromArgb(244, 9, 18, 31);
+    private static readonly DrawingColor 按钮色 = DrawingColor.FromArgb(224, 21, 34, 52);
+    private static readonly DrawingColor 普通边色 = DrawingColor.FromArgb(210, 72, 91, 118);
 
     public static 已解码画面 建立(
         主菜单像素布局 布局,
@@ -25,24 +26,25 @@ public static class 系统主菜单画面工厂
             游戏画面规格.基准高,
             PixelFormat.Format32bppArgb);
         using var 画笔 = Graphics.FromImage(位图);
+        清晰文字绘制.准备画布(画笔);
         画笔.Clear(透明色);
         画笔.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
         画笔.FillRectangle(Brushes.Transparent, 0, 0, 位图.Width, 位图.Height);
         画笔.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
 
-        画经典对话框(画笔, 布局);
-        using var 字体 = 建立宋体();
+        画实用对话框(画笔, 布局);
+        using var 字体 = 建立界面字体();
         TextRenderer.DrawText(
             画笔,
             "新金庸群侠传",
             字体,
             转换(布局.标题栏),
-            DrawingColor.Black,
+            DrawingColor.FromArgb(255, 235, 242, 250),
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
 
         for (var i = 0; i < 启动流程状态机.菜单项目.Count; i += 1)
         {
-            画经典按钮(
+            画实用按钮(
                 画笔,
                 布局.按钮[i],
                 启动流程状态机.菜单项目[i].文字,
@@ -69,30 +71,29 @@ public static class 系统主菜单画面工厂
         return 转为画面(位图);
     }
 
-    private static Font 建立宋体()
+    private static Font 建立界面字体()
     {
-        var 字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
-        if (!string.Equals(字体.FontFamily.Name, "SimSun", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(字体.FontFamily.Name, "宋体", StringComparison.OrdinalIgnoreCase))
-        {
-            字体.Dispose();
-            throw new InvalidOperationException("当前Windows没有找到9号宋体，不能假装主菜单字体正确。");
-        }
-
-        return 字体;
+        return new Font("Microsoft YaHei UI", 10, FontStyle.Regular, GraphicsUnit.Point);
     }
 
-    private static void 画经典对话框(Graphics 画笔, 主菜单像素布局 布局)
+    private static void 画实用对话框(Graphics 画笔, 主菜单像素布局 布局)
     {
         var 外框 = 转换(布局.对话框);
         using var 路径 = 建立圆角矩形(外框, 10);
         using var 面板刷 = new SolidBrush(面板色);
-        using var 边笔 = new Pen(DrawingColor.FromArgb(190, 190, 190));
+        using var 边笔 = new Pen(DrawingColor.FromArgb(235, 75, 112, 154));
         画笔.FillPath(面板刷, 路径);
         画笔.DrawPath(边笔, 路径);
+        using var 分隔线 = new Pen(DrawingColor.FromArgb(175, 55, 76, 103));
+        画笔.DrawLine(
+            分隔线,
+            布局.标题栏.X + 8,
+            布局.标题栏.Bottom - 1,
+            布局.标题栏.Right - 8,
+            布局.标题栏.Bottom - 1);
     }
 
-    private static void 画经典按钮(
+    private static void 画实用按钮(
         Graphics 画笔,
         Microsoft.Xna.Framework.Rectangle 按钮,
         string 文字,
@@ -100,22 +101,24 @@ public static class 系统主菜单画面工厂
         bool 已选中)
     {
         var 框 = 转换(按钮);
-        using var 按钮刷 = new SolidBrush(按钮色);
-        using var 普通边笔 = new Pen(普通边色);
-        画笔.FillRectangle(按钮刷, 框);
-        画笔.DrawRectangle(普通边笔, 框.X, 框.Y, 框.Width - 1, 框.Height - 1);
-        if (已选中)
-        {
-            using var 选中笔 = new Pen(DrawingColor.FromArgb(60, 60, 60), 2);
-            画笔.DrawRectangle(选中笔, 框.X + 1, 框.Y + 1, 框.Width - 3, 框.Height - 3);
-        }
+        using var 路径 = 建立圆角矩形(框, 5);
+        using var 按钮刷 = new SolidBrush(已选中
+            ? DrawingColor.FromArgb(245, 48, 119, 203)
+            : 按钮色);
+        using var 边笔 = new Pen(已选中
+            ? DrawingColor.FromArgb(255, 120, 185, 255)
+            : 普通边色);
+        画笔.FillPath(按钮刷, 路径);
+        画笔.DrawPath(边笔, 路径);
 
         TextRenderer.DrawText(
             画笔,
             文字,
             字体,
             框,
-            DrawingColor.Black,
+            已选中
+                ? DrawingColor.White
+                : DrawingColor.FromArgb(255, 213, 224, 237),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
     }
 

@@ -11,8 +11,8 @@ public static class 游戏画面规格
 
     public static long 取得剧情延时推进格(
         bool 自动完整路线,
-        bool 玩家主动点击R人物或地点) =>
-        自动完整路线 || 玩家主动点击R人物或地点
+        bool 玩家要求跳过当前纯延时) =>
+        自动完整路线 || 玩家要求跳过当前纯延时
             ? long.MaxValue
             : 每次逻辑更新推进兼容时间格;
 

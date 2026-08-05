@@ -164,6 +164,9 @@ public sealed class 兼容引擎游戏 : Game
     private bool 片头确认播放;
     private string? 片头错误;
     private 输入边沿事件? 最近输入;
+    private readonly 剧情长按快进服务 剧情快进服务 = new();
+    private bool 剧情快进已激活;
+    private bool 剧情快进确认脉冲;
     private int 剧情当前选择;
     private string 姓名输入 = "";
     private int 已显示背景编号 = int.MinValue;
@@ -279,6 +282,13 @@ public sealed class 兼容引擎游戏 : Game
 
         已更新帧数 += 1;
         最近输入 = 输入服务.更新(读取输入());
+        var 当前等待可快进 = !游戏内菜单.已打开
+            && 剧本结果?.等待?.类型 is 剧本等待类型.文字 or 剧本等待类型.延时;
+        var 按住回车 = 最近输入.按住键?.Contains(游戏输入键.剧情快进) == true;
+        剧情快进确认脉冲 = 剧情快进服务.更新(
+            当前等待可快进 && 按住回车,
+            gameTime.ElapsedGameTime);
+        剧情快进已激活 = 剧情快进服务.已激活;
         音频?.每帧更新();
         if (战斗消息 is not null && 已更新帧数 >= 战斗消息截止帧)
         {
@@ -1776,10 +1786,11 @@ public sealed class 兼容引擎游戏 : Game
                         等待.任务ID,
                         经过兼容时间格: 游戏画面规格.取得剧情延时推进格(
                             配置.验收自动完整路线,
-                            自由R正在点击));
+                            自由R正在点击 || 剧情快进已激活));
                     break;
                 case 剧本等待类型.文字
                     when 最近输入!.新按键.Contains(游戏输入键.确认)
+                         || 剧情快进确认脉冲
                          || 最近输入.新鼠标左键
                          || 配置.验收自动完整路线:
                     if (等待.用途 is "获得物品" or "战利品")
@@ -3333,7 +3344,8 @@ public sealed class 兼容引擎游戏 : Game
                 剧情当前选择,
                 姓名输入,
                 提示,
-                当前游戏.当前状态.剧本解释器.等待数据?.当前页 ?? 0));
+                当前游戏.当前状态.剧本解释器.等待数据?.当前页 ?? 0,
+                剧情快进已激活));
         刷新单挑画面();
     }
 
@@ -3759,6 +3771,7 @@ public sealed class 兼容引擎游戏 : Game
         if (键盘.IsKeyDown(Keys.Left)) 按键.Add(游戏输入键.左);
         if (键盘.IsKeyDown(Keys.Right)) 按键.Add(游戏输入键.右);
         if (键盘.IsKeyDown(Keys.Enter) || 键盘.IsKeyDown(Keys.Space)) 按键.Add(游戏输入键.确认);
+        if (键盘.IsKeyDown(Keys.Enter)) 按键.Add(游戏输入键.剧情快进);
         if (键盘.IsKeyDown(Keys.Escape)) 按键.Add(游戏输入键.取消);
         if (键盘.IsKeyDown(Keys.A)) 按键.Add(游戏输入键.普通攻击);
         if (键盘.IsKeyDown(Keys.S)) 按键.Add(游戏输入键.第一招式);

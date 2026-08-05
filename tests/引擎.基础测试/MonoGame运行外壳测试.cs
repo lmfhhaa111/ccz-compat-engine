@@ -25,12 +25,12 @@ public sealed class MonoGame运行外壳测试
             long.MaxValue,
             游戏画面规格.取得剧情延时推进格(
                 自动完整路线: false,
-                玩家主动点击R人物或地点: true));
+                玩家要求跳过当前纯延时: true));
         Assert.Equal(
             游戏画面规格.每次逻辑更新推进兼容时间格,
             游戏画面规格.取得剧情延时推进格(
                 自动完整路线: false,
-                玩家主动点击R人物或地点: false));
+                玩家要求跳过当前纯延时: false));
     }
 
     [Fact]
@@ -90,6 +90,24 @@ public sealed class MonoGame运行外壳测试
         Assert.Empty(服务.更新(按下).新按键);
         Assert.Empty(服务.更新(空).新按键);
         Assert.Contains(游戏输入键.确认, 服务.更新(按下).新按键);
+    }
+
+    [Fact]
+    public void 剧情快进必须持续按住回车半秒()
+    {
+        var 服务 = new 剧情长按快进服务();
+
+        Assert.False(服务.更新(true, TimeSpan.FromMilliseconds(300)));
+        Assert.False(服务.更新(true, TimeSpan.FromMilliseconds(199)));
+        Assert.False(服务.已激活);
+        Assert.True(服务.更新(true, TimeSpan.FromMilliseconds(1)));
+        Assert.True(服务.已激活);
+        Assert.False(服务.更新(true, TimeSpan.FromMilliseconds(89)));
+        Assert.True(服务.更新(true, TimeSpan.FromMilliseconds(1)));
+
+        Assert.False(服务.更新(false, TimeSpan.FromMilliseconds(1)));
+        Assert.False(服务.已激活);
+        Assert.False(服务.更新(true, TimeSpan.FromMilliseconds(499)));
     }
 
     [Fact]
@@ -310,7 +328,7 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
-    public void 主菜单按九号宋体对话框单位固定成同一套像素()
+    public void 主菜单对话框和点击区固定成同一套像素()
     {
         var 布局 = 主菜单像素布局.建立();
 
@@ -371,7 +389,7 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
-    public void 九号宋体主菜单能生成透明叠加画面()
+    public void 清晰字体主菜单能生成透明叠加画面()
     {
         var 画面 = 系统主菜单画面工厂.建立(主菜单像素布局.建立(), 0, null);
 

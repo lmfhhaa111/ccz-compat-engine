@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using 引擎.核心.状态;
 using DrawingColor = System.Drawing.Color;
 using DrawingRectangle = System.Drawing.Rectangle;
+using TextRenderer = 引擎.表现.MonoGame.清晰文字绘制;
 
 namespace 引擎.表现.MonoGame;
 
@@ -52,6 +53,7 @@ public static class 战场界面画面工厂
             视口.总画布高,
             PixelFormat.Format32bppArgb);
         using var 画笔 = Graphics.FromImage(位图);
+        清晰文字绘制.准备画布(画笔);
         画笔.Clear(DrawingColor.Transparent);
         绘制格线和选择(画笔, 状态, 视口, 可移动格, 可选目标格);
         绘制单位血条(画笔, 状态, 视口, 资源库);
@@ -214,7 +216,7 @@ public static class 战场界面画面工厂
         战场视口布局 视口,
         string? 战斗消息)
     {
-        using var 字体 = new Font("SimSun", 10, FontStyle.Bold, GraphicsUnit.Point);
+        using var 字体 = new Font("Microsoft YaHei UI", 10, FontStyle.Bold, GraphicsUnit.Point);
         using var 背景 = new SolidBrush(DrawingColor.FromArgb(220, 5, 12, 20));
         画笔.FillRectangle(背景, 0, 40, 视口.总画布宽, 28);
         var 阵营 = 状态.战场.当前阵营 == 战场阵营.我军 ? "我方行动" : "敌方行动";
@@ -278,8 +280,8 @@ public static class 战场界面画面工厂
         DrawingRectangle 菜单区域,
         战场菜单显示状态 菜单)
     {
-        using var 字体 = new Font("SimSun", 11, FontStyle.Regular, GraphicsUnit.Point);
-        using var 图标字体 = new Font("SimSun", 9, FontStyle.Bold, GraphicsUnit.Point);
+        using var 字体 = new Font("Microsoft YaHei UI", 11, FontStyle.Regular, GraphicsUnit.Point);
+        using var 图标字体 = new Font("Microsoft YaHei UI", 9, FontStyle.Bold, GraphicsUnit.Point);
         using var 内框 = new Pen(DrawingColor.FromArgb(180, 180, 180));
         for (var i = 0; i < 菜单.项目.Count; i += 1)
         {
@@ -329,8 +331,8 @@ public static class 战场界面画面工厂
         DrawingRectangle 菜单区域,
         战场菜单显示状态 菜单)
     {
-        using var 字体 = new Font("SimSun", 10, FontStyle.Regular, GraphicsUnit.Point);
-        using var 粗体 = new Font("SimSun", 10, FontStyle.Bold, GraphicsUnit.Point);
+        using var 字体 = new Font("Microsoft YaHei UI", 10, FontStyle.Regular, GraphicsUnit.Point);
+        using var 粗体 = new Font("Microsoft YaHei UI", 10, FontStyle.Bold, GraphicsUnit.Point);
         using var 内框 = new Pen(DrawingColor.FromArgb(180, 180, 180));
         var 标题 = 菜单.页面 == 战场菜单页面.招式 ? "招式" : "道具";
         TextRenderer.DrawText(
@@ -403,7 +405,7 @@ public static class 战场界面画面工厂
         }
 
         using var 背景 = new SolidBrush(DrawingColor.FromArgb(225, 5, 12, 20));
-        using var 字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
+        using var 字体 = new Font("Microsoft YaHei UI", 9, FontStyle.Regular, GraphicsUnit.Point);
         var 框 = new DrawingRectangle(8, 视口.总画布高 - 86, 254, 78);
         画笔.FillRectangle(背景, 框);
         TextRenderer.DrawText(
@@ -428,7 +430,7 @@ public static class 战场界面画面工厂
         }
 
         using var 遮罩 = new SolidBrush(DrawingColor.FromArgb(170, 0, 0, 0));
-        using var 字体 = new Font("SimSun", 28, FontStyle.Bold, GraphicsUnit.Point);
+        using var 字体 = new Font("Microsoft YaHei UI", 28, FontStyle.Bold, GraphicsUnit.Point);
         画笔.FillRectangle(遮罩, 0, 0, 视口.总画布宽, 视口.总画布高);
         var 文字 = 状态.战场.结果 == 战斗结果.胜利 ? "战斗胜利" : "战斗失败";
         TextRenderer.DrawText(

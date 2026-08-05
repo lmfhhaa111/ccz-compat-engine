@@ -9,6 +9,7 @@ using 引擎.核心.状态;
 using 引擎.数据.当前版本;
 using DrawingColor = System.Drawing.Color;
 using DrawingRectangle = System.Drawing.Rectangle;
+using TextRenderer = 引擎.表现.MonoGame.清晰文字绘制;
 
 namespace 引擎.表现.MonoGame;
 
@@ -33,6 +34,7 @@ public static class 游戏内菜单画面工厂
     {
         using var 位图 = new Bitmap(画布宽, 画布高, PixelFormat.Format32bppArgb);
         using var 画笔 = Graphics.FromImage(位图);
+        清晰文字绘制.准备画布(画笔);
         画笔.Clear(DrawingColor.Transparent);
         if (显示工具栏)
         {
@@ -853,7 +855,7 @@ public static class 游戏内菜单画面工厂
         return 结果;
     }
 
-    private static Font 新字体(float 大小, FontStyle 样式 = FontStyle.Regular) => new("SimSun", 大小, 样式, GraphicsUnit.Point);
+    private static Font 新字体(float 大小, FontStyle 样式 = FontStyle.Regular) => new("Microsoft YaHei UI", 大小, 样式, GraphicsUnit.Point);
     private static Font 新现代字体(float 大小, FontStyle 样式 = FontStyle.Regular) => new("Microsoft YaHei UI", 大小, 样式, GraphicsUnit.Point);
     private static DrawingRectangle 转换(Microsoft.Xna.Framework.Rectangle 框) => new(框.X, 框.Y, 框.Width, 框.Height);
 

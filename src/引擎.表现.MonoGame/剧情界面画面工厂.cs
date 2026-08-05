@@ -5,6 +5,7 @@ using System.Windows.Forms;
 using 引擎.剧本;
 using DrawingColor = System.Drawing.Color;
 using DrawingRectangle = System.Drawing.Rectangle;
+using TextRenderer = 引擎.表现.MonoGame.清晰文字绘制;
 
 namespace 引擎.表现.MonoGame;
 
@@ -15,16 +16,18 @@ public static class 剧情界面画面工厂
         int 当前选择,
         string 姓名输入,
         string? 提示,
-        int 当前文字页 = 0)
+        int 当前文字页 = 0,
+        bool 剧情快进已激活 = false)
     {
         using var 位图 = new Bitmap(
             游戏画面规格.基准宽,
             游戏画面规格.基准高,
             PixelFormat.Format32bppArgb);
         using var 画笔 = Graphics.FromImage(位图);
+        清晰文字绘制.准备画布(画笔);
         画笔.Clear(DrawingColor.Transparent);
-        using var 字体 = new Font("SimSun", 12, FontStyle.Regular, GraphicsUnit.Point);
-        using var 小字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
+        using var 字体 = new Font("Microsoft YaHei UI", 12, FontStyle.Regular, GraphicsUnit.Point);
+        using var 小字体 = new Font("Microsoft YaHei UI", 9, FontStyle.Regular, GraphicsUnit.Point);
         if (等待 is not null)
         {
             switch (等待.类型)
@@ -39,7 +42,12 @@ public static class 剧情界面画面工厂
                     {
                         // 战后结算最多有三件战利品，原版在同一个结算面板里一次显示。
                         // 这里不能套用普通对话的五行分页，否则第三件物品会被拆到下一页。
-                        画奖励框(画笔, 字体, 等待.文字 ?? string.Empty, 等待.用途 == "战利品");
+                        画奖励框(
+                            画笔,
+                            字体,
+                            等待.文字 ?? string.Empty,
+                            等待.用途 == "战利品",
+                            剧情快进已激活);
                     }
                     else
                     {
@@ -48,7 +56,8 @@ public static class 剧情界面画面工厂
                             字体,
                             清理说话人标记(页[当前页]),
                             当前页,
-                            页.Count);
+                            页.Count,
+                            剧情快进已激活);
                     }
                     break;
                 case 核心.状态.剧本等待类型.选择:
@@ -79,7 +88,8 @@ public static class 剧情界面画面工厂
         Font 字体,
         string 文字,
         int 当前页,
-        int 总页数)
+        int 总页数,
+        bool 快进已激活)
     {
         const int 框底 = 462;
         const int 文字宽 = 568;
@@ -105,7 +115,7 @@ public static class 剧情界面画面工厂
             | TextFormatFlags.Top
             | TextFormatFlags.WordBreak
             | TextFormatFlags.NoPrefix);
-        using var 页脚字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
+        using var 页脚字体 = new Font("Microsoft YaHei UI", 9, FontStyle.Regular, GraphicsUnit.Point);
         if (总页数 > 1)
         {
             TextRenderer.DrawText(
@@ -119,12 +129,14 @@ public static class 剧情界面画面工厂
 
         TextRenderer.DrawText(
             画笔,
-            当前页 + 1 < 总页数
-                ? "Enter / 鼠标左键翻页"
-                : "Enter / 鼠标左键继续",
+            快进已激活
+                ? "▶▶ 正在快速跳过"
+                : 当前页 + 1 < 总页数
+                    ? "Enter/点击翻页  ·  长按Enter快进"
+                    : "Enter/点击继续  ·  长按Enter快进",
             页脚字体,
-            new DrawingRectangle(框.Right - 180, 框.Bottom - 23, 165, 18),
-            DrawingColor.LightGray,
+            new DrawingRectangle(框.Right - 255, 框.Bottom - 23, 240, 18),
+            快进已激活 ? DrawingColor.FromArgb(255, 116, 232, 174) : DrawingColor.LightGray,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
@@ -160,7 +172,8 @@ public static class 剧情界面画面工厂
         Graphics 画笔,
         Font 字体,
         string 文字,
-        bool 是战利品)
+        bool 是战利品,
+        bool 快进已激活)
     {
         var 框 = 是战利品
             ? new DrawingRectangle(155, 105, 330, 270)
@@ -178,13 +191,15 @@ public static class 剧情界面画面工厂
             | TextFormatFlags.Top
             | TextFormatFlags.WordBreak
             | TextFormatFlags.NoPrefix);
-        using var 提示字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
+        using var 提示字体 = new Font("Microsoft YaHei UI", 9, FontStyle.Regular, GraphicsUnit.Point);
         TextRenderer.DrawText(
             画笔,
-            "Enter / 鼠标左键继续",
+            快进已激活
+                ? "▶▶ 正在快速跳过"
+                : "Enter/点击继续  ·  长按Enter快进",
             提示字体,
             new DrawingRectangle(框.X + 20, 框.Bottom - 31, 框.Width - 40, 20),
-            DrawingColor.LightGray,
+            快进已激活 ? DrawingColor.FromArgb(255, 116, 232, 174) : DrawingColor.LightGray,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
