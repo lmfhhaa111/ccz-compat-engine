@@ -45,6 +45,7 @@ public sealed class 游戏内菜单状态
     public static readonly Rectangle 页面主要按钮 = new(156, 403, 82, 29);
     public static readonly Rectangle 页面次要按钮 = new(246, 403, 82, 29);
     public static readonly Rectangle 页面返回按钮 = new(510, 403, 82, 29);
+    public static readonly IReadOnlyList<Rectangle> 左侧分区按钮 = 建立左侧分区按钮();
     public static readonly Rectangle 部队装备槽列表区域 = new(322, 264, 258, 72);
     public static readonly Rectangle 部队仓库列表区域 = new(322, 262, 258, 84);
     public static readonly Rectangle 背包列表区域 = new(156, 146, 436, 232);
@@ -67,6 +68,7 @@ public sealed class 游戏内菜单状态
     public int 装备槽选择位置 { get; set; }
     public List<int> 出战选择人物号 { get; } = [];
     public int 交易数量 { get; set; } = 1;
+    public int 页面分区选择位置 { get; set; }
 
     public bool 已打开 => 当前页 != 游戏内菜单页.无;
 
@@ -82,6 +84,7 @@ public sealed class 游戏内菜单状态
         人物选择位置 = 0;
         装备槽选择位置 = 0;
         交易数量 = 1;
+        页面分区选择位置 = 0;
         if (页面 != 游戏内菜单页.选择出战)
         {
             出战选择人物号.Clear();
@@ -108,6 +111,19 @@ public sealed class 游戏内菜单状态
         return null;
     }
 
+    public static int? 命中左侧分区(int x, int y)
+    {
+        for (var i = 0; i < 左侧分区按钮.Count; i += 1)
+        {
+            if (左侧分区按钮[i].Contains(x, y))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
     private static List<Rectangle> 建立工具栏按钮()
     {
         var 结果 = new List<Rectangle>(8);
@@ -119,4 +135,11 @@ public sealed class 游戏内菜单状态
 
         return 结果;
     }
+
+    private static List<Rectangle> 建立左侧分区按钮() =>
+    [
+        new Rectangle(20, 174, 112, 30),
+        new Rectangle(20, 208, 112, 30),
+        new Rectangle(20, 242, 112, 30),
+    ];
 }

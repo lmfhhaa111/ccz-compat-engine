@@ -136,7 +136,7 @@ public static class 游戏内菜单画面工厂
         using var 标题字体 = 新现代字体(16, FontStyle.Bold);
         using var 正文字体 = 新现代字体(9.5f);
         using var 小字体 = 新现代字体(8.5f);
-        画左侧工作台外壳(画笔, 菜单.当前页, 小字体);
+        画左侧工作台外壳(画笔, 菜单, 小字体);
         TextRenderer.DrawText(画笔, 页标题(菜单.当前页), 标题字体, new DrawingRectangle(150, 66, 300, 28), DrawingColor.White, TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(画笔, 页面说明(菜单.当前页), 小字体, new DrawingRectangle(150, 94, 350, 17), 存档次级色, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         var 角标 = 页面角标(状态, 全物品, 菜单.当前页);
@@ -187,8 +187,9 @@ public static class 游戏内菜单画面工厂
         }
     }
 
-    private static void 画左侧工作台外壳(Graphics 画笔, 游戏内菜单页 页面, Font 小字体)
+    private static void 画左侧工作台外壳(Graphics 画笔, 游戏内菜单状态 菜单, Font 小字体)
     {
+        var 页面 = 菜单.当前页;
         using var 主背景 = new SolidBrush(DrawingColor.FromArgb(250, 9, 15, 23));
         using var 左栏背景 = new SolidBrush(DrawingColor.FromArgb(255, 12, 20, 29));
         using var 内容背景 = new SolidBrush(DrawingColor.FromArgb(255, 14, 23, 34));
@@ -216,7 +217,7 @@ public static class 游戏内菜单画面工厂
         for (var i = 0; i < 分区.Length; i += 1)
         {
             var y = 174 + i * 34;
-            if (i == 0)
+            if (i == 菜单.页面分区选择位置)
             {
                 using var 强调刷 = new SolidBrush(DrawingColor.FromArgb(255, 40, 95, 145));
                 画笔.FillRectangle(强调刷, 20, y, 112, 30);
@@ -228,7 +229,7 @@ public static class 游戏内菜单画面工厂
                 分区[i],
                 小字体,
                 new DrawingRectangle(34, y, 84, 30),
-                i == 0 ? DrawingColor.White : 存档次级色,
+                i == 菜单.页面分区选择位置 ? DrawingColor.White : 存档次级色,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
         TextRenderer.DrawText(画笔, "Esc 返回", 小字体, new DrawingRectangle(34, 410, 84, 18), 存档次级色, TextFormatFlags.VerticalCenter);
@@ -638,6 +639,13 @@ public static class 游戏内菜单画面工厂
         TextRenderer.DrawText(画笔, $"成员位置　{位置 + 1} / {队伍.Length}", 小字体, new DrawingRectangle(164, 282, 122, 20), DrawingColor.FromArgb(255, 218, 225, 236));
         TextRenderer.DrawText(画笔, "使用左右方向键，或点击下方按钮切换成员。", 小字体, new DrawingRectangle(164, 310, 122, 34), 存档次级色, TextFormatFlags.WordBreak);
 
+        if (菜单.页面分区选择位置 == 1)
+        {
+            画能力详情(画笔, 人物, 字体, 小字体);
+            画底部按钮(画笔, "上一个", "下一个", "返回", 字体);
+            return;
+        }
+
         画圆角面板(画笔, new DrawingRectangle(312, 132, 280, 88), 4, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
         TextRenderer.DrawText(画笔, "人物能力", 字体, new DrawingRectangle(326, 142, 120, 20), DrawingColor.White);
         TextRenderer.DrawText(画笔, $"武力 {人物.武力}　统帅 {人物.统帅}　智力 {人物.智力}\n敏捷 {人物.敏捷}　士气 {人物.士气}", 小字体, new DrawingRectangle(326, 169, 250, 42), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
@@ -697,6 +705,20 @@ public static class 游戏内菜单画面工厂
         var 左按钮 = 菜单.装备阶段 == 部队装备操作阶段.浏览人物 ? "上一个" : "确认";
         var 中按钮 = 菜单.装备阶段 == 部队装备操作阶段.浏览人物 ? "下一个" : null;
         画底部按钮(画笔, 左按钮, 中按钮, 菜单.装备阶段 == 部队装备操作阶段.浏览人物 ? "返回" : "上一步", 字体);
+    }
+
+    private static void 画能力详情(
+        Graphics 画笔,
+        人物运行状态 人物,
+        Font 字体,
+        Font 小字体)
+    {
+        画圆角面板(画笔, new DrawingRectangle(312, 132, 280, 220), 4, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
+        TextRenderer.DrawText(画笔, "人物能力", 字体, new DrawingRectangle(326, 144, 120, 22), DrawingColor.White);
+        TextRenderer.DrawText(画笔, $"武力　{人物.武力}\n统帅　{人物.统帅}\n智力　{人物.智力}\n敏捷　{人物.敏捷}\n士气　{人物.士气}", 字体, new DrawingRectangle(326, 176, 112, 142), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
+        TextRenderer.DrawText(画笔, $"HP　{人物.长期HP}\nMP　{人物.长期MP}\n等级　{人物.等级}\n经验　{人物.经验}", 字体, new DrawingRectangle(454, 176, 118, 112), DrawingColor.FromArgb(255, 218, 225, 236), TextFormatFlags.WordBreak);
+        var 招式 = 人物.已学招式.Count == 0 ? "无" : string.Join("、", 人物.已学招式.Select(项 => 项.招式号));
+        TextRenderer.DrawText(画笔, $"已学招式：{招式}", 小字体, new DrawingRectangle(326, 316, 246, 24), 存档次级色, TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
     }
 
     private static 装备实例状态[] 取得可装备仓库项(
