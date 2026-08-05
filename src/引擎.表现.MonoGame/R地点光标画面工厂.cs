@@ -26,15 +26,15 @@ public static class R地点光标画面工厂
                 var 纵 = (y - (光圈高 - 1) / 2d) / 5.5d;
                 var 距离 = Math.Sqrt(横 * 横 + 纵 * 纵);
                 var 环强度 = Math.Clamp(1d - Math.Abs(距离 - 1d) / 0.18d, 0d, 1d);
-                var 透明度 = (byte)Math.Round(115d * 环强度);
+                var 透明度 = (byte)Math.Round(220d * 环强度);
                 if (透明度 > 0)
                 {
                     // SpriteBatch默认使用预乘透明混合。RGB也要跟着透明度压低，
                     // 否则低透明光圈仍会变成一块全亮白圆饼。
                     像素[y * 光圈宽 + x] = new 像素颜色(
                         透明度,
-                        (byte)(92 * 透明度 / 255),
-                        (byte)(92 * 透明度 / 255),
+                        (byte)(35 * 透明度 / 255),
+                        (byte)(35 * 透明度 / 255),
                         透明度);
                 }
             }
