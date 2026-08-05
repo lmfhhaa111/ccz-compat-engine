@@ -181,10 +181,19 @@ public static class 战场界面画面工厂
         using var 红色网点 = 建立原版网点(
             DrawingColor.FromArgb(红色.透明度, 红色.红, 红色.绿, 红色.蓝));
         using var 红色刷 = new TextureBrush(红色网点, WrapMode.Tile);
+        var 是普通攻击提示 = 状态.战场.玩家待执行动作 is null
+            || 状态.战场.玩家待执行动作 == 玩家战斗动作类型.普通攻击.ToString();
         foreach (var 格 in (可选目标格 ?? []).Distinct())
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            画笔.FillRectangle(红色刷, x, y, 宽, 高);
+            if (是普通攻击提示)
+            {
+                绘制起伏空心格(画笔, 红色刷, x, y, 宽, 高);
+            }
+            else
+            {
+                画笔.FillRectangle(红色刷, x, y, 宽, 高);
+            }
         }
 
         foreach (var 路径格 in 状态.战场.当前移动路径)
@@ -200,6 +209,33 @@ public static class 战场界面画面工厂
         网点.SetPixel(0, 0, 颜色);
         网点.SetPixel(1, 1, 颜色);
         return 网点;
+    }
+
+    private static void 绘制起伏空心格(
+        Graphics 画笔,
+        TextureBrush 红色刷,
+        int x,
+        int y,
+        int 宽,
+        int 高)
+    {
+        int[] 起伏 = [0, 0, 1, 1, 0, 0, -1, -1];
+        var 基准边宽 = Math.Max(3, Math.Min(宽, 高) / 6);
+        for (var 横 = 0; 横 < 宽; 横 += 1)
+        {
+            var 上边宽 = Math.Clamp(基准边宽 + 起伏[(x + 横) & 7], 1, 高);
+            var 下边宽 = Math.Clamp(基准边宽 + 起伏[(x + 横 + 4) & 7], 1, 高);
+            画笔.FillRectangle(红色刷, x + 横, y, 1, 上边宽);
+            画笔.FillRectangle(红色刷, x + 横, y + 高 - 下边宽, 1, 下边宽);
+        }
+
+        for (var 纵 = 0; 纵 < 高; 纵 += 1)
+        {
+            var 左边宽 = Math.Clamp(基准边宽 + 起伏[(y + 纵 + 2) & 7], 1, 宽);
+            var 右边宽 = Math.Clamp(基准边宽 + 起伏[(y + 纵 + 6) & 7], 1, 宽);
+            画笔.FillRectangle(红色刷, x, y + 纵, 左边宽, 1);
+            画笔.FillRectangle(红色刷, x + 宽 - 右边宽, y + 纵, 右边宽, 1);
+        }
     }
 
     private static void 绘制选择(
