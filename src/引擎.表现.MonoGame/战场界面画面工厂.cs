@@ -181,18 +181,19 @@ public static class 战场界面画面工厂
         using var 红色网点 = 建立原版网点(
             DrawingColor.FromArgb(红色.透明度, 红色.红, 红色.绿, 红色.蓝));
         using var 红色刷 = new TextureBrush(红色网点, WrapMode.Tile);
-        var 红色格 = (可选目标格 ?? []).Distinct().ToHashSet();
-        var 内部格 = 红色格.Where(格 =>
-                红色格.Contains(new 坐标(格.X - 1, 格.Y))
-                && 红色格.Contains(new 坐标(格.X + 1, 格.Y))
-                && 红色格.Contains(new 坐标(格.X, 格.Y - 1))
-                && 红色格.Contains(new 坐标(格.X, 格.Y + 1)))
-            .ToArray();
-        红色格.ExceptWith(内部格);
-        foreach (var 格 in 红色格)
+        foreach (var 格 in (可选目标格 ?? []).Distinct())
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            画笔.FillRectangle(红色刷, x, y, 宽, 高);
+            var 边宽 = Math.Max(3, Math.Min(宽, 高) / 6);
+            画笔.FillRectangle(红色刷, x, y, 宽, 边宽);
+            画笔.FillRectangle(红色刷, x, y + 高 - 边宽, 宽, 边宽);
+            画笔.FillRectangle(红色刷, x, y + 边宽, 边宽, Math.Max(0, 高 - 边宽 * 2));
+            画笔.FillRectangle(
+                红色刷,
+                x + 宽 - 边宽,
+                y + 边宽,
+                边宽,
+                Math.Max(0, 高 - 边宽 * 2));
         }
 
         foreach (var 路径格 in 状态.战场.当前移动路径)
