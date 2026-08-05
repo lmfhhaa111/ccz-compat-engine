@@ -113,6 +113,20 @@ public sealed class 模组表现资源库
             调色板);
     }
 
+    public 像素颜色 读取战场调色板颜色(int 地图号, int 颜色号)
+    {
+        var 调色板资源 = 取得资源("Spalet.e5", 地图号);
+        var 调色板 = 索引色画面解码器.解码调色板(
+            读取片段(调色板资源, "B-R-G颜色"));
+        if (颜色号 < 0 || 颜色号 >= 调色板.Count)
+        {
+            throw new InvalidDataException(
+                $"战场{地图号}的调色板没有颜色号{颜色号}。");
+        }
+
+        return 调色板[颜色号];
+    }
+
     public 已解码画面 读取R背景(int 画面号)
     {
         var 背景 = 取得资源("MMAP.E5", 画面号);

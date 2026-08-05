@@ -376,10 +376,10 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
-    public void 战场范围使用原版纯蓝纯红半透明配色()
+    public void 战场范围使用原版网点颜色()
     {
-        Assert.Equal(System.Drawing.Color.FromArgb(128, 0, 0, 255), 战场界面画面工厂.原版移动范围色);
-        Assert.Equal(System.Drawing.Color.FromArgb(128, 255, 0, 0), 战场界面画面工厂.原版攻击范围色);
+        Assert.Equal(System.Drawing.Color.FromArgb(255, 0, 0, 192), 战场界面画面工厂.原版移动范围色);
+        Assert.Equal(System.Drawing.Color.FromArgb(255, 240, 0, 0), 战场界面画面工厂.原版攻击范围色);
     }
 
     [Theory]

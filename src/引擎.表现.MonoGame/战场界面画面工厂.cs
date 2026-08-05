@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -35,8 +36,12 @@ public static class 战场界面画面工厂
 {
     private const int 主菜单项高 = 29;
     private const int 子菜单项高 = 28;
-    public static DrawingColor 原版移动范围色 { get; } = DrawingColor.FromArgb(128, 0, 0, 255);
-    public static DrawingColor 原版攻击范围色 { get; } = DrawingColor.FromArgb(128, 255, 0, 0);
+
+    // 原引擎sub_451DBD不是做真正的半透明混合，而是在48×48格子里
+    // 只画“横纵奇偶相同”的一半像素。蓝色使用当前战场调色板60号，
+    // 红色使用40号；当前0号调色板按原程序量化后分别是这两个颜色。
+    public static DrawingColor 原版移动范围色 { get; } = DrawingColor.FromArgb(255, 0, 0, 192);
+    public static DrawingColor 原版攻击范围色 { get; } = DrawingColor.FromArgb(255, 240, 0, 0);
 
     public static 已解码画面 建立(
         游戏状态 状态,
@@ -53,12 +58,29 @@ public static class 战场界面画面工厂
             PixelFormat.Format32bppArgb);
         using var 画笔 = Graphics.FromImage(位图);
         画笔.Clear(DrawingColor.Transparent);
-        绘制格线和选择(画笔, 状态, 视口, 可移动格, 可选目标格);
+        绘制选择(画笔, 状态, 视口);
         绘制单位血条(画笔, 状态, 视口, 资源库);
         绘制状态栏(画笔, 状态, 视口, 战斗消息);
         绘制行动菜单(画笔, 状态, 视口, 行动菜单);
         绘制光标人物资料(画笔, 状态, 视口, 资源库);
         绘制胜负(画笔, 状态, 视口);
+        return 转为画面(位图);
+    }
+
+    public static 已解码画面 建立范围(
+        游戏状态 状态,
+        战场视口布局 视口,
+        模组表现资源库 资源库,
+        IReadOnlyList<坐标>? 可移动格 = null,
+        IReadOnlyList<坐标>? 可选目标格 = null)
+    {
+        using var 位图 = new Bitmap(
+            视口.总画布宽,
+            视口.总画布高,
+            PixelFormat.Format32bppArgb);
+        using var 画笔 = Graphics.FromImage(位图);
+        画笔.Clear(DrawingColor.Transparent);
+        绘制范围(画笔, 状态, 视口, 资源库, 可移动格, 可选目标格);
         return 转为画面(位图);
     }
 
@@ -122,40 +144,54 @@ public static class 战场界面画面工厂
         return new DrawingRectangle(x, y, 宽, 高);
     }
 
-    private static void 绘制格线和选择(
+    private static void 绘制范围(
         Graphics 画笔,
         游戏状态 状态,
         战场视口布局 视口,
+        模组表现资源库 资源库,
         IReadOnlyList<坐标>? 可移动格,
         IReadOnlyList<坐标>? 可选目标格)
     {
-        var 目标格 = (可选目标格 ?? []).ToHashSet();
-        foreach (var 格 in 可移动格 ?? [])
+        var 蓝色 = 资源库.读取战场调色板颜色(状态.战场.地图号, 60);
+        var 红色 = 资源库.读取战场调色板颜色(状态.战场.地图号, 40);
+        using var 蓝色网点 = 建立原版网点(
+            DrawingColor.FromArgb(蓝色.透明度, 蓝色.红, 蓝色.绿, 蓝色.蓝));
+        using var 蓝色刷 = new TextureBrush(蓝色网点, WrapMode.Tile);
+        foreach (var 格 in (可移动格 ?? []).Distinct())
         {
-            if (目标格.Contains(格))
-            {
-                continue;
-            }
-
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            using var 刷 = new SolidBrush(原版移动范围色);
-            画笔.FillRectangle(刷, x, y, 宽, 高);
+            画笔.FillRectangle(蓝色刷, x, y, 宽, 高);
         }
 
-        foreach (var 格 in 目标格)
+        using var 红色网点 = 建立原版网点(
+            DrawingColor.FromArgb(红色.透明度, 红色.红, 红色.绿, 红色.蓝));
+        using var 红色刷 = new TextureBrush(红色网点, WrapMode.Tile);
+        foreach (var 格 in (可选目标格 ?? []).Distinct())
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            using var 刷 = new SolidBrush(原版攻击范围色);
-            画笔.FillRectangle(刷, x, y, 宽, 高);
+            画笔.FillRectangle(红色刷, x, y, 宽, 高);
         }
 
         foreach (var 路径格 in 状态.战场.当前移动路径)
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(路径格);
-            using var 路径刷 = new SolidBrush(DrawingColor.FromArgb(64, 0, 0, 255));
-            画笔.FillRectangle(路径刷, x, y, 宽, 高);
+            画笔.FillRectangle(蓝色刷, x, y, 宽, 高);
         }
+    }
 
+    private static Bitmap 建立原版网点(DrawingColor 颜色)
+    {
+        var 网点 = new Bitmap(2, 2, PixelFormat.Format32bppArgb);
+        网点.SetPixel(0, 0, 颜色);
+        网点.SetPixel(1, 1, 颜色);
+        return 网点;
+    }
+
+    private static void 绘制选择(
+        Graphics 画笔,
+        游戏状态 状态,
+        战场视口布局 视口)
+    {
         if (状态.战场.当前选择记录号 is int 记录号)
         {
             var 选中 = 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 记录号 && 项.参与战场);

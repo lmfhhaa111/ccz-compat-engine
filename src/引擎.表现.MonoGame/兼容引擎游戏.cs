@@ -142,6 +142,7 @@ public sealed class 兼容引擎游戏 : Game
     private Texture2D? R地点光标;
     private Texture2D? R对话光圈;
     private Texture2D? 战场底图;
+    private Texture2D? 战场范围;
     private Texture2D? 战场界面;
     private Texture2D? 单挑界面;
     private Texture2D? 单挑我方人物;
@@ -3555,6 +3556,14 @@ public sealed class 兼容引擎游戏 : Game
         var 视口 = 当前战场视口(状态);
         刷新战场人物纹理();
         替换纹理(
+            ref 战场范围,
+            战场界面画面工厂.建立范围(
+                状态,
+                视口,
+                资源库,
+                可移动格,
+                可选目标格));
+        替换纹理(
             ref 战场界面,
             战场界面画面工厂.建立(
                 状态,
@@ -3718,6 +3727,10 @@ public sealed class 兼容引擎游戏 : Game
                         new Rectangle(视口.画布X, 视口.画布Y, 视口.画布宽, 视口.画布高),
                         new Rectangle(视口.地图像素X, 视口.地图像素Y, 视口.宽, 视口.高),
                         Color.White);
+                    if (战场范围 is not null)
+                    {
+                        图像批次.Draw(战场范围, Vector2.Zero, Color.White);
+                    }
                     foreach (var 单位 in 状态.战场.单位
                                  .Where(项 => 项.参与战场 && 战场人物纹理.ContainsKey(项.记录号))
                                  .OrderBy(项 => 项.坐标.Y)
