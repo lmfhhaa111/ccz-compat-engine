@@ -181,7 +181,19 @@ public static class 战场界面画面工厂
         using var 红色网点 = 建立原版网点(
             DrawingColor.FromArgb(红色.透明度, 红色.红, 红色.绿, 红色.蓝));
         using var 红色刷 = new TextureBrush(红色网点, WrapMode.Tile);
-        foreach (var 格 in (可选目标格 ?? []).Distinct())
+        var 红色格 = (可选目标格 ?? []).Distinct().ToHashSet();
+        if (状态.战场.菜单层级 == 0
+            && 状态.战场.玩家待执行动作 is null)
+        {
+            var 内部格 = 红色格.Where(格 =>
+                    红色格.Contains(new 坐标(格.X - 1, 格.Y))
+                    && 红色格.Contains(new 坐标(格.X + 1, 格.Y))
+                    && 红色格.Contains(new 坐标(格.X, 格.Y - 1))
+                    && 红色格.Contains(new 坐标(格.X, 格.Y + 1)))
+                .ToArray();
+            红色格.ExceptWith(内部格);
+        }
+        foreach (var 格 in 红色格)
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
             画笔.FillRectangle(红色刷, x, y, 宽, 高);
