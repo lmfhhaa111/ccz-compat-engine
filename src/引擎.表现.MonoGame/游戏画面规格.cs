@@ -15,4 +15,14 @@ public static class 游戏画面规格
         自动完整路线 || 玩家主动点击R人物或地点
             ? long.MaxValue
             : 每次逻辑更新推进兼容时间格;
+
+    public static bool 应该启动战后剧情(
+        bool 战斗进行中,
+        bool 战斗已有结果,
+        bool 战场事件扫描中,
+        bool 剧本正在执行) =>
+        战斗进行中
+        && 战斗已有结果
+        && !战场事件扫描中
+        && !剧本正在执行;
 }

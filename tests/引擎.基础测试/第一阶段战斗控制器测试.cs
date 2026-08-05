@@ -2443,9 +2443,16 @@ public sealed class 第一阶段战斗控制器测试
         };
         var 派发器 = new S战场事件派发器(解释器);
 
-        var 结果 = 推进战场扫描(
-            派发器,
-            派发器.开始动作后扫描(状态));
+        var 战利品提示 = 派发器.开始动作后扫描(状态);
+        Assert.Equal(剧本推进结果类型.等待, 战利品提示.类型);
+        Assert.Equal(剧本等待类型.文字, 战利品提示.等待?.类型);
+        Assert.Equal("战利品", 战利品提示.等待?.用途);
+        Assert.Contains("作战结束", 战利品提示.等待?.文字, StringComparison.Ordinal);
+        Assert.Contains("酬金　500", 战利品提示.等待?.文字, StringComparison.Ordinal);
+        Assert.Contains("六阳正气丹 × 1", 战利品提示.等待?.文字, StringComparison.Ordinal);
+        Assert.Contains("玉灵散 × 1", 战利品提示.等待?.文字, StringComparison.Ordinal);
+
+        var 结果 = 推进战场扫描(派发器, 战利品提示);
 
         Assert.True(
             结果.类型 == 剧本推进结果类型.请求切换剧本,

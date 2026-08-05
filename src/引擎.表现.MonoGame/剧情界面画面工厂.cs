@@ -35,12 +35,21 @@ public static class 剧情界面画面工厂
                         当前文字页,
                         0,
                         Math.Max(0, 页.Count - 1));
-                    画文字框(
-                        画笔,
-                        字体,
-                        清理说话人标记(页[当前页]),
-                        当前页,
-                        页.Count);
+                    if (等待.用途 is "获得物品" or "战利品")
+                    {
+                        // 战后结算最多有三件战利品，原版在同一个结算面板里一次显示。
+                        // 这里不能套用普通对话的五行分页，否则第三件物品会被拆到下一页。
+                        画奖励框(画笔, 字体, 等待.文字 ?? string.Empty, 等待.用途 == "战利品");
+                    }
+                    else
+                    {
+                        画文字框(
+                            画笔,
+                            字体,
+                            清理说话人标记(页[当前页]),
+                            当前页,
+                            页.Count);
+                    }
                     break;
                 case 核心.状态.剧本等待类型.选择:
                     画选择框(画笔, 字体, 等待.选项, 当前选择);
@@ -145,6 +154,38 @@ public static class 剧情界面画面工厂
                 DrawingColor.White,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
+    }
+
+    private static void 画奖励框(
+        Graphics 画笔,
+        Font 字体,
+        string 文字,
+        bool 是战利品)
+    {
+        var 框 = 是战利品
+            ? new DrawingRectangle(155, 105, 330, 270)
+            : new DrawingRectangle(160, 185, 320, 110);
+        using var 全屏遮罩 = new SolidBrush(DrawingColor.FromArgb(105, 0, 0, 0));
+        画笔.FillRectangle(全屏遮罩, 0, 0, 游戏画面规格.基准宽, 游戏画面规格.基准高);
+        画面板(画笔, 框);
+        TextRenderer.DrawText(
+            画笔,
+            文字,
+            字体,
+            new DrawingRectangle(框.X + 24, 框.Y + 18, 框.Width - 48, 框.Height - 58),
+            DrawingColor.White,
+            TextFormatFlags.Left
+            | TextFormatFlags.Top
+            | TextFormatFlags.WordBreak
+            | TextFormatFlags.NoPrefix);
+        using var 提示字体 = new Font("SimSun", 9, FontStyle.Regular, GraphicsUnit.Point);
+        TextRenderer.DrawText(
+            画笔,
+            "Enter / 鼠标左键继续",
+            提示字体,
+            new DrawingRectangle(框.X + 20, 框.Bottom - 31, 框.Width - 40, 20),
+            DrawingColor.LightGray,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
     private static void 画姓名框(Graphics 画笔, Font 字体, string 姓名)

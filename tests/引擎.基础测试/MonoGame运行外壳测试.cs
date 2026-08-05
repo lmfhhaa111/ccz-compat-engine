@@ -34,6 +34,18 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 已经判出胜负但还没扫描时必须进入战后剧情()
+    {
+        Assert.True(游戏画面规格.应该启动战后剧情(
+            战斗进行中: true,
+            战斗已有结果: true,
+            战场事件扫描中: false,
+            剧本正在执行: false));
+        Assert.False(游戏画面规格.应该启动战后剧情(true, false, false, false));
+        Assert.False(游戏画面规格.应该启动战后剧情(true, true, true, false));
+    }
+
+    [Fact]
     public void 鼠标使用与画面相同的整数倍和黑边()
     {
         var 布局 = 逻辑画布.计算布局(1366, 768);

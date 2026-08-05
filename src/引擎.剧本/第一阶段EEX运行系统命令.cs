@@ -944,11 +944,13 @@ public sealed partial class 第一阶段EEX解释器
     private 单步结果 发放战利品(游戏状态 状态, EEX命令 命令)
     {
         要求参数数(命令, 8);
+        var 额外金钱 = Math.Max(0, 数值(命令, 0));
+        var 战利品文字 = new List<string>();
         var 新状态 = 状态 with
         {
             背包和金钱 = 状态.背包和金钱 with
             {
-                金钱 = checked(状态.背包和金钱.金钱 + Math.Max(0, 数值(命令, 0))),
+                金钱 = checked(状态.背包和金钱.金钱 + 额外金钱),
             },
         };
         for (var i = 1; i <= 5; i += 2)
@@ -959,7 +961,20 @@ public sealed partial class 第一阶段EEX解释器
                 continue;
             }
 
-            新状态 = 增加物品(新状态, 物品, Math.Max(1, 数值(命令, i + 1) + 1));
+            if (物品 >= 模组.DATA.基础物品.Count)
+            {
+                throw new InvalidDataException($"战利品命令使用了不存在的物品号{物品}。");
+            }
+
+            var 基础物品 = 模组.DATA.基础物品[物品];
+            var 编码值 = 数值(命令, i + 1);
+            新状态 = 增加剧本奖励物品(新状态, 物品, 编码值);
+            var 数量或等级 = 当前版本装备与商店规则.取得装备槽位(基础物品) is null
+                ? $"× {Math.Max(1, 编码值 + 1)}"
+                : 编码值 > 0 ? $"Lv{Math.Max(1, 编码值)}" : string.Empty;
+            战利品文字.Add(string.IsNullOrEmpty(数量或等级)
+                ? 基础物品.名称
+                : $"{基础物品.名称} {数量或等级}");
         }
 
         if (数值(命令, 7) != 0)
@@ -967,7 +982,19 @@ public sealed partial class 第一阶段EEX解释器
             新状态 = 设置命名全局值(新状态, "大结局提示", 1, "大结局提示已经记录").状态;
         }
 
-        return 继续(新状态, "战利品已经完整发放");
+        var 提示 = $"作战结束\n酬金　{额外金钱}";
+        if (战利品文字.Count > 0)
+        {
+            提示 += $"\n战利品\n{string.Join('\n', 战利品文字)}";
+        }
+
+        return 开始等待(
+            新状态,
+            命令,
+            剧本等待类型.文字,
+            0,
+            提示,
+            []);
     }
 
     private 单步结果 完成战场展示(游戏状态 状态) =>
@@ -1502,10 +1529,39 @@ public sealed partial class 第一阶段EEX解释器
         列表.Add(new 命名整数状态(名称, 值));
     }
 
-    private static 游戏状态 增加物品(游戏状态 状态, int 物品号, int 数量)
+    private 游戏状态 增加剧本奖励物品(游戏状态 状态, int 物品号, int 编码值)
     {
+        var 基础物品 = 模组.DATA.基础物品[物品号];
+        if (当前版本装备与商店规则.取得装备槽位(基础物品) is not null)
+        {
+            if (状态.背包和金钱.装备实例.Count >= 当前版本装备与商店规则.仓库最大格数)
+            {
+                throw new InvalidOperationException("装备仓库已经满了，不能继续发放剧本奖励。");
+            }
+
+            var 装备 = 状态.背包和金钱.装备实例
+                .Append(new 装备实例状态(
+                    Guid.NewGuid(),
+                    物品号,
+                    Math.Max(1, 编码值),
+                    0,
+                    []))
+                .ToArray();
+            return 状态 with
+            {
+                背包和金钱 = 状态.背包和金钱 with { 装备实例 = 装备 },
+            };
+        }
+
+        var 数量 = Math.Max(1, 编码值 + 1);
         var 物品 = 状态.背包和金钱.物品.ToList();
         var 位置 = 物品.FindIndex(项 => 项.物品号 == 物品号);
+        var 原数量 = 位置 >= 0 ? 物品[位置].数量 : 0;
+        if (原数量 + 数量 > 当前版本装备与商店规则.单种物品最大数量)
+        {
+            throw new InvalidOperationException("这种物品已经达到255件，不能继续发放剧本奖励。");
+        }
+
         if (位置 >= 0)
         {
             物品[位置] = 物品[位置] with { 数量 = checked(物品[位置].数量 + 数量) };
