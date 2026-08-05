@@ -1,9 +1,62 @@
 using 引擎.表现.MonoGame;
+using 引擎.数据.当前版本;
 
 namespace 引擎.基础测试;
 
 public sealed class MonoGame运行外壳测试
 {
+    [Fact]
+    public void 可点击地点显示光标但人物不显示()
+    {
+        var 地点 = 建立R对象人物(1006, "搜寻1", 439, 50);
+        var 人物 = 建立R对象人物(4, "田伯光", 4, 11);
+
+        Assert.True(当前版本R场景对象规则.是地点槽(地点));
+        Assert.False(当前版本R场景对象规则.是地点槽(人物));
+        Assert.True(R地点光标画面工厂.应该显示(true, true, true, 地点));
+        Assert.False(R地点光标画面工厂.应该显示(true, true, true, 人物));
+        Assert.False(R地点光标画面工厂.应该显示(false, true, true, 地点));
+        Assert.False(R地点光标画面工厂.应该显示(true, false, true, 地点));
+        Assert.False(R地点光标画面工厂.应该显示(true, true, false, 地点));
+    }
+
+    [Fact]
+    public void 当前真实人物表能完整区分地点槽和人物槽()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径) || !Directory.Exists(路径))
+        {
+            throw new InvalidOperationException(
+                "未设置E5_TEST_PACKAGE_DIR，真实地点槽测试没有执行。");
+        }
+
+        var 资源 = new 模组表现资源库(路径);
+        var 地点 = 资源.模组包.DATA.人物
+            .Where(当前版本R场景对象规则.是地点槽)
+            .ToArray();
+
+        Assert.Equal(235, 地点.Length);
+        Assert.Contains(地点, 项 => 项.人物号 == 1006 && 项.姓名 == "搜寻1");
+        Assert.DoesNotContain(地点, 项 => 项.人物号 == 4 && 项.姓名 == "田伯光");
+        Assert.Equal(784, 地点.Min(项 => 项.人物号));
+        Assert.Equal(1018, 地点.Max(项 => 项.人物号));
+    }
+
+    [Fact]
+    public void 地点光标落在真实鼠标点击框内()
+    {
+        var 点击框 = R场景投影.R人物画布矩形(new 引擎.核心.状态.坐标(66, 38));
+        var 光标框 = R地点光标画面工厂.计算绘制矩形(点击框);
+        var 光标画面 = R地点光标画面工厂.建立();
+
+        Assert.Equal(点击框.Center.X, 光标框.Center.X);
+        Assert.True(点击框.Contains(光标框));
+        Assert.Equal(R地点光标画面工厂.宽, 光标画面.宽);
+        Assert.Equal(R地点光标画面工厂.高, 光标画面.高);
+        Assert.Contains(光标画面.像素, 像素 => 像素.透明度 == 0);
+        Assert.Contains(光标画面.像素, 像素 => 像素.透明度 == 255);
+    }
+
     [Fact]
     public void 剧情延时每个五十毫秒逻辑更新推进一格()
     {
@@ -17,6 +70,33 @@ public sealed class MonoGame运行外壳测试
             * 游戏画面规格.逻辑更新时间.TotalMilliseconds;
         Assert.Equal(500, 实际毫秒);
     }
+
+    private static DATA人物 建立R对象人物(
+        int 人物号,
+        string 姓名,
+        ushort 头像号,
+        byte 职业号) =>
+        new(
+            人物号,
+            姓名,
+            头像号,
+            0,
+            0,
+            byte.MaxValue,
+            0,
+            0,
+            0,
+            0,
+            0,
+            120,
+            0,
+            职业号,
+            0,
+            0,
+            0,
+            0,
+            0,
+            []);
 
     [Fact]
     public void 玩家主动点击R人物后会跳过对话前后的纯延时()

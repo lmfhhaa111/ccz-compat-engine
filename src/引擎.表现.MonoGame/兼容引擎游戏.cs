@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using 引擎.核心.存档;
 using 引擎.核心.状态;
+using 引擎.数据.当前版本;
 using 引擎.剧本;
 using 引擎.战斗;
 
@@ -137,6 +138,7 @@ public sealed class 兼容引擎游戏 : Game
     private Texture2D? 菜单画面;
     private Texture2D? 剧情背景;
     private Texture2D? 剧情界面;
+    private Texture2D? R地点光标;
     private Texture2D? 战场底图;
     private Texture2D? 战场界面;
     private Texture2D? 单挑界面;
@@ -259,6 +261,7 @@ public sealed class 兼容引擎游戏 : Game
             {
                 标题画面 = 建立并登记(资源库.读取Logo画面(0));
                 原版工具栏画面 = 资源库.读取原版工具栏();
+                R地点光标 = 建立并登记(R地点光标画面工厂.建立());
                 音频 = new 音频播放服务(资源库);
                 音频.加载第一阶段全部资源();
             }
@@ -3687,6 +3690,28 @@ public sealed class 兼容引擎游戏 : Game
                         R人物纹理[对象.对象ID],
                         人物矩形,
                         Color.White);
+                }
+
+                if (R地点光标 is not null
+                    && 资源库 is not null
+                    && !显示单挑
+                    && !游戏内菜单.已打开)
+                {
+                    var 玩家正在选择地点 = 状态.R剧情场景.自由R取得控制权
+                        && 自由R等待输入;
+                    foreach (var 对象 in 状态.R剧情场景.对象.Where(
+                                 项 => R地点光标画面工厂.应该显示(
+                                     玩家正在选择地点,
+                                     项.可见,
+                                     项.可点击,
+                                     资源库.模组包.DATA.人物[项.静态人物号])))
+                    {
+                        var 点击矩形 = R场景投影.R人物画布矩形(对象.坐标);
+                        图像批次.Draw(
+                            R地点光标,
+                            R地点光标画面工厂.计算绘制矩形(点击矩形),
+                            Color.White);
+                    }
                 }
             }
 
