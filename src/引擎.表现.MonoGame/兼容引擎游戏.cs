@@ -177,8 +177,6 @@ public sealed class 兼容引擎游戏 : Game
     private int? 已同步音乐;
     private int? 已同步音效;
     private string R人物纹理签名 = "";
-    private string R对话人物签名 = "";
-    private HashSet<int> R当前可对话人物号 = [];
     private string 战场人物纹理签名 = "";
     private string 单挑纹理签名 = "";
     private string 游戏内菜单画面签名 = "";
@@ -371,7 +369,6 @@ public sealed class 兼容引擎游戏 : Game
         同步逻辑画布和窗口();
         刷新菜单画面();
         刷新游戏内菜单画面();
-        刷新R对话人物();
 
         if (是无画面自动验收 && 配置.验收自动完整路线)
         {
@@ -3520,37 +3517,6 @@ public sealed class 兼容引擎游戏 : Game
         }
     }
 
-    private void 刷新R对话人物()
-    {
-        var 状态 = 当前游戏?.当前状态;
-        if (状态 is null || 剧本解释器 is null)
-        {
-            R当前可对话人物号.Clear();
-            R对话人物签名 = "";
-            return;
-        }
-
-        var 签名 = string.Join(
-            '|',
-            状态.身份与版本.状态代次,
-            状态.剧本解释器.剧本文件,
-            状态.R剧情场景.自由事件场景号,
-            状态.R剧情场景.自由R取得控制权,
-            string.Join(',', 状态.R剧情场景.对象.Select(项 => $"{项.静态人物号}:{项.可见}:{项.可点击}")));
-        if (string.Equals(签名, R对话人物签名, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        R对话人物签名 = 签名;
-        R当前可对话人物号 = 状态.R剧情场景.对象
-            .Where(项 => 项.可见
-                && 项.可点击
-                && 剧本解释器.当前R人物可以对话(状态, 项.静态人物号))
-            .Select(项 => 项.静态人物号)
-            .ToHashSet();
-    }
-
     private void 刷新战场画面()
     {
         if (是无画面自动验收)
@@ -3833,7 +3799,7 @@ public sealed class 兼容引擎游戏 : Game
                                      玩家正在选择地点,
                                      项.可见,
                                      项.可点击,
-                                     R当前可对话人物号.Contains(项.静态人物号))))
+                                     项.当前可以对话)))
                     {
                         var 点击矩形 = R场景投影.R人物画布矩形(对象.坐标);
                         图像批次.Draw(

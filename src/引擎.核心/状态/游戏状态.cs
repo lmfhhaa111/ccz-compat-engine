@@ -225,7 +225,8 @@ public sealed record R场景对象状态(
     int 动作,
     int 动画步,
     bool 可点击,
-    bool 可见);
+    bool 可见,
+    bool 当前可以对话 = false);
 
 public sealed record R移动任务状态(
     Guid 任务ID,

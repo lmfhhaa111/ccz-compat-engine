@@ -172,7 +172,7 @@ public sealed class 自由R事件派发器
             全部跟踪);
     }
 
-    private static 剧本推进结果 结束扫描(
+    private 剧本推进结果 结束扫描(
         剧本推进结果 结果,
         IReadOnlyList<剧本跟踪项> 跟踪) =>
         结果 with
@@ -181,8 +181,9 @@ public sealed class 自由R事件派发器
             跟踪 = 跟踪,
         };
 
-    private static 游戏状态 清理扫描状态(游戏状态 状态) =>
-        状态 with
+    private 游戏状态 清理扫描状态(游戏状态 状态)
+    {
+        var 已清理 = 状态 with
         {
             R剧情场景 = 状态.R剧情场景 with
             {
@@ -191,4 +192,6 @@ public sealed class 自由R事件派发器
             },
             界面与输入 = 状态.界面与输入 with { 当前目标人物号 = null },
         };
+        return 解释器.刷新R人物对话状态(已清理);
+    }
 }
