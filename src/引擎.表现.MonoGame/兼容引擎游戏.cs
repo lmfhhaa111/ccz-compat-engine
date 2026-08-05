@@ -73,6 +73,7 @@ public sealed class 兼容引擎游戏 : Game
     private readonly Dictionary<Guid, Texture2D> R人物纹理 = [];
     private readonly HashSet<Guid> R有可见人物图像对象ID = [];
     private readonly Dictionary<int, Texture2D> 战场人物纹理 = [];
+    private readonly Dictionary<string, Texture2D> 战场人物帧缓存 = new(StringComparer.Ordinal);
     private readonly HashSet<string> 已保存验收画面 = new(StringComparer.Ordinal);
     private readonly 游戏内菜单状态 游戏内菜单 = new();
     private readonly int[] 自动R路线 =
@@ -3575,25 +3576,27 @@ public sealed class 兼容引擎游戏 : Game
 
         var 视口 = 当前战场视口(状态);
         刷新战场人物纹理();
+        var 范围画面 = 战场界面画面工厂.建立范围(
+            状态,
+            视口,
+            资源库,
+            可移动格,
+            可选目标格);
         替换纹理(
             ref 战场范围,
-            战场界面画面工厂.建立范围(
-                状态,
-                视口,
-                资源库,
-                可移动格,
-                可选目标格));
+            范围画面);
+        var 界面画面 = 战场界面画面工厂.建立(
+            状态,
+            视口,
+            资源库,
+            菜单显示,
+            可移动格,
+            可选目标格,
+            战斗消息,
+            攻击预览);
         替换纹理(
             ref 战场界面,
-            战场界面画面工厂.建立(
-                状态,
-                视口,
-                资源库,
-                菜单显示,
-                可移动格,
-                可选目标格,
-                战斗消息,
-                攻击预览));
+            界面画面);
     }
 
     private 战场攻击预览显示状态? 建立普通攻击预览显示(游戏状态 状态)
@@ -3690,12 +3693,6 @@ public sealed class 兼容引擎游戏 : Game
             return;
         }
 
-        foreach (var 纹理 in 战场人物纹理.Values)
-        {
-            纹理资源.Remove(纹理);
-            纹理.Dispose();
-        }
-
         战场人物纹理.Clear();
         战场人物纹理签名 = 签名;
         foreach (var 单位 in 在场)
@@ -3706,27 +3703,43 @@ public sealed class 兼容引擎游戏 : Game
                 战场阵营.友军 => 1,
                 _ => 2,
             };
-            var 画面 = 单位.记录号 == 战斗动画记录号
-                ? 资源库.读取战场人物攻击帧(
-                    单位.静态人物号,
-                    单位.职业号,
-                    阵营槽,
-                    单位.朝向,
-                    攻击动画帧,
-                    状态.战场.地图号)
-                : 资源库.读取战场人物待机帧(
-                    单位.静态人物号,
-                    单位.职业号,
-                    阵营槽,
-                    单位.朝向,
-                    待机动画步,
-                    状态.战场.地图号);
-            战场人物纹理[单位.记录号] = 建立并登记(画面);
+            var 正在攻击 = 单位.记录号 == 战斗动画记录号;
+            var 动画帧 = 正在攻击 ? 攻击动画帧 : 待机动画步;
+            var 帧键 = $"{状态.战场.地图号}/{单位.静态人物号}/{单位.职业号}/"
+                + $"{阵营槽}/{单位.朝向}/{(正在攻击 ? "攻击" : "待机")}/{动画帧}";
+            if (!战场人物帧缓存.TryGetValue(帧键, out var 纹理))
+            {
+                var 画面 = 正在攻击
+                    ? 资源库.读取战场人物攻击帧(
+                        单位.静态人物号,
+                        单位.职业号,
+                        阵营槽,
+                        单位.朝向,
+                        动画帧,
+                        状态.战场.地图号)
+                    : 资源库.读取战场人物待机帧(
+                        单位.静态人物号,
+                        单位.职业号,
+                        阵营槽,
+                        单位.朝向,
+                        动画帧,
+                        状态.战场.地图号);
+                纹理 = 建立并登记(画面);
+                战场人物帧缓存.Add(帧键, 纹理);
+            }
+
+            战场人物纹理[单位.记录号] = 纹理;
         }
     }
 
     private void 替换纹理(ref Texture2D? 目标, 已解码画面 画面)
     {
+        if (目标 is not null && 目标.Width == 画面.宽 && 目标.Height == 画面.高)
+        {
+            MonoGame纹理工厂.更新纹理(目标, 画面);
+            return;
+        }
+
         if (目标 is not null)
         {
             纹理资源.Remove(目标);

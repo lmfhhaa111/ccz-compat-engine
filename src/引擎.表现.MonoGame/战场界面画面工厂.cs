@@ -89,14 +89,45 @@ public static class 战场界面画面工厂
         IReadOnlyList<坐标>? 可移动格 = null,
         IReadOnlyList<坐标>? 可选目标格 = null)
     {
-        using var 位图 = new Bitmap(
-            视口.总画布宽,
-            视口.总画布高,
-            PixelFormat.Format32bppArgb);
-        using var 画笔 = Graphics.FromImage(位图);
-        画笔.Clear(DrawingColor.Transparent);
-        绘制范围(画笔, 状态, 视口, 资源库, 可移动格, 可选目标格);
-        return 转为画面(位图);
+        var 像素 = new 像素颜色[checked(视口.总画布宽 * 视口.总画布高)];
+        var 蓝色 = 资源库.读取战场调色板颜色(状态.战场.地图号, 60);
+        var 红色 = 资源库.读取战场调色板颜色(状态.战场.地图号, 40);
+        foreach (var 格 in (可移动格 ?? []).Distinct())
+        {
+            var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
+            填充网点矩形(像素, 视口.总画布宽, 视口.总画布高, x, y, 宽, 高, 蓝色);
+        }
+
+        var 是普通攻击提示 = 状态.战场.玩家待执行动作 is null
+            || 状态.战场.玩家待执行动作 == 玩家战斗动作类型.普通攻击.ToString();
+        foreach (var 格 in (可选目标格 ?? []).Distinct())
+        {
+            var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
+            if (是普通攻击提示)
+            {
+                填充起伏空心格(
+                    像素,
+                    视口.总画布宽,
+                    视口.总画布高,
+                    x,
+                    y,
+                    宽,
+                    高,
+                    红色);
+            }
+            else
+            {
+                填充网点矩形(像素, 视口.总画布宽, 视口.总画布高, x, y, 宽, 高, 红色);
+            }
+        }
+
+        foreach (var 路径格 in 状态.战场.当前移动路径)
+        {
+            var (x, y, 宽, 高) = 视口.地图格转画布矩形(路径格);
+            填充网点矩形(像素, 视口.总画布宽, 视口.总画布高, x, y, 宽, 高, 蓝色);
+        }
+
+        return new 已解码画面(视口.总画布宽, 视口.总画布高, 像素);
     }
 
     public static int? 命中菜单(
@@ -159,65 +190,41 @@ public static class 战场界面画面工厂
         return new DrawingRectangle(x, y, 宽, 高);
     }
 
-    private static void 绘制范围(
-        Graphics 画笔,
-        游戏状态 状态,
-        战场视口布局 视口,
-        模组表现资源库 资源库,
-        IReadOnlyList<坐标>? 可移动格,
-        IReadOnlyList<坐标>? 可选目标格)
-    {
-        var 蓝色 = 资源库.读取战场调色板颜色(状态.战场.地图号, 60);
-        var 红色 = 资源库.读取战场调色板颜色(状态.战场.地图号, 40);
-        using var 蓝色网点 = 建立原版网点(
-            DrawingColor.FromArgb(蓝色.透明度, 蓝色.红, 蓝色.绿, 蓝色.蓝));
-        using var 蓝色刷 = new TextureBrush(蓝色网点, WrapMode.Tile);
-        foreach (var 格 in (可移动格 ?? []).Distinct())
-        {
-            var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            画笔.FillRectangle(蓝色刷, x, y, 宽, 高);
-        }
-
-        using var 红色网点 = 建立原版网点(
-            DrawingColor.FromArgb(红色.透明度, 红色.红, 红色.绿, 红色.蓝));
-        using var 红色刷 = new TextureBrush(红色网点, WrapMode.Tile);
-        var 是普通攻击提示 = 状态.战场.玩家待执行动作 is null
-            || 状态.战场.玩家待执行动作 == 玩家战斗动作类型.普通攻击.ToString();
-        foreach (var 格 in (可选目标格 ?? []).Distinct())
-        {
-            var (x, y, 宽, 高) = 视口.地图格转画布矩形(格);
-            if (是普通攻击提示)
-            {
-                绘制起伏空心格(画笔, 红色刷, x, y, 宽, 高);
-            }
-            else
-            {
-                画笔.FillRectangle(红色刷, x, y, 宽, 高);
-            }
-        }
-
-        foreach (var 路径格 in 状态.战场.当前移动路径)
-        {
-            var (x, y, 宽, 高) = 视口.地图格转画布矩形(路径格);
-            画笔.FillRectangle(蓝色刷, x, y, 宽, 高);
-        }
-    }
-
-    private static Bitmap 建立原版网点(DrawingColor 颜色)
-    {
-        var 网点 = new Bitmap(2, 2, PixelFormat.Format32bppArgb);
-        网点.SetPixel(0, 0, 颜色);
-        网点.SetPixel(1, 1, 颜色);
-        return 网点;
-    }
-
-    private static void 绘制起伏空心格(
-        Graphics 画笔,
-        TextureBrush 红色刷,
+    private static void 填充网点矩形(
+        像素颜色[] 像素,
+        int 画布宽,
+        int 画布高,
         int x,
         int y,
         int 宽,
-        int 高)
+        int 高,
+        像素颜色 颜色)
+    {
+        var 左 = Math.Clamp(x, 0, 画布宽);
+        var 上 = Math.Clamp(y, 0, 画布高);
+        var 右 = Math.Clamp(x + 宽, 0, 画布宽);
+        var 下 = Math.Clamp(y + 高, 0, 画布高);
+        for (var 当前Y = 上; 当前Y < 下; 当前Y += 1)
+        {
+            for (var 当前X = 左; 当前X < 右; 当前X += 1)
+            {
+                if ((当前X & 1) == (当前Y & 1))
+                {
+                    像素[当前Y * 画布宽 + 当前X] = 颜色;
+                }
+            }
+        }
+    }
+
+    private static void 填充起伏空心格(
+        像素颜色[] 像素,
+        int 画布宽,
+        int 画布高,
+        int x,
+        int y,
+        int 宽,
+        int 高,
+        像素颜色 颜色)
     {
         int[] 起伏 = [0, 0, 1, 1, 0, 0, -1, -1];
         var 基准边宽 = Math.Max(3, Math.Min(宽, 高) / 6);
@@ -225,16 +232,32 @@ public static class 战场界面画面工厂
         {
             var 上边宽 = Math.Clamp(基准边宽 + 起伏[(x + 横) & 7], 1, 高);
             var 下边宽 = Math.Clamp(基准边宽 + 起伏[(x + 横 + 4) & 7], 1, 高);
-            画笔.FillRectangle(红色刷, x + 横, y, 1, 上边宽);
-            画笔.FillRectangle(红色刷, x + 横, y + 高 - 下边宽, 1, 下边宽);
+            填充网点矩形(像素, 画布宽, 画布高, x + 横, y, 1, 上边宽, 颜色);
+            填充网点矩形(
+                像素,
+                画布宽,
+                画布高,
+                x + 横,
+                y + 高 - 下边宽,
+                1,
+                下边宽,
+                颜色);
         }
 
         for (var 纵 = 0; 纵 < 高; 纵 += 1)
         {
             var 左边宽 = Math.Clamp(基准边宽 + 起伏[(y + 纵 + 2) & 7], 1, 宽);
             var 右边宽 = Math.Clamp(基准边宽 + 起伏[(y + 纵 + 6) & 7], 1, 宽);
-            画笔.FillRectangle(红色刷, x, y + 纵, 左边宽, 1);
-            画笔.FillRectangle(红色刷, x + 宽 - 右边宽, y + 纵, 右边宽, 1);
+            填充网点矩形(像素, 画布宽, 画布高, x, y + 纵, 左边宽, 1, 颜色);
+            填充网点矩形(
+                像素,
+                画布宽,
+                画布高,
+                x + 宽 - 右边宽,
+                y + 纵,
+                右边宽,
+                1,
+                颜色);
         }
     }
 
@@ -271,18 +294,18 @@ public static class 战场界面画面工厂
         模组表现资源库 资源库)
     {
         var 特殊效果 = new 当前版本特殊效果规则(资源库.模组包);
+        using var 底 = new SolidBrush(DrawingColor.FromArgb(235, 12, 12, 12));
+        using var 我方血 = new SolidBrush(DrawingColor.FromArgb(35, 225, 80));
+        using var 敌方血 = new SolidBrush(DrawingColor.FromArgb(245, 55, 45));
+        using var 边框 = new Pen(DrawingColor.FromArgb(245, 238, 238, 230));
+        using var 数字字体 = new Font("Arial", 7, FontStyle.Bold, GraphicsUnit.Point);
         foreach (var 单位 in 状态.战场.单位.Where(项 => 项.参与战场))
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(单位.坐标);
 
             var 最大HP = 特殊效果.计算最大HP(单位);
             var 比例 = Math.Clamp(单位.HP / (float)Math.Max(1, 最大HP), 0, 1);
-            using var 底 = new SolidBrush(DrawingColor.FromArgb(235, 12, 12, 12));
-            using var 血 = new SolidBrush(战场阵营关系.属于我方(单位.阵营)
-                ? DrawingColor.FromArgb(35, 225, 80)
-                : DrawingColor.FromArgb(245, 55, 45));
-            using var 边框 = new Pen(DrawingColor.FromArgb(245, 238, 238, 230));
-            using var 数字字体 = new Font("Arial", 7, FontStyle.Bold, GraphicsUnit.Point);
+            var 血 = 战场阵营关系.属于我方(单位.阵营) ? 我方血 : 敌方血;
             var 血条X = x + 1;
             var 血条Y = y + Math.Max(1, 高 - 7);
             var 血条宽 = Math.Max(3, 宽 - 2);
@@ -625,24 +648,28 @@ public static class 战场界面画面工厂
         var 锁定 = 位图.LockBits(区域, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
-            var 原始 = new byte[checked(Math.Abs(锁定.Stride) * 位图.Height)];
+            var 宽 = 位图.Width;
+            var 高 = 位图.Height;
+            var 步长 = 锁定.Stride;
+            var 绝对步长 = Math.Abs(步长);
+            var 原始 = new byte[checked(绝对步长 * 高)];
             Marshal.Copy(锁定.Scan0, 原始, 0, 原始.Length);
-            var 像素 = new 像素颜色[checked(位图.Width * 位图.Height)];
-            for (var y = 0; y < 位图.Height; y += 1)
+            var 像素 = new 像素颜色[checked(宽 * 高)];
+            Parallel.For(0, 高, y =>
             {
-                var 原始Y = 锁定.Stride < 0 ? 位图.Height - 1 - y : y;
-                for (var x = 0; x < 位图.Width; x += 1)
+                var 原始Y = 步长 < 0 ? 高 - 1 - y : y;
+                for (var x = 0; x < 宽; x += 1)
                 {
-                    var 来源 = 原始Y * Math.Abs(锁定.Stride) + x * 4;
-                    像素[y * 位图.Width + x] = new 像素颜色(
+                    var 来源 = 原始Y * 绝对步长 + x * 4;
+                    像素[y * 宽 + x] = new 像素颜色(
                         原始[来源 + 2],
                         原始[来源 + 1],
                         原始[来源],
                         原始[来源 + 3]);
                 }
-            }
+            });
 
-            return new 已解码画面(位图.Width, 位图.Height, 像素);
+            return new 已解码画面(宽, 高, 像素);
         }
         finally
         {
