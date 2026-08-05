@@ -36,7 +36,8 @@ public sealed record 输入边沿事件(
     int 鼠标逻辑X,
     int 鼠标逻辑Y,
     bool 鼠标在画布内,
-    IReadOnlySet<游戏输入键>? 按住键 = null);
+    IReadOnlySet<游戏输入键>? 按住键 = null,
+    bool 鼠标已移动 = false);
 
 public sealed class 输入边沿服务
 {
@@ -54,7 +55,11 @@ public sealed class 输入边沿服务
             当前.鼠标逻辑X,
             当前.鼠标逻辑Y,
             当前.鼠标在画布内,
-            当前.按下键);
+            当前.按下键,
+            当前.鼠标在画布内
+                && (!上次.鼠标在画布内
+                    || 当前.鼠标逻辑X != 上次.鼠标逻辑X
+                    || 当前.鼠标逻辑Y != 上次.鼠标逻辑Y));
         上次 = 当前;
         return 结果;
     }

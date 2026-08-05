@@ -93,6 +93,19 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 鼠标只有进入画布或实际移动时才产生移动边沿()
+    {
+        var 服务 = new 输入边沿服务();
+        var 原位 = new 原始输入状态(new HashSet<游戏输入键>(), false, false, 250, 200, true);
+        var 移动 = new 原始输入状态(new HashSet<游戏输入键>(), false, false, 250, 238, true);
+
+        Assert.True(服务.更新(原位).鼠标已移动);
+        Assert.False(服务.更新(原位).鼠标已移动);
+        Assert.True(服务.更新(移动).鼠标已移动);
+        Assert.False(服务.更新(移动).鼠标已移动);
+    }
+
+    [Fact]
     public void 剧情快进必须持续按住回车半秒()
     {
         var 服务 = new 剧情长按快进服务();
