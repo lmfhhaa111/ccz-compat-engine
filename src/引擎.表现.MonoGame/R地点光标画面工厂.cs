@@ -15,18 +15,18 @@ public static class R地点光标画面工厂
 
     public static 已解码画面 建立对话光圈()
     {
-        const int 光圈宽 = 38;
-        const int 光圈高 = 12;
+        const int 光圈宽 = 42;
+        const int 光圈高 = 14;
         var 像素 = Enumerable.Repeat(new 像素颜色(0, 0, 0, 0), 光圈宽 * 光圈高).ToArray();
         for (var y = 0; y < 光圈高; y += 1)
         {
             for (var x = 0; x < 光圈宽; x += 1)
             {
-                var 横 = (x - (光圈宽 - 1) / 2d) / 17d;
-                var 纵 = (y - (光圈高 - 1) / 2d) / 4.5d;
+                var 横 = (x - (光圈宽 - 1) / 2d) / 19d;
+                var 纵 = (y - (光圈高 - 1) / 2d) / 5.5d;
                 var 距离 = Math.Sqrt(横 * 横 + 纵 * 纵);
-                var 环强度 = Math.Clamp(1d - Math.Abs(距离 - 1d) / 0.34d, 0d, 1d);
-                var 透明度 = (byte)Math.Round(62d * 环强度);
+                var 环强度 = Math.Clamp(1d - Math.Abs(距离 - 1d) / 0.18d, 0d, 1d);
+                var 透明度 = (byte)Math.Round(115d * 环强度);
                 if (透明度 > 0)
                 {
                     // SpriteBatch默认使用预乘透明混合。RGB也要跟着透明度压低，
@@ -95,7 +95,7 @@ public static class R地点光标画面工厂
             高);
 
     public static Rectangle 计算对话光圈矩形(Rectangle 人物矩形) =>
-        new(人物矩形.Center.X - 19, 人物矩形.Bottom - 10, 38, 12);
+        new(人物矩形.Center.X - 21, 人物矩形.Bottom - 12, 42, 14);
 
     private static void 填矩形(
         像素颜色[] 像素,
