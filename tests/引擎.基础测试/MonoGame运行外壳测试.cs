@@ -217,13 +217,13 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
-    public void 现代存档窗口的列表和三个操作按钮互不重叠()
+    public void 左侧工作台存档窗口的列表和三个操作按钮互不重叠()
     {
         Assert.Equal(5, 游戏内菜单状态.存档可见行数);
         Assert.False(游戏内菜单状态.存档列表区域.Intersects(游戏内菜单状态.存档主要按钮));
         Assert.False(游戏内菜单状态.存档主要按钮.Intersects(游戏内菜单状态.存档删除按钮));
         Assert.False(游戏内菜单状态.存档删除按钮.Intersects(游戏内菜单状态.存档返回按钮));
-        Assert.True(游戏内菜单状态.存档列表区域.Contains(40, 140));
+        Assert.True(游戏内菜单状态.存档列表区域.Contains(130, 140));
     }
 
     [Fact]
@@ -234,6 +234,10 @@ public sealed class MonoGame运行外壳测试
         Assert.Equal(216, 游戏内菜单状态.人物情报可见行数 * 游戏内菜单状态.人物情报行高);
         Assert.Equal(9, 游戏内菜单状态.宝物图鉴可见行数);
         Assert.Equal(243, 游戏内菜单状态.宝物图鉴可见行数 * 游戏内菜单状态.宝物图鉴行高);
+        Assert.False(游戏内菜单状态.页面主要按钮.Intersects(游戏内菜单状态.页面次要按钮));
+        Assert.False(游戏内菜单状态.页面次要按钮.Intersects(游戏内菜单状态.页面返回按钮));
+        Assert.True(游戏内菜单状态.背包列表区域.Contains(160, 150));
+        Assert.True(游戏内菜单状态.部队装备槽列表区域.Contains(330, 270));
     }
 
     [Fact]
@@ -332,10 +336,10 @@ public sealed class MonoGame运行外壳测试
     {
         var 布局 = 主菜单像素布局.建立();
 
-        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(218, 155, 204, 169), 布局.对话框);
-        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(220, 181, 200, 141), 布局.客户区);
-        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(232, 192, 176, 30), 布局.按钮[0]);
-        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(232, 282, 176, 30), 布局.按钮[3]);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(18, 138, 220, 306), 布局.对话框);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(20, 178, 216, 264), 布局.客户区);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(30, 190, 196, 44), 布局.按钮[0]);
+        Assert.Equal(new Microsoft.Xna.Framework.Rectangle(30, 358, 196, 44), 布局.按钮[3]);
     }
 
     [Fact]

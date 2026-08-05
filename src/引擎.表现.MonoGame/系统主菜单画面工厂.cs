@@ -12,9 +12,9 @@ namespace 引擎.表现.MonoGame;
 public static class 系统主菜单画面工厂
 {
     private static readonly DrawingColor 透明色 = DrawingColor.FromArgb(0, 0, 0, 0);
-    private static readonly DrawingColor 面板色 = DrawingColor.FromArgb(244, 9, 18, 31);
-    private static readonly DrawingColor 按钮色 = DrawingColor.FromArgb(224, 21, 34, 52);
-    private static readonly DrawingColor 普通边色 = DrawingColor.FromArgb(210, 72, 91, 118);
+    private static readonly DrawingColor 面板色 = DrawingColor.FromArgb(247, 12, 18, 25);
+    private static readonly DrawingColor 按钮色 = DrawingColor.FromArgb(238, 19, 29, 41);
+    private static readonly DrawingColor 普通边色 = DrawingColor.FromArgb(200, 47, 58, 71);
 
     public static 已解码画面 建立(
         主菜单像素布局 布局,
@@ -36,7 +36,7 @@ public static class 系统主菜单画面工厂
         using var 字体 = 建立界面字体();
         TextRenderer.DrawText(
             画笔,
-            "新金庸群侠传",
+            "开始与管理",
             字体,
             转换(布局.标题栏),
             DrawingColor.FromArgb(255, 235, 242, 250),
@@ -79,12 +79,11 @@ public static class 系统主菜单画面工厂
     private static void 画实用对话框(Graphics 画笔, 主菜单像素布局 布局)
     {
         var 外框 = 转换(布局.对话框);
-        using var 路径 = 建立圆角矩形(外框, 10);
         using var 面板刷 = new SolidBrush(面板色);
-        using var 边笔 = new Pen(DrawingColor.FromArgb(235, 75, 112, 154));
-        画笔.FillPath(面板刷, 路径);
-        画笔.DrawPath(边笔, 路径);
-        using var 分隔线 = new Pen(DrawingColor.FromArgb(175, 55, 76, 103));
+        using var 边笔 = new Pen(DrawingColor.FromArgb(235, 102, 114, 128));
+        画笔.FillRectangle(面板刷, 外框);
+        画笔.DrawRectangle(边笔, 外框.X, 外框.Y, 外框.Width - 1, 外框.Height - 1);
+        using var 分隔线 = new Pen(DrawingColor.FromArgb(210, 52, 63, 76));
         画笔.DrawLine(
             分隔线,
             布局.标题栏.X + 8,
@@ -101,25 +100,29 @@ public static class 系统主菜单画面工厂
         bool 已选中)
     {
         var 框 = 转换(按钮);
-        using var 路径 = 建立圆角矩形(框, 5);
         using var 按钮刷 = new SolidBrush(已选中
-            ? DrawingColor.FromArgb(245, 48, 119, 203)
+            ? DrawingColor.FromArgb(248, 40, 95, 145)
             : 按钮色);
         using var 边笔 = new Pen(已选中
-            ? DrawingColor.FromArgb(255, 120, 185, 255)
+            ? DrawingColor.FromArgb(255, 132, 196, 244)
             : 普通边色);
-        画笔.FillPath(按钮刷, 路径);
-        画笔.DrawPath(边笔, 路径);
+        画笔.FillRectangle(按钮刷, 框);
+        画笔.DrawRectangle(边笔, 框.X, 框.Y, 框.Width - 1, 框.Height - 1);
+        if (已选中)
+        {
+            using var 强调刷 = new SolidBrush(DrawingColor.FromArgb(255, 151, 207, 250));
+            画笔.FillRectangle(强调刷, 框.X, 框.Y, 4, 框.Height);
+        }
 
         TextRenderer.DrawText(
             画笔,
             文字,
             字体,
-            框,
+            new DrawingRectangle(框.X + 15, 框.Y, 框.Width - 30, 框.Height),
             已选中
                 ? DrawingColor.White
                 : DrawingColor.FromArgb(255, 213, 224, 237),
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
     }
 
     private static GraphicsPath 建立圆角矩形(DrawingRectangle 框, int 半径)

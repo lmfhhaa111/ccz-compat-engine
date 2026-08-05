@@ -30,18 +30,24 @@ public enum 部队装备操作阶段
 public sealed class 游戏内菜单状态
 {
     public static readonly IReadOnlyList<Rectangle> 工具栏按钮 = 建立工具栏按钮();
-    public static readonly Rectangle 存档列表区域 = new(34, 132, 340, 220);
-    public static readonly Rectangle 存档主要按钮 = new(386, 394, 94, 34);
-    public static readonly Rectangle 存档删除按钮 = new(488, 394, 56, 34);
-    public static readonly Rectangle 存档返回按钮 = new(552, 394, 54, 34);
-    public static readonly Rectangle 设置音乐区域 = new(76, 130, 484, 48);
-    public static readonly Rectangle 设置音效区域 = new(76, 188, 484, 48);
-    public static readonly Rectangle 人物情报列表区域 = new(48, 132, 238, 216);
-    public static readonly Rectangle 宝物图鉴列表区域 = new(76, 120, 484, 243);
+    public static readonly Rectangle 存档列表区域 = new(124, 136, 276, 220);
+    public static readonly Rectangle 存档主要按钮 = new(400, 398, 82, 32);
+    public static readonly Rectangle 存档删除按钮 = new(490, 398, 56, 32);
+    public static readonly Rectangle 存档返回按钮 = new(554, 398, 54, 32);
+    public static readonly Rectangle 设置音乐区域 = new(156, 132, 436, 48);
+    public static readonly Rectangle 设置音效区域 = new(156, 190, 436, 48);
+    public static readonly Rectangle 人物情报列表区域 = new(150, 132, 176, 216);
+    public static readonly Rectangle 宝物图鉴列表区域 = new(156, 120, 436, 243);
     public static readonly Rectangle 战前大厅按钮 = new(536, 4, 94, 30);
-    public static readonly Rectangle 大厅列表区域 = new(76, 132, 484, 216);
-    public static readonly Rectangle 大厅确认按钮 = new(360, 398, 116, 34);
-    public static readonly Rectangle 大厅返回按钮 = new(486, 398, 74, 34);
+    public static readonly Rectangle 大厅列表区域 = new(156, 132, 436, 216);
+    public static readonly Rectangle 大厅确认按钮 = new(390, 398, 116, 32);
+    public static readonly Rectangle 大厅返回按钮 = new(514, 398, 78, 32);
+    public static readonly Rectangle 页面主要按钮 = new(156, 403, 82, 29);
+    public static readonly Rectangle 页面次要按钮 = new(246, 403, 82, 29);
+    public static readonly Rectangle 页面返回按钮 = new(510, 403, 82, 29);
+    public static readonly Rectangle 部队装备槽列表区域 = new(322, 264, 258, 72);
+    public static readonly Rectangle 部队仓库列表区域 = new(322, 262, 258, 84);
+    public static readonly Rectangle 背包列表区域 = new(156, 146, 436, 232);
     public const int 存档可见行数 = 5;
     public const int 存档行高 = 44;
     public const int 人物情报可见行数 = 6;

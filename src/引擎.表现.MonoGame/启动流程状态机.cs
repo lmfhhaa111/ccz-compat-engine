@@ -28,49 +28,20 @@ public sealed record 主菜单像素布局(
     Rectangle 客户区,
     IReadOnlyList<Rectangle> 按钮)
 {
-    private const int 横向基本单位 = 6;
-    private const int 纵向基本单位 = 12;
-    private const int 客户宽对话框单位 = 133;
-    private const int 客户高对话框单位 = 94;
-
     public static 主菜单像素布局 建立()
     {
-        var 客户宽 = 横向换算(客户宽对话框单位);
-        var 客户高 = 纵向换算(客户高对话框单位);
-        const int 边框 = 2;
-        const int 标题栏高 = 24;
-        var 对话框宽 = 客户宽 + 边框 * 2;
-        var 对话框高 = 客户高 + 标题栏高 + 边框 * 2;
-        var 对话框 = new Rectangle(
-            (游戏画面规格.基准宽 - 对话框宽) / 2,
-            (游戏画面规格.基准高 - 对话框高) / 2,
-            对话框宽,
-            对话框高);
-        var 标题栏 = new Rectangle(
-            对话框.X + 边框,
-            对话框.Y + 边框,
-            客户宽,
-            标题栏高);
-        var 客户区 = new Rectangle(
-            对话框.X + 边框,
-            标题栏.Bottom,
-            客户宽,
-            客户高);
+        var 对话框 = new Rectangle(18, 138, 220, 306);
+        var 标题栏 = new Rectangle(20, 140, 216, 38);
+        var 客户区 = new Rectangle(20, 178, 216, 264);
         var 按钮 = Enumerable.Range(0, 4)
             .Select(顺序 => new Rectangle(
-                客户区.X + 横向换算(8),
-                客户区.Y + 纵向换算(7 + 20 * 顺序),
-                横向换算(117),
-                纵向换算(20)))
+                30,
+                190 + 56 * 顺序,
+                196,
+                44))
             .ToArray();
         return new 主菜单像素布局(对话框, 标题栏, 客户区, 按钮);
     }
-
-    private static int 横向换算(int 对话框单位) =>
-        (对话框单位 * 横向基本单位 + 2) / 4;
-
-    private static int 纵向换算(int 对话框单位) =>
-        (对话框单位 * 纵向基本单位 + 4) / 8;
 }
 
 public sealed class 启动流程状态机

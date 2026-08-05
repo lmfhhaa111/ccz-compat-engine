@@ -51,10 +51,12 @@ public static class 剧情界面画面工厂
                     }
                     else
                     {
+                        var (说话人, 当前文字) = 分离说话人(页, 当前页);
                         画文字框(
                             画笔,
                             字体,
-                            清理说话人标记(页[当前页]),
+                            说话人,
+                            当前文字,
                             当前页,
                             页.Count,
                             剧情快进已激活);
@@ -86,13 +88,15 @@ public static class 剧情界面画面工厂
     private static void 画文字框(
         Graphics 画笔,
         Font 字体,
+        string 说话人,
         string 文字,
         int 当前页,
         int 总页数,
         bool 快进已激活)
     {
         const int 框底 = 462;
-        const int 文字宽 = 568;
+        const int 说话人宽 = 126;
+        const int 文字宽 = 424;
         var 文字尺寸 = TextRenderer.MeasureText(
             画笔,
             文字,
@@ -102,14 +106,26 @@ public static class 剧情界面画面工厂
             | TextFormatFlags.Top
             | TextFormatFlags.WordBreak
             | TextFormatFlags.NoPrefix);
-        var 框高 = Math.Clamp(文字尺寸.Height + 58, 136, 240);
+        var 框高 = Math.Clamp(文字尺寸.Height + 58, 154, 240);
         var 框 = new DrawingRectangle(18, 框底 - 框高, 604, 框高);
         画面板(画笔, 框);
+        using var 说话人背景 = new SolidBrush(DrawingColor.FromArgb(245, 17, 29, 41));
+        using var 分隔线 = new Pen(DrawingColor.FromArgb(230, 62, 78, 95));
+        画笔.FillRectangle(说话人背景, 框.X + 1, 框.Y + 1, 说话人宽 - 1, 框.Height - 2);
+        画笔.DrawLine(分隔线, 框.X + 说话人宽, 框.Y + 1, 框.X + 说话人宽, 框.Bottom - 2);
+        using var 说话人字体 = new Font("Microsoft YaHei UI", 13, FontStyle.Bold, GraphicsUnit.Point);
+        TextRenderer.DrawText(
+            画笔,
+            说话人,
+            说话人字体,
+            new DrawingRectangle(框.X + 12, 框.Y + 15, 说话人宽 - 24, 框.Height - 46),
+            DrawingColor.FromArgb(255, 231, 238, 246),
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         TextRenderer.DrawText(
             画笔,
             文字,
             字体,
-            new DrawingRectangle(框.X + 18, 框.Y + 14, 文字宽, 框.Height - 52),
+            new DrawingRectangle(框.X + 说话人宽 + 18, 框.Y + 14, 文字宽, 框.Height - 52),
             DrawingColor.White,
             TextFormatFlags.Left
             | TextFormatFlags.Top
@@ -122,7 +138,7 @@ public static class 剧情界面画面工厂
                 画笔,
                 $"{当前页 + 1}/{总页数}",
                 页脚字体,
-                new DrawingRectangle(框.X + 18, 框.Bottom - 23, 70, 18),
+                new DrawingRectangle(框.X + 说话人宽 + 18, 框.Bottom - 23, 70, 18),
                 DrawingColor.LightGray,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         }
@@ -135,7 +151,7 @@ public static class 剧情界面画面工厂
                     ? "Enter/点击翻页  ·  长按Enter快进"
                     : "Enter/点击继续  ·  长按Enter快进",
             页脚字体,
-            new DrawingRectangle(框.Right - 255, 框.Bottom - 23, 240, 18),
+            new DrawingRectangle(框.Right - 268, 框.Bottom - 23, 252, 18),
             快进已激活 ? DrawingColor.FromArgb(255, 116, 232, 174) : DrawingColor.LightGray,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
@@ -146,12 +162,17 @@ public static class 剧情界面画面工厂
         IReadOnlyList<string> 选项,
         int 当前选择)
     {
-        var 高 = Math.Max(120, 42 + 34 * 选项.Count);
-        var 框 = new DrawingRectangle(150, (480 - 高) / 2, 340, 高);
+        var 高 = Math.Max(136, 48 + 38 * 选项.Count);
+        var 框 = new DrawingRectangle(104, (480 - 高) / 2, 432, 高);
         画面板(画笔, 框);
+        using var 左栏 = new SolidBrush(DrawingColor.FromArgb(245, 17, 29, 41));
+        using var 分隔 = new Pen(DrawingColor.FromArgb(230, 62, 78, 95));
+        画笔.FillRectangle(左栏, 框.X + 1, 框.Y + 1, 110, 框.Height - 2);
+        画笔.DrawLine(分隔, 框.X + 111, 框.Y + 1, 框.X + 111, 框.Bottom - 2);
+        TextRenderer.DrawText(画笔, "请选择", 字体, new DrawingRectangle(框.X + 14, 框.Y + 18, 82, 框.Height - 36), DrawingColor.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         for (var i = 0; i < 选项.Count; i += 1)
         {
-            var 项框 = new DrawingRectangle(框.X + 18, 框.Y + 20 + i * 34, 框.Width - 36, 28);
+            var 项框 = new DrawingRectangle(框.X + 128, 框.Y + 20 + i * 38, 框.Width - 146, 32);
             if (i == 当前选择)
             {
                 using var 选择刷 = new SolidBrush(DrawingColor.FromArgb(150, 70, 110, 160));
@@ -176,16 +197,21 @@ public static class 剧情界面画面工厂
         bool 快进已激活)
     {
         var 框 = 是战利品
-            ? new DrawingRectangle(155, 105, 330, 270)
-            : new DrawingRectangle(160, 185, 320, 110);
+            ? new DrawingRectangle(104, 105, 432, 270)
+            : new DrawingRectangle(104, 175, 432, 130);
         using var 全屏遮罩 = new SolidBrush(DrawingColor.FromArgb(105, 0, 0, 0));
         画笔.FillRectangle(全屏遮罩, 0, 0, 游戏画面规格.基准宽, 游戏画面规格.基准高);
         画面板(画笔, 框);
+        using var 左栏 = new SolidBrush(DrawingColor.FromArgb(245, 17, 29, 41));
+        using var 分隔 = new Pen(DrawingColor.FromArgb(230, 62, 78, 95));
+        画笔.FillRectangle(左栏, 框.X + 1, 框.Y + 1, 110, 框.Height - 2);
+        画笔.DrawLine(分隔, 框.X + 111, 框.Y + 1, 框.X + 111, 框.Bottom - 2);
+        TextRenderer.DrawText(画笔, 是战利品 ? "战利品" : "获得物品", 字体, new DrawingRectangle(框.X + 12, 框.Y + 18, 86, 框.Height - 40), DrawingColor.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         TextRenderer.DrawText(
             画笔,
             文字,
             字体,
-            new DrawingRectangle(框.X + 24, 框.Y + 18, 框.Width - 48, 框.Height - 58),
+            new DrawingRectangle(框.X + 130, 框.Y + 18, 框.Width - 150, 框.Height - 58),
             DrawingColor.White,
             TextFormatFlags.Left
             | TextFormatFlags.Top
@@ -198,27 +224,32 @@ public static class 剧情界面画面工厂
                 ? "▶▶ 正在快速跳过"
                 : "Enter/点击继续  ·  长按Enter快进",
             提示字体,
-            new DrawingRectangle(框.X + 20, 框.Bottom - 31, 框.Width - 40, 20),
+            new DrawingRectangle(框.X + 128, 框.Bottom - 31, 框.Width - 146, 20),
             快进已激活 ? DrawingColor.FromArgb(255, 116, 232, 174) : DrawingColor.LightGray,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
 
     private static void 画姓名框(Graphics 画笔, Font 字体, string 姓名)
     {
-        var 框 = new DrawingRectangle(130, 175, 380, 130);
+        var 框 = new DrawingRectangle(104, 165, 432, 150);
         画面板(画笔, 框);
+        using var 左栏 = new SolidBrush(DrawingColor.FromArgb(245, 17, 29, 41));
+        using var 分隔 = new Pen(DrawingColor.FromArgb(230, 62, 78, 95));
+        画笔.FillRectangle(左栏, 框.X + 1, 框.Y + 1, 110, 框.Height - 2);
+        画笔.DrawLine(分隔, 框.X + 111, 框.Y + 1, 框.X + 111, 框.Bottom - 2);
+        TextRenderer.DrawText(画笔, "人物姓名", 字体, new DrawingRectangle(框.X + 12, 框.Y + 18, 86, 框.Height - 36), DrawingColor.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         TextRenderer.DrawText(
             画笔,
             "请输入主角姓名：",
             字体,
-            new DrawingRectangle(框.X + 22, 框.Y + 18, 框.Width - 44, 28),
+            new DrawingRectangle(框.X + 132, 框.Y + 25, 框.Width - 154, 28),
             DrawingColor.White,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(
             画笔,
             $"{姓名}_",
             字体,
-            new DrawingRectangle(框.X + 22, 框.Y + 57, 框.Width - 44, 36),
+            new DrawingRectangle(框.X + 132, 框.Y + 67, 框.Width - 154, 36),
             DrawingColor.Gold,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
     }
@@ -231,18 +262,28 @@ public static class 剧情界面画面工厂
         画笔.DrawRectangle(边框, 框.X, 框.Y, 框.Width - 1, 框.Height - 1);
     }
 
-    private static string 清理说话人标记(string 文字)
+    private static (string 说话人, string 文字) 分离说话人(IReadOnlyList<string> 页, int 当前页)
     {
-        var 结果 = 文字.Replace("\r", "", StringComparison.Ordinal);
-        if (!结果.StartsWith('&'))
+        var 说话人 = "旁白";
+        for (var i = 0; i <= 当前页; i += 1)
         {
-            return 结果;
+            var 当前 = 页[i].Replace("\r", "", StringComparison.Ordinal);
+            if (!当前.StartsWith('&'))
+            {
+                continue;
+            }
+
+            var 换行 = 当前.IndexOf('\n');
+            说话人 = 换行 < 0 ? 当前[1..] : 当前[1..换行];
         }
 
-        var 换行 = 结果.IndexOf('\n');
-        return 换行 < 0
-            ? 结果[1..]
-            : $"{结果[1..换行]}：\n{结果[(换行 + 1)..]}";
+        var 文字 = 页[当前页].Replace("\r", "", StringComparison.Ordinal);
+        if (!文字.StartsWith('&'))
+        {
+            return (说话人, 文字);
+        }
+        var 当前换行 = 文字.IndexOf('\n');
+        return (说话人, 当前换行 < 0 ? string.Empty : 文字[(当前换行 + 1)..]);
     }
 
     private static 已解码画面 转为画面(Bitmap 位图)

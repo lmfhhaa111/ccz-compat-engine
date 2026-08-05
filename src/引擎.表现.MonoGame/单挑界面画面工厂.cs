@@ -5,7 +5,6 @@ using System.Windows.Forms;
 using 引擎.核心.状态;
 using DrawingColor = System.Drawing.Color;
 using DrawingRectangle = System.Drawing.Rectangle;
-using TextRenderer = 引擎.表现.MonoGame.清晰文字绘制;
 
 namespace 引擎.表现.MonoGame;
 
@@ -28,7 +27,6 @@ public static class 单挑界面画面工厂
     {
         using var 位图 = new Bitmap(640, 480, PixelFormat.Format32bppArgb);
         using var 画笔 = Graphics.FromImage(位图);
-        清晰文字绘制.准备画布(画笔);
         画笔.Clear(DrawingColor.Transparent);
         using var 全屏暗色 = new SolidBrush(DrawingColor.FromArgb(92, 0, 0, 0));
         using var 顶栏 = new SolidBrush(DrawingColor.FromArgb(235, 8, 13, 22));
@@ -40,8 +38,8 @@ public static class 单挑界面画面工厂
         画笔.DrawLine(边框, 0, 92, 640, 92);
         画笔.DrawLine(边框, 0, 330, 640, 330);
 
-        using var 名称字体 = new Font("Microsoft YaHei UI", 14, FontStyle.Bold, GraphicsUnit.Point);
-        using var 普通字体 = new Font("Microsoft YaHei UI", 10, FontStyle.Regular, GraphicsUnit.Point);
+        using var 名称字体 = new Font("SimSun", 14, FontStyle.Bold, GraphicsUnit.Point);
+        using var 普通字体 = new Font("SimSun", 10, FontStyle.Regular, GraphicsUnit.Point);
         TextRenderer.DrawText(画笔, 我方姓名, 名称字体, new DrawingRectangle(28, 12, 220, 28), DrawingColor.DeepSkyBlue);
         TextRenderer.DrawText(画笔, 敌方姓名, 名称字体, new DrawingRectangle(392, 12, 220, 28), DrawingColor.OrangeRed, TextFormatFlags.Right);
         绘制点数(画笔, 28, 49, 状态.单挑.我方HP, 10, DrawingColor.LimeGreen, "体力");
@@ -138,7 +136,7 @@ public static class 单挑界面画面工厂
         DrawingColor 颜色,
         string 名称)
     {
-        using var 字体 = new Font("Microsoft YaHei UI", 8, FontStyle.Regular, GraphicsUnit.Point);
+        using var 字体 = new Font("SimSun", 8, FontStyle.Regular, GraphicsUnit.Point);
         using var 底 = new SolidBrush(DrawingColor.FromArgb(230, 40, 40, 40));
         using var 值刷 = new SolidBrush(颜色);
         TextRenderer.DrawText(画笔, $"{名称} {当前}", 字体, new DrawingRectangle(x, y - 3, 62, 18), DrawingColor.White);
