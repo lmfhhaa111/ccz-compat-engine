@@ -162,8 +162,7 @@ public static class 剧情界面画面工厂
         IReadOnlyList<string> 选项,
         int 当前选择)
     {
-        var 高 = Math.Max(136, 48 + 38 * 选项.Count);
-        var 框 = new DrawingRectangle(104, (480 - 高) / 2, 432, 高);
+        var 框 = 建立选择框(选项.Count);
         画面板(画笔, 框);
         using var 左栏 = new SolidBrush(DrawingColor.FromArgb(245, 17, 29, 41));
         using var 分隔 = new Pen(DrawingColor.FromArgb(230, 62, 78, 95));
@@ -172,7 +171,7 @@ public static class 剧情界面画面工厂
         TextRenderer.DrawText(画笔, "请选择", 字体, new DrawingRectangle(框.X + 14, 框.Y + 18, 82, 框.Height - 36), DrawingColor.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         for (var i = 0; i < 选项.Count; i += 1)
         {
-            var 项框 = new DrawingRectangle(框.X + 128, 框.Y + 20 + i * 38, 框.Width - 146, 32);
+            var 项框 = 建立选择项框(框, i);
             if (i == 当前选择)
             {
                 using var 选择刷 = new SolidBrush(DrawingColor.FromArgb(150, 70, 110, 160));
@@ -188,6 +187,29 @@ public static class 剧情界面画面工厂
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
+
+    public static int? 命中选择(int x, int y, int 选项数)
+    {
+        var 框 = 建立选择框(选项数);
+        for (var i = 0; i < 选项数; i += 1)
+        {
+            if (建立选择项框(框, i).Contains(x, y))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    private static DrawingRectangle 建立选择框(int 选项数)
+    {
+        var 高 = Math.Max(136, 48 + 38 * 选项数);
+        return new DrawingRectangle(104, (480 - 高) / 2, 432, 高);
+    }
+
+    private static DrawingRectangle 建立选择项框(DrawingRectangle 框, int 位置) =>
+        new(框.X + 128, 框.Y + 20 + 位置 * 38, 框.Width - 146, 32);
 
     private static void 画奖励框(
         Graphics 画笔,

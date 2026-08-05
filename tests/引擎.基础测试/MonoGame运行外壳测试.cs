@@ -111,6 +111,16 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 剧情选择框只有点中具体选项才返回对应位置()
+    {
+        Assert.Equal(0, 剧情界面画面工厂.命中选择(250, 193, 3));
+        Assert.Equal(1, 剧情界面画面工厂.命中选择(250, 231, 3));
+        Assert.Equal(2, 剧情界面画面工厂.命中选择(250, 269, 3));
+        Assert.Null(剧情界面画面工厂.命中选择(120, 231, 3));
+        Assert.Null(剧情界面画面工厂.命中选择(250, 310, 3));
+    }
+
+    [Fact]
     public void 动画按真实毫秒推进而不是按显示器帧数()
     {
         var 播放器 = new 定时帧播放器(3, 100, false);
