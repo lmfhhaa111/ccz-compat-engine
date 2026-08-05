@@ -217,9 +217,8 @@ public static class 新引擎存档读取器
                 throw 错误("完整性", "头部.运行状态SHA256", 头.运行状态SHA256, 状态摘要);
             }
 
-            var 状态 = 模组包Json.反序列化<游戏状态>(状态字节);
-            游戏状态核对器.核对(状态, 模组);
-            var 实际摘要 = 游戏状态比较器.生成摘要(状态);
+            var 原始状态 = 模组包Json.反序列化<游戏状态>(状态字节);
+            var 实际摘要 = 游戏状态比较器.生成摘要(原始状态);
             if (!string.Equals(实际摘要.状态SHA256, 头.状态摘要.状态SHA256, StringComparison.Ordinal))
             {
                 throw 错误(
@@ -229,6 +228,8 @@ public static class 新引擎存档读取器
                     实际摘要.状态SHA256);
             }
 
+            var 状态 = 升级旧存档状态(原始状态);
+            游戏状态核对器.核对(状态, 模组);
             return new 存档读取结果(头, 状态, null);
         }
         catch (存档核对异常 异常)
@@ -254,6 +255,62 @@ public static class 新引擎存档读取器
         {
             return 失败(存档路径, "读取或解码", 异常.Message);
         }
+    }
+
+    private static 游戏状态 升级旧存档状态(游戏状态 状态)
+    {
+        if (状态.身份与版本.存档格式次版本 >= 3)
+        {
+            return 状态;
+        }
+
+        if (状态.全局剧情.布尔变量.Length != 新游戏状态工厂.局部布尔变量数)
+        {
+            throw new InvalidDataException(
+                $"旧存档布尔变量长度应为{新游戏状态工厂.局部布尔变量数}，"
+                + $"实际为{状态.全局剧情.布尔变量.Length}。");
+        }
+
+        var 布尔变量 = new bool[新游戏状态工厂.布尔变量数];
+        状态.全局剧情.布尔变量.CopyTo(布尔变量, 0);
+        var 保留兼容状态 = new List<命名整数状态>();
+        foreach (var 项 in 状态.全局剧情.全局兼容状态)
+        {
+            if (尝试读取旧布尔变量编号(项.名称, out var 编号)
+                && 编号 >= 0
+                && 编号 < 布尔变量.Length)
+            {
+                布尔变量[编号] = 项.值 != 0;
+                continue;
+            }
+
+            保留兼容状态.Add(项);
+        }
+
+        return 状态 with
+        {
+            身份与版本 = 状态.身份与版本 with
+            {
+                存档格式次版本 = 新游戏状态工厂.存档格式次版本,
+            },
+            全局剧情 = 状态.全局剧情 with
+            {
+                布尔变量 = 布尔变量,
+                全局兼容状态 = 保留兼容状态,
+            },
+        };
+    }
+
+    private static bool 尝试读取旧布尔变量编号(string 名称, out int 编号)
+    {
+        const string 前缀 = "布尔变量:";
+        编号 = -1;
+        return 名称.StartsWith(前缀, StringComparison.Ordinal)
+            && int.TryParse(
+                名称.AsSpan(前缀.Length),
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out 编号);
     }
 
     private static (新引擎存档头 头, byte[] 状态字节) 拆开并核对容器(byte[] 数据)

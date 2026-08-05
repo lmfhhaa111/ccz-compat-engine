@@ -28,7 +28,7 @@ public sealed class 游戏状态与新存档测试
         var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
 
         Assert.Equal(1024, 状态.队伍与人物.人物.Count);
-        Assert.Equal(256, 状态.全局剧情.布尔变量.Length);
+        Assert.Equal(2048, 状态.全局剧情.布尔变量.Length);
         Assert.Equal(320, 状态.全局剧情.整数变量.Length);
         Assert.Equal(200, 状态.随机数.当前回合概率表.Length);
         Assert.Equal("R_00.EEX", 状态.剧本解释器.剧本文件);
@@ -157,6 +157,60 @@ public sealed class 游戏状态与新存档测试
             Assert.True(游戏状态比较器.比较(人造状态, 第二回读.状态!).完全一致);
             新引擎存档目录.删除(目录, 第二份.文件路径);
             Assert.Single(新引擎存档目录.列出(目录));
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 旧版256项存档会把长期布尔变量迁回2048项正式表()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 旧布尔变量 = new bool[256];
+        旧布尔变量[12] = true;
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 2 },
+            全局剧情 = 当前.全局剧情 with
+            {
+                布尔变量 = 旧布尔变量,
+                全局兼容状态 =
+                [
+                    .. 当前.全局剧情.全局兼容状态,
+                    new 命名整数状态("布尔变量:301", 1),
+                    new 命名整数状态("布尔变量:451", 1),
+                ],
+            },
+        };
+        var 目录 = 新测试目录();
+        try
+        {
+            Directory.CreateDirectory(目录);
+            var 路径 = Path.Combine(目录, $"旧版{新引擎存档协议.扩展名}");
+            File.WriteAllBytes(路径, 组成测试存档(旧状态));
+
+            var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
+
+            Assert.True(读取.成功, 读取.错误?.说明);
+            Assert.Equal(2, 读取.头!.格式次版本);
+            Assert.Equal(3, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(2048, 读取.状态.全局剧情.布尔变量.Length);
+            Assert.True(读取.状态.全局剧情.布尔变量[12]);
+            Assert.True(读取.状态.全局剧情.布尔变量[301]);
+            Assert.True(读取.状态.全局剧情.布尔变量[451]);
+            Assert.DoesNotContain(
+                读取.状态.全局剧情.全局兼容状态,
+                项 => 项.名称.StartsWith("布尔变量:", StringComparison.Ordinal));
+            游戏状态核对器.核对(读取.状态, 模组);
         }
         finally
         {
@@ -376,6 +430,43 @@ public sealed class 游戏状态与新存档测试
     {
         var 正文长度 = 数据.Length - 新引擎存档协议.完整性摘要字节数;
         SHA256.HashData(数据.AsSpan(0, 正文长度)).CopyTo(数据.AsSpan(正文长度));
+    }
+
+    private static byte[] 组成测试存档(游戏状态 状态)
+    {
+        var 状态字节 = 模组包Json.序列化(状态);
+        var 状态摘要 = 游戏状态比较器.生成摘要(状态);
+        var 头 = new 新引擎存档头(
+            新引擎存档协议.协议,
+            状态.身份与版本.存档格式主版本,
+            状态.身份与版本.存档格式次版本,
+            状态.身份与版本.引擎版本,
+            状态.身份与版本.MOD包摘要,
+            状态.身份与版本.原始文件清单摘要,
+            状态.身份与版本.兼容规则版本,
+            状态.身份与版本.本局ID,
+            固定存档ID,
+            null,
+            固定时间,
+            状态.游戏时钟.累计兼容时间格,
+            "旧版迁移测试",
+            "",
+            状态字节.LongLength,
+            状态摘要.状态SHA256,
+            状态摘要);
+        var 头字节 = 模组包Json.序列化(头);
+        using var 流 = new MemoryStream();
+        流.Write(新引擎存档协议.文件头);
+        Span<byte> 整数 = stackalloc byte[sizeof(long)];
+        BinaryPrimitives.WriteInt32LittleEndian(整数[..sizeof(int)], 头字节.Length);
+        流.Write(整数[..sizeof(int)]);
+        流.Write(头字节);
+        BinaryPrimitives.WriteInt64LittleEndian(整数, 状态字节.LongLength);
+        流.Write(整数);
+        流.Write(状态字节);
+        var 正文 = 流.ToArray();
+        流.Write(SHA256.HashData(正文));
+        return 流.ToArray();
     }
 
     private static void 安全删除测试目录(string 目录)

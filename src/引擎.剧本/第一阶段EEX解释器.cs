@@ -613,17 +613,21 @@ public sealed partial class 第一阶段EEX解释器
             : 跳过子块(已记录, 命令, "选择值不同，跳过case");
     }
 
-    private 单步结果 初始化变量(游戏状态 状态) =>
-        继续(
+    private 单步结果 初始化变量(游戏状态 状态)
+    {
+        var 布尔变量 = (bool[])状态.全局剧情.布尔变量.Clone();
+        Array.Clear(布尔变量, 0, 新游戏状态工厂.局部布尔变量数);
+        return 继续(
             状态 with
             {
                 全局剧情 = 状态.全局剧情 with
                 {
-                    布尔变量 = new bool[256],
-                    整数变量 = new int[320],
+                    布尔变量 = 布尔变量,
+                    整数变量 = new int[新游戏状态工厂.局部整数变量数],
                 },
             },
-            "局部兼容变量已经清空");
+            "前256个局部布尔变量和320个局部整数变量已经清空");
+    }
 
     private 单步结果 设置布尔变量(游戏状态 状态, EEX命令 命令)
     {
@@ -1794,42 +1798,18 @@ public sealed partial class 第一阶段EEX解释器
 
     private static bool 读取布尔变量(游戏状态 状态, int 编号)
     {
-        if (编号 < 0)
-        {
-            throw new InvalidOperationException($"布尔变量编号{编号}越界。");
-        }
-
-        return 编号 < 状态.全局剧情.布尔变量.Length
-            ? 状态.全局剧情.布尔变量[编号]
-            : 状态.全局剧情.全局兼容状态
-                .LastOrDefault(项 => 项.名称 == $"布尔变量:{编号}")?.值 != 0;
+        检查索引(状态.全局剧情.布尔变量, 编号, "布尔变量");
+        return 状态.全局剧情.布尔变量[编号];
     }
 
     private static 游戏状态 写布尔变量(游戏状态 状态, int 编号, bool 值)
     {
-        if (编号 < 0)
-        {
-            throw new InvalidOperationException($"布尔变量编号{编号}越界。");
-        }
-
-        if (编号 < 状态.全局剧情.布尔变量.Length)
-        {
-            var 变量 = (bool[])状态.全局剧情.布尔变量.Clone();
-            变量[编号] = 值;
-            return 状态 with
-            {
-                全局剧情 = 状态.全局剧情 with { 布尔变量 = 变量 },
-            };
-        }
-
-        var 名称 = $"布尔变量:{编号}";
-        var 扩展 = 状态.全局剧情.全局兼容状态
-            .Where(项 => 项.名称 != 名称)
-            .Append(new 命名整数状态(名称, 值 ? 1 : 0))
-            .ToArray();
+        检查索引(状态.全局剧情.布尔变量, 编号, "布尔变量");
+        var 变量 = (bool[])状态.全局剧情.布尔变量.Clone();
+        变量[编号] = 值;
         return 状态 with
         {
-            全局剧情 = 状态.全局剧情 with { 全局兼容状态 = 扩展 },
+            全局剧情 = 状态.全局剧情 with { 布尔变量 = 变量 },
         };
     }
 

@@ -7,7 +7,10 @@ namespace 引擎.核心.状态;
 public static class 新游戏状态工厂
 {
     public const int 存档格式主版本 = 1;
-    public const int 存档格式次版本 = 2;
+    public const int 存档格式次版本 = 3;
+    public const int 布尔变量数 = 2048;
+    public const int 局部布尔变量数 = 256;
+    public const int 局部整数变量数 = 320;
 
     public static 游戏状态 建立(
         只读模组包 模组,
@@ -60,8 +63,8 @@ public static class 新游戏状态工厂
                 运行速度模式.正常,
                 []),
             new 全局剧情状态(
-                new bool[256],
-                new int[320],
+                new bool[布尔变量数],
+                new int[局部整数变量数],
                 [],
                 0,
                 null,
