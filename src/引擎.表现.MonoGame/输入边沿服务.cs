@@ -15,6 +15,8 @@ public enum 游戏输入键
     待命,
     保存,
     删除,
+    大厅,
+    次要确认,
 }
 
 public sealed record 原始输入状态(

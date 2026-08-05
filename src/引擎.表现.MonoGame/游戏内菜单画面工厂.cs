@@ -104,6 +104,15 @@ public static class 游戏内菜单画面工厂
             TextRenderer.DrawText(画笔, "邪", 字体, new DrawingRectangle(306, 21, 16, 15), DrawingColor.Red, TextFormatFlags.HorizontalCenter);
             TextRenderer.DrawText(画笔, "正", 字体, new DrawingRectangle(505, 21, 16, 15), DrawingColor.Blue, TextFormatFlags.HorizontalCenter);
         }
+
+        var 大厅框 = 转换(游戏内菜单状态.战前大厅按钮);
+        画现代按钮(
+            画笔,
+            大厅框,
+            "战前大厅",
+            功能按钮可用 ? DrawingColor.FromArgb(255, 55, 92, 132) : DrawingColor.FromArgb(255, 170, 170, 170),
+            功能按钮可用 ? DrawingColor.White : DrawingColor.FromArgb(255, 215, 215, 215),
+            字体);
     }
 
     private static void 画页面(
@@ -152,6 +161,19 @@ public static class 游戏内菜单画面工厂
             case 游戏内菜单页.宝物图鉴:
                 画宝物图鉴(画笔, 状态, 全物品, 菜单, 正文字体);
                 break;
+            case 游戏内菜单页.战前大厅:
+                画战前大厅(画笔, 状态, 菜单, 正文字体);
+                画底部按钮(画笔, "进入", null, "返回", 正文字体);
+                break;
+            case 游戏内菜单页.选择出战:
+                画选择出战(画笔, 状态, 菜单, 正文字体);
+                画底部按钮(画笔, "切换选择", "确认出战", "返回", 正文字体);
+                break;
+            case 游戏内菜单页.商店买入:
+            case 游戏内菜单页.商店卖出:
+                画商店(画笔, 状态, 数据, 菜单, 正文字体);
+                画底部按钮(画笔, 菜单.当前页 == 游戏内菜单页.商店买入 ? "购买" : "出售", "← → 数量", "返回", 正文字体);
+                break;
             case 游戏内菜单页.退出确认:
                 画退出确认(画笔, 正文字体, 小字体);
                 画底部按钮(画笔, "确认返回", null, "取消", 正文字体);
@@ -162,6 +184,126 @@ public static class 游戏内菜单画面工厂
         {
             TextRenderer.DrawText(画笔, 菜单.提示, 小字体, new DrawingRectangle(260, 376, 300, 20), DrawingColor.FromArgb(255, 255, 194, 110), TextFormatFlags.EndEllipsis | TextFormatFlags.Right);
         }
+    }
+
+    private static void 画战前大厅(
+        Graphics 画笔,
+        游戏状态? 状态,
+        游戏内菜单状态 菜单,
+        Font 字体)
+    {
+        string[] 名称 = ["出战编成", "仓库与装备", "购买物品", "出售物品"];
+        string[] 说明 = ["选择下一战出场人物并开始战斗", "为所有已加入队员更换装备", "购买当前剧情阶段开放的商品", "出售仓库装备和背包物品"];
+        for (var i = 0; i < 名称.Length; i += 1)
+        {
+            var y = 132 + i * 52;
+            var 选中 = 菜单.选择位置 == i;
+            using var 背景 = new SolidBrush(选中 ? DrawingColor.FromArgb(255, 39, 75, 116) : DrawingColor.FromArgb(255, 22, 34, 51));
+            画笔.FillRectangle(背景, 76, y, 484, 44);
+            TextRenderer.DrawText(画笔, 名称[i], 字体, new DrawingRectangle(92, y + 3, 150, 20), DrawingColor.White, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(画笔, 说明[i], 字体, new DrawingRectangle(242, y + 3, 300, 20), 存档次级色, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    private static void 画选择出战(
+        Graphics 画笔,
+        游戏状态? 状态,
+        游戏内菜单状态 菜单,
+        Font 字体)
+    {
+        if (状态 is null)
+        {
+            画空状态(画笔, "没有正在进行的游戏", "返回标题画面后重新开始。", 字体);
+            return;
+        }
+        var 快照 = 当前版本战前大厅规则.建立出战快照(状态, 菜单.出战选择人物号);
+        var 起点 = Math.Clamp(菜单.滚动位置, 0, Math.Max(0, 快照.人物.Count - 1));
+        for (var 行 = 0; 行 < 7 && 起点 + 行 < 快照.人物.Count; 行 += 1)
+        {
+            var 索引 = 起点 + 行;
+            var 项 = 快照.人物[索引];
+            var 人物 = 状态.队伍与人物.人物[项.人物号];
+            var y = 132 + 行 * 30;
+            using var 背景 = new SolidBrush(菜单.选择位置 == 索引 ? DrawingColor.FromArgb(255, 39, 75, 116) : DrawingColor.FromArgb(255, 22, 34, 51));
+            画笔.FillRectangle(背景, 76, y, 484, 26);
+            var 选择 = 项.禁止出战 ? "禁用" : 项.强制出战 ? "必选" : 项.已选择 ? "已选" : "未选";
+            var 颜色 = 项.禁止出战 ? DrawingColor.FromArgb(255, 156, 164, 177) : 项.已选择 ? DrawingColor.FromArgb(255, 120, 222, 163) : DrawingColor.White;
+            TextRenderer.DrawText(画笔, 选择, 字体, new DrawingRectangle(88, y, 50, 26), 颜色, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(画笔, 人物.姓名, 字体, new DrawingRectangle(144, y, 170, 26), 颜色, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(画笔, $"Lv.{人物.等级}  职业{人物.职业号}", 字体, new DrawingRectangle(320, y, 220, 26), 存档次级色, TextFormatFlags.VerticalCenter);
+        }
+        TextRenderer.DrawText(画笔, $"至少{快照.最低确认人数}人 / 最多{快照.人数上限}人", 字体, new DrawingRectangle(76, 350, 260, 20), 存档次级色);
+    }
+
+    private static void 画商店(
+        Graphics 画笔,
+        游戏状态? 状态,
+        DATA字段表? 数据,
+        游戏内菜单状态 菜单,
+        Font 字体)
+    {
+        if (状态 is null || 数据 is null)
+        {
+            画空状态(画笔, "商店数据不可用", "请重新装入MOD。", 字体);
+            return;
+        }
+        var 项 = 取得商店显示项(状态, 数据, 菜单.当前页);
+        var 起点 = Math.Clamp(菜单.滚动位置, 0, Math.Max(0, 项.Length - 1));
+        for (var 行 = 0; 行 < 7 && 起点 + 行 < 项.Length; 行 += 1)
+        {
+            var 索引 = 起点 + 行;
+            var 当前 = 项[索引];
+            var y = 132 + 行 * 30;
+            using var 背景 = new SolidBrush(菜单.选择位置 == 索引 ? DrawingColor.FromArgb(255, 39, 75, 116) : DrawingColor.FromArgb(255, 22, 34, 51));
+            画笔.FillRectangle(背景, 76, y, 484, 26);
+            TextRenderer.DrawText(画笔, 当前.名称, 字体, new DrawingRectangle(90, y, 230, 26), DrawingColor.White, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(画笔, 当前.数量文字, 字体, new DrawingRectangle(326, y, 82, 26), 存档次级色, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(画笔, $"{当前.单价} 金", 字体, new DrawingRectangle(416, y, 126, 26), DrawingColor.FromArgb(255, 255, 210, 118), TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        }
+        TextRenderer.DrawText(画笔, $"金钱：{状态.背包和金钱.金钱}　数量：{菜单.交易数量}", 字体, new DrawingRectangle(76, 350, 360, 20), DrawingColor.White);
+        if (项.Length == 0)
+        {
+            画空状态(画笔, "没有可以交易的物品", "当前货架或背包里没有可交易内容。", 字体);
+        }
+    }
+
+    private sealed record 商店显示项(string 名称, string 数量文字, int 单价);
+
+    private static 商店显示项[] 取得商店显示项(
+        游戏状态 状态,
+        DATA字段表 数据,
+        游戏内菜单页 页面)
+    {
+        if (页面 == 游戏内菜单页.商店买入)
+        {
+            var 文件 = Path.GetFileNameWithoutExtension(状态.剧本解释器.剧本文件);
+            var 编号 = 文件.StartsWith("R_", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(文件.AsSpan(2), out var R编号)
+                ? R编号
+                : 0;
+            var 商店 = 数据.商店[Math.Clamp(编号, 0, Math.Min(126, 数据.商店.Count - 1))];
+            return 商店.可售装备物品号.Concat(商店.可售消耗物品号)
+                .Where(物品号 => 物品号 != byte.MaxValue && 物品号 < 数据.基础物品.Count)
+                .Distinct()
+                .Select(物品号 => new 商店显示项(
+                    数据.基础物品[物品号].名称,
+                    "货架",
+                    当前版本装备与商店规则.计算买价(数据.基础物品[物品号])))
+                .ToArray();
+        }
+        var 装备 = 状态.背包和金钱.装备实例
+            .Where(项 => 当前版本装备与商店规则.计算卖价(数据.基础物品[项.物品号], 项.等级) > 0)
+            .Select(项 => new 商店显示项(
+                $"{数据.基础物品[项.物品号].名称} Lv.{项.等级}",
+                "×1",
+                当前版本装备与商店规则.计算卖价(数据.基础物品[项.物品号], 项.等级)));
+        var 物品 = 状态.背包和金钱.物品
+            .Where(项 => 项.数量 > 0 && 当前版本装备与商店规则.计算卖价(数据.基础物品[项.物品号]) > 0)
+            .Select(项 => new 商店显示项(
+                数据.基础物品[项.物品号].名称,
+                $"×{项.数量}",
+                当前版本装备与商店规则.计算卖价(数据.基础物品[项.物品号])));
+        return 装备.Concat(物品).ToArray();
     }
 
     private static void 画现代存档页(Graphics 画笔, 游戏状态? 状态, 游戏内菜单状态 菜单)
@@ -383,14 +525,17 @@ public static class 游戏内菜单画面工厂
         游戏内菜单状态 菜单,
         Font 字体)
     {
-        var 队伍 = 状态?.队伍与人物.当前队伍人物号 ?? [];
-        if (状态 is null || 队伍.Count == 0)
+        var 队伍 = 状态?.队伍与人物.人物
+            .Where(人物 => 人物.加入状态 == 人物加入状态.已加入)
+            .Select(人物 => 人物.静态人物号)
+            .ToArray() ?? [];
+        if (状态 is null || 队伍.Length == 0)
         {
             画空状态(画笔, "当前没有队伍成员", "剧情推进后，已加入的人物会显示在这里。", 字体);
             return;
         }
 
-        var 位置 = Math.Clamp(菜单.人物选择位置, 0, 队伍.Count - 1);
+        var 位置 = Math.Clamp(菜单.人物选择位置, 0, 队伍.Length - 1);
         var 人物 = 状态.队伍与人物.人物[队伍[位置]];
         using var 人名字体 = 新现代字体(14, FontStyle.Bold);
         using var 小字体 = 新现代字体(8.5f);
@@ -400,7 +545,7 @@ public static class 游戏内菜单画面工厂
         TextRenderer.DrawText(画笔, $"等级 {人物.等级}　经验 {人物.经验}", 小字体, new DrawingRectangle(62, 201, 142, 18), 存档次级色);
         画数值徽章(画笔, "HP", 人物.长期HP, 62, 232, 小字体);
         画数值徽章(画笔, "MP", 人物.长期MP, 136, 232, 小字体);
-        TextRenderer.DrawText(画笔, $"队伍位置　{位置 + 1} / {队伍.Count}", 小字体, new DrawingRectangle(62, 282, 142, 20), DrawingColor.FromArgb(255, 218, 225, 236));
+        TextRenderer.DrawText(画笔, $"成员位置　{位置 + 1} / {队伍.Length}", 小字体, new DrawingRectangle(62, 282, 142, 20), DrawingColor.FromArgb(255, 218, 225, 236));
         TextRenderer.DrawText(画笔, "使用左右方向键，或点击下方按钮切换成员。", 小字体, new DrawingRectangle(62, 310, 142, 34), 存档次级色, TextFormatFlags.WordBreak);
 
         画圆角面板(画笔, new DrawingRectangle(232, 132, 360, 88), 8, 存档卡片色, DrawingColor.FromArgb(255, 38, 53, 74));
@@ -617,6 +762,10 @@ public static class 游戏内菜单画面工厂
         游戏内菜单页.背包物品 => "背包物品",
         游戏内菜单页.人物情报 => "人物情报一览",
         游戏内菜单页.宝物图鉴 => "宝物图鉴",
+        游戏内菜单页.战前大厅 => "战前大厅",
+        游戏内菜单页.选择出战 => "选择出战人物",
+        游戏内菜单页.商店买入 => "购买物品",
+        游戏内菜单页.商店卖出 => "出售物品",
         游戏内菜单页.退出确认 => "返回标题画面",
         _ => "",
     };
@@ -628,6 +777,10 @@ public static class 游戏内菜单画面工厂
         游戏内菜单页.背包物品 => "查看当前持有的物品数量与金钱",
         游戏内菜单页.人物情报 => "浏览已经加入或离开过队伍的人物资料",
         游戏内菜单页.宝物图鉴 => "记录已经发现的宝物，未获得条目保持隐藏",
+        游戏内菜单页.战前大厅 => "出战、换装、购买和出售都从这里进入",
+        游戏内菜单页.选择出战 => "强制人物不能取消，禁止人物不能选择；人数满足后可以确认",
+        游戏内菜单页.商店买入 => "方向键选择商品，左右键调整数量",
+        游戏内菜单页.商店卖出 => "方向键选择物品，左右键调整数量",
         游戏内菜单页.退出确认 => "返回标题画面前，请确认当前进度已经保存",
         _ => "",
     };
@@ -635,10 +788,13 @@ public static class 游戏内菜单画面工厂
     private static string 页面角标(游戏状态? 状态, IReadOnlyList<DATA基础物品>? 物品, 游戏内菜单页 页) => 页 switch
     {
         游戏内菜单页.系统设置 => "游戏设置",
-        游戏内菜单页.部队装备 => $"队伍 {状态?.队伍与人物.当前队伍人物号.Count ?? 0} 人",
+        游戏内菜单页.部队装备 => $"成员 {状态?.队伍与人物.人物.Count(人物 => 人物.加入状态 == 人物加入状态.已加入) ?? 0} 人",
         游戏内菜单页.背包物品 => $"物品 {状态?.背包和金钱.物品.Count(项 => 项.数量 > 0) ?? 0} 种",
         游戏内菜单页.人物情报 => $"人物 {状态?.队伍与人物.人物.Count(项 => 项.加入状态 != 人物加入状态.未加入) ?? 0} 名",
         游戏内菜单页.宝物图鉴 => 宝物进度(状态, 物品),
+        游戏内菜单页.战前大厅 => "四项功能",
+        游戏内菜单页.选择出战 => "阵容",
+        游戏内菜单页.商店买入 or 游戏内菜单页.商店卖出 => $"金钱 {状态?.背包和金钱.金钱 ?? 0}",
         游戏内菜单页.退出确认 => "危险操作",
         _ => "",
     };

@@ -1,5 +1,6 @@
 using 引擎.导入.当前版本;
 using 引擎.数据.导入诊断;
+using 引擎.数据.当前版本;
 
 namespace 引擎.导入测试;
 
@@ -46,5 +47,53 @@ public sealed class 第一阶段总入口测试
                 && 项.命令全局序号 == 84);
         Assert.Equal(9, 开场骑兵背景.原始编号);
         Assert.Contains("MMAP[9]", 开场骑兵背景.解析结果, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 全部八十四处单挑开始都有合法双方人物和背景参数()
+    {
+        var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
+        if (string.IsNullOrWhiteSpace(模组目录)) return;
+
+        var 结果 = 新金庸第一阶段导入器.尝试从目录导入(模组目录);
+        Assert.True(结果.成功);
+        var 单挑 = 结果.值!.剧本.文件
+            .SelectMany(文件 => 文件.场景)
+            .SelectMany(场景 => 场景.段)
+            .SelectMany(段 => 展开命令(段.命令))
+            .Where(命令 => 命令.指令号 == 0x68)
+            .ToArray();
+
+        Assert.Equal(84, 单挑.Length);
+        Assert.All(单挑, 命令 =>
+        {
+            Assert.Equal(3, 命令.参数.Count);
+            var 我方 = 命令.参数[0].数值;
+            var 敌方 = 命令.参数[1].数值;
+            var 背景 = 命令.参数[2].数值;
+            Assert.NotNull(我方);
+            Assert.NotNull(敌方);
+            Assert.NotNull(背景);
+            Assert.InRange(我方!.Value, 0, 1023);
+            Assert.InRange(敌方!.Value, 0, 1023);
+            Assert.NotEqual(我方, 敌方);
+            Assert.InRange(背景!.Value, 0, 255);
+        });
+    }
+
+    private static IEnumerable<EEX命令> 展开命令(IEnumerable<EEX命令> 命令)
+    {
+        foreach (var 当前 in 命令)
+        {
+            yield return 当前;
+            if (当前.子块 is not null)
+            {
+                foreach (var 子命令 in 展开命令(当前.子块.命令))
+                {
+                    yield return 子命令;
+                }
+            }
+        }
     }
 }

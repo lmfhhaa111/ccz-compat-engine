@@ -21,6 +21,9 @@ internal static class 程序入口
                 验收自动完整路线: args.Contains(
                     "--验收自动完整路线",
                     StringComparer.Ordinal),
+                验收剧情覆盖模式: args.Contains(
+                    "--验收剧情覆盖",
+                    StringComparer.Ordinal),
                 存档目录: 读取文本参数(args, "--存档目录"),
                 启动读档路径: 读取文本参数(args, "--启动读档"),
                 验收稳定后保存: args.Contains(

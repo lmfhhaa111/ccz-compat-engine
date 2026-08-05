@@ -10,10 +10,12 @@ public sealed class 第一阶段移动规则
 {
     private const byte 移动与恶路效果 = 0x28;
     private readonly 只读模组包 模组;
+    private readonly 当前版本特殊效果规则 特殊效果;
 
     public 第一阶段移动规则(只读模组包 模组)
     {
         this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
+        特殊效果 = new 当前版本特殊效果规则(模组);
     }
 
     public int 取得最终移动力(战场单位状态 单位)
@@ -24,13 +26,7 @@ public sealed class 第一阶段移动规则
         }
 
         var 移动力 = (int)模组.DATA.职业详细[单位.职业号].移动力;
-        foreach (var 物品号 in 装备号(单位))
-        {
-            if (物品号 >= 0 && 取得物品(物品号).类型 == 移动与恶路效果)
-            {
-                移动力 = Math.Min(byte.MaxValue, 移动力 + 取得物品(物品号).初始能力);
-            }
-        }
+        移动力 += 特殊效果.取得装备效果值(单位, 0x28);
 
         return 取临时状态(单位, "能力档:5", 3) switch
         {
@@ -50,27 +46,49 @@ public sealed class 第一阶段移动规则
         }
 
         var 原消耗 = 模组.DATA.职业地形[职业系].三十种地形移动消耗;
-        if (!装备号(单位).Any(
-                物品号 => 物品号 >= 0 && 取得物品(物品号).类型 == 移动与恶路效果))
+        var 黑玫瑰或恶路 = 特殊效果.取得装备效果值(单位, 0x2A) != 0
+            || 装备号(单位).Any(
+                物品号 => 物品号 >= 0 && 取得物品(物品号).类型 == 移动与恶路效果);
+        if (黑玫瑰或恶路)
+        {
+            return 原消耗
+                .Select(消耗 => 消耗 == byte.MaxValue ? 消耗 : (byte)1)
+                .ToArray();
+        }
+
+        if (特殊效果.取得装备效果值(单位, 0x5D) == 0)
         {
             return 原消耗;
         }
 
+        // 汗血宝马保留逐格成本：高成本减1，原本绝对不可通行改为1。
         return 原消耗
-            .Select(消耗 => 消耗 == byte.MaxValue ? 消耗 : (byte)1)
+            .Select(消耗 => 消耗 == byte.MaxValue
+                ? (byte)1
+                : (byte)Math.Max(1, 消耗 - 1))
             .ToArray();
     }
 
-    public static HashSet<坐标> 建立不可经过格(
+    public HashSet<坐标> 建立不可经过格(
         IReadOnlyList<战场单位状态> 全部单位,
         战场单位状态 行动者)
     {
+        if (特殊效果.取得装备效果值(行动者, 0x5D) != 0)
+        {
+            return [];
+        }
+
         var 对手 = 全部单位
             .Where(项 => 项.参与战场
                 && 项.记录号 != 行动者.记录号
                 && !战场阵营关系.同一方(项.阵营, 行动者.阵营))
             .ToArray();
         var 结果 = 对手.Select(项 => 项.坐标).ToHashSet();
+        if (特殊效果.取得人物或职业词条值(行动者, 55) != 0
+            || 特殊效果.取得装备效果值(行动者, 0x2A) != 0)
+        {
+            return 结果;
+        }
         foreach (var 对手单位 in 对手)
         {
             结果.Add(new 坐标(对手单位.坐标.X, 对手单位.坐标.Y - 1));

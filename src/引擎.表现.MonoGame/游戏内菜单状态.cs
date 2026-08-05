@@ -13,6 +13,10 @@ public enum 游戏内菜单页
     背包物品,
     人物情报,
     宝物图鉴,
+    战前大厅,
+    选择出战,
+    商店买入,
+    商店卖出,
     退出确认,
 }
 
@@ -34,6 +38,10 @@ public sealed class 游戏内菜单状态
     public static readonly Rectangle 设置音效区域 = new(76, 188, 484, 48);
     public static readonly Rectangle 人物情报列表区域 = new(48, 132, 238, 216);
     public static readonly Rectangle 宝物图鉴列表区域 = new(76, 120, 484, 243);
+    public static readonly Rectangle 战前大厅按钮 = new(536, 4, 94, 30);
+    public static readonly Rectangle 大厅列表区域 = new(76, 132, 484, 216);
+    public static readonly Rectangle 大厅确认按钮 = new(360, 398, 116, 34);
+    public static readonly Rectangle 大厅返回按钮 = new(486, 398, 74, 34);
     public const int 存档可见行数 = 5;
     public const int 存档行高 = 44;
     public const int 人物情报可见行数 = 6;
@@ -51,6 +59,8 @@ public sealed class 游戏内菜单状态
     public 部队装备操作阶段 装备阶段 { get; set; }
     public int 人物选择位置 { get; set; }
     public int 装备槽选择位置 { get; set; }
+    public List<int> 出战选择人物号 { get; } = [];
+    public int 交易数量 { get; set; } = 1;
 
     public bool 已打开 => 当前页 != 游戏内菜单页.无;
 
@@ -65,6 +75,11 @@ public sealed class 游戏内菜单状态
         装备阶段 = 部队装备操作阶段.浏览人物;
         人物选择位置 = 0;
         装备槽选择位置 = 0;
+        交易数量 = 1;
+        if (页面 != 游戏内菜单页.选择出战)
+        {
+            出战选择人物号.Clear();
+        }
     }
 
     public void 关闭()
