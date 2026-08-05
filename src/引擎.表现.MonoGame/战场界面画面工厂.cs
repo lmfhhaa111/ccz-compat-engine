@@ -4,6 +4,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using 引擎.核心.状态;
+using 引擎.战斗;
 using DrawingColor = System.Drawing.Color;
 using DrawingRectangle = System.Drawing.Rectangle;
 
@@ -32,6 +33,15 @@ public sealed record 战场菜单显示状态(
     int 当前MP,
     int 最大MP);
 
+public sealed record 战场攻击预览显示状态(
+    string 行动者姓名,
+    string 目标姓名,
+    坐标 目标坐标,
+    int 目标当前HP,
+    int 目标最大HP,
+    int 预计伤害,
+    int 命中率);
+
 public static class 战场界面画面工厂
 {
     private const int 主菜单项高 = 29;
@@ -50,7 +60,8 @@ public static class 战场界面画面工厂
         战场菜单显示状态? 行动菜单 = null,
         IReadOnlyList<坐标>? 可移动格 = null,
         IReadOnlyList<坐标>? 可选目标格 = null,
-        string? 战斗消息 = null)
+        string? 战斗消息 = null,
+        战场攻击预览显示状态? 攻击预览 = null)
     {
         using var 位图 = new Bitmap(
             视口.总画布宽,
@@ -61,8 +72,12 @@ public static class 战场界面画面工厂
         绘制选择(画笔, 状态, 视口);
         绘制单位血条(画笔, 状态, 视口, 资源库);
         绘制状态栏(画笔, 状态, 视口, 战斗消息);
+        绘制攻击预览(画笔, 视口, 攻击预览);
         绘制行动菜单(画笔, 状态, 视口, 行动菜单);
-        绘制光标人物资料(画笔, 状态, 视口, 资源库);
+        if (攻击预览 is null)
+        {
+            绘制光标人物资料(画笔, 状态, 视口, 资源库);
+        }
         绘制胜负(画笔, 状态, 视口);
         return 转为画面(位图);
     }
@@ -219,29 +234,114 @@ public static class 战场界面画面工厂
         战场视口布局 视口,
         模组表现资源库 资源库)
     {
+        var 特殊效果 = new 当前版本特殊效果规则(资源库.模组包);
         foreach (var 单位 in 状态.战场.单位.Where(项 => 项.参与战场))
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(单位.坐标);
 
-            var 人物 = 资源库.模组包.DATA.人物[单位.静态人物号];
-            var 职业 = 资源库.模组包.DATA.职业详细[单位.职业号];
-            var 最大HP = Math.Max(1, 人物.初始HP + 单位.等级 * 职业.HP成长);
+            var 最大HP = 特殊效果.计算最大HP(单位);
             var 比例 = Math.Clamp(单位.HP / (float)Math.Max(1, 最大HP), 0, 1);
-            using var 底 = new SolidBrush(DrawingColor.FromArgb(220, 20, 20, 20));
+            using var 底 = new SolidBrush(DrawingColor.FromArgb(235, 12, 12, 12));
             using var 血 = new SolidBrush(战场阵营关系.属于我方(单位.阵营)
-                ? DrawingColor.LimeGreen
-                : DrawingColor.OrangeRed);
+                ? DrawingColor.FromArgb(35, 225, 80)
+                : DrawingColor.FromArgb(245, 55, 45));
+            using var 边框 = new Pen(DrawingColor.FromArgb(245, 238, 238, 230));
+            using var 数字字体 = new Font("Arial", 7, FontStyle.Bold, GraphicsUnit.Point);
             var 血条X = x + 1;
-            var 血条Y = y + Math.Max(1, 高 - 3);
+            var 血条Y = y + Math.Max(1, 高 - 7);
             var 血条宽 = Math.Max(3, 宽 - 2);
-            画笔.FillRectangle(底, 血条X, 血条Y, 血条宽, 3);
+            var 数字框 = new DrawingRectangle(x - 3, 血条Y - 13, 宽 + 6, 13);
+            画笔.FillRectangle(底, 数字框);
+            TextRenderer.DrawText(
+                画笔,
+                $"{单位.HP}/{最大HP}",
+                数字字体,
+                数字框,
+                DrawingColor.White,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            画笔.FillRectangle(底, 血条X, 血条Y, 血条宽, 6);
             画笔.FillRectangle(
                 血,
                 血条X + 1,
                 血条Y + 1,
                 (int)Math.Round(Math.Max(1, 血条宽 - 2) * 比例),
-                1);
+                4);
+            画笔.DrawRectangle(边框, 血条X, 血条Y, 血条宽, 6);
         }
+    }
+
+    private static void 绘制攻击预览(
+        Graphics 画笔,
+        战场视口布局 视口,
+        战场攻击预览显示状态? 预览)
+    {
+        if (预览 is null)
+        {
+            return;
+        }
+
+        const int 宽 = 276;
+        const int 高 = 108;
+        var 目标框 = 视口.地图格转画布矩形(预览.目标坐标);
+        var x = 目标框.X + 目标框.宽 + 8;
+        if (x + 宽 > 视口.总画布宽 - 8)
+        {
+            x = 目标框.X - 宽 - 8;
+        }
+        x = Math.Clamp(x, 8, Math.Max(8, 视口.总画布宽 - 宽 - 8));
+        var y = Math.Clamp(
+            目标框.Y - 24,
+            72,
+            Math.Max(72, 视口.总画布高 - 高 - 8));
+        var 框 = new DrawingRectangle(x, y, 宽, 高);
+        using var 背景 = new SolidBrush(DrawingColor.FromArgb(238, 12, 18, 24));
+        using var 标题背景 = new SolidBrush(DrawingColor.FromArgb(245, 35, 72, 110));
+        using var 边框 = new Pen(DrawingColor.FromArgb(225, 210, 225, 238), 2);
+        using var 标题字体 = new Font("SimSun", 10, FontStyle.Bold, GraphicsUnit.Point);
+        using var 字体 = new Font("SimSun", 9, FontStyle.Bold, GraphicsUnit.Point);
+        using var 血条底 = new SolidBrush(DrawingColor.FromArgb(255, 48, 48, 48));
+        using var 血条 = new SolidBrush(DrawingColor.FromArgb(255, 62, 220, 92));
+        画笔.FillRectangle(背景, 框);
+        画笔.FillRectangle(标题背景, x, y, 宽, 27);
+        画笔.DrawRectangle(边框, 框);
+        TextRenderer.DrawText(
+            画笔,
+            $"攻击预览　{预览.行动者姓名} → {预览.目标姓名}",
+            标题字体,
+            new DrawingRectangle(x + 9, y + 2, 宽 - 18, 23),
+            DrawingColor.White,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+        var 血量行Y = y + 34;
+        TextRenderer.DrawText(
+            画笔,
+            $"目标血量  {预览.目标当前HP}/{预览.目标最大HP}",
+            字体,
+            new DrawingRectangle(x + 10, 血量行Y, 118, 20),
+            DrawingColor.White,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        var 血条X = x + 132;
+        var 血条Y = 血量行Y + 5;
+        var 血条宽 = 宽 - 144;
+        画笔.FillRectangle(血条底, 血条X, 血条Y, 血条宽, 10);
+        var 比例 = Math.Clamp(预览.目标当前HP / (float)Math.Max(1, 预览.目标最大HP), 0, 1);
+        画笔.FillRectangle(血条, 血条X + 1, 血条Y + 1, (int)Math.Round((血条宽 - 2) * 比例), 8);
+
+        var 受击后 = Math.Max(0, 预览.目标当前HP - 预览.预计伤害);
+        TextRenderer.DrawText(
+            画笔,
+            $"预计伤害  {预览.预计伤害}　　受击后  {受击后}",
+            字体,
+            new DrawingRectangle(x + 10, y + 59, 宽 - 20, 20),
+            DrawingColor.FromArgb(255, 255, 205, 80),
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(
+            画笔,
+            $"命中率    {预览.命中率}%　（单击确认攻击）",
+            字体,
+            new DrawingRectangle(x + 10, y + 82, 宽 - 20, 20),
+            DrawingColor.FromArgb(255, 120, 220, 255),
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
     }
 
     private static void 绘制状态栏(
@@ -481,11 +581,7 @@ public static class 战场界面画面工厂
     }
 
     private static int 取得HP上限(战场单位状态 单位, 模组表现资源库 资源库)
-    {
-        var 人物 = 资源库.模组包.DATA.人物[单位.静态人物号];
-        var 职业 = 资源库.模组包.DATA.职业详细[单位.职业号];
-        return Math.Max(1, 人物.初始HP + 单位.等级 * 职业.HP成长);
-    }
+        => new 当前版本特殊效果规则(资源库.模组包).计算最大HP(单位);
 
     private static 已解码画面 转为画面(Bitmap 位图)
     {
