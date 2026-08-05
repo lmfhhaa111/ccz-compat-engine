@@ -28,6 +28,8 @@ public sealed record 兼容引擎运行配置(
 
 public sealed class 兼容引擎游戏 : Game
 {
+    private const int 战场待机换帧间隔 = 8;
+
     private bool 是无画面自动验收 =>
         配置.验收自动完整路线
         && 配置.验收截图路径 is null
@@ -318,7 +320,7 @@ public sealed class 兼容引擎游戏 : Game
             刷新战场人物纹理();
         }
         else if (当前游戏?.当前状态.战场 is { 进行中: true, 阶段: not "战前剧本" }
-                 && 已更新帧数 % 18 == 0)
+                 && 已更新帧数 % 战场待机换帧间隔 == 0)
         {
             刷新战场人物纹理();
         }
@@ -3769,7 +3771,7 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         var 状态 = 当前游戏.当前状态;
-        var 待机动画步 = (已更新帧数 / 18) % 2;
+        var 待机动画步 = (已更新帧数 / 战场待机换帧间隔) % 2;
         var 攻击动画帧 = Math.Clamp((已更新帧数 - 战斗动画开始帧) / 4, 0, 3);
         var 在场 = 状态.战场.单位.Where(项 => 项.参与战场).OrderBy(项 => 项.记录号).ToArray();
         var 签名 = string.Join(
