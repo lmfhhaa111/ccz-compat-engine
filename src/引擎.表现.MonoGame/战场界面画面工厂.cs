@@ -294,38 +294,46 @@ public static class 战场界面画面工厂
         模组表现资源库 资源库)
     {
         var 特殊效果 = new 当前版本特殊效果规则(资源库.模组包);
-        using var 底 = new SolidBrush(DrawingColor.FromArgb(235, 12, 12, 12));
         using var 我方血 = new SolidBrush(DrawingColor.FromArgb(35, 225, 80));
         using var 敌方血 = new SolidBrush(DrawingColor.FromArgb(245, 55, 45));
-        using var 边框 = new Pen(DrawingColor.FromArgb(245, 238, 238, 230));
-        using var 数字字体 = new Font("Arial", 7, FontStyle.Bold, GraphicsUnit.Point);
+        using var 法力 = new SolidBrush(DrawingColor.FromArgb(255, 222, 34));
+        using var 精神 = new SolidBrush(DrawingColor.FromArgb(45, 142, 255));
+        using var 经验 = new SolidBrush(DrawingColor.FromArgb(255, 92, 190));
+        using var 空血 = new SolidBrush(DrawingColor.FromArgb(105, 120, 105, 105));
+        using var 空法力 = new SolidBrush(DrawingColor.FromArgb(105, 125, 115, 70));
+        using var 空精神 = new SolidBrush(DrawingColor.FromArgb(105, 70, 95, 125));
+        using var 空经验 = new SolidBrush(DrawingColor.FromArgb(105, 125, 75, 105));
+        using var 状态条边框 = new SolidBrush(DrawingColor.FromArgb(210, 45, 45, 45));
         foreach (var 单位 in 状态.战场.单位.Where(项 => 项.参与战场))
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(单位.坐标);
 
             var 最大HP = 特殊效果.计算最大HP(单位);
-            var 比例 = Math.Clamp(单位.HP / (float)Math.Max(1, 最大HP), 0, 1);
+            var 最大MP = 特殊效果.计算最大MP(单位);
+            var 血量比例 = Math.Clamp(单位.HP / (float)Math.Max(1, 最大HP), 0, 1);
+            var 法力比例 = Math.Clamp(单位.MP / (float)Math.Max(1, 最大MP), 0, 1);
+            var 精神比例 = Math.Clamp(单位.SP / 255f, 0, 1);
+            var 经验比例 = Math.Clamp(单位.经验 / 150f, 0, 1);
             var 血 = 战场阵营关系.属于我方(单位.阵营) ? 我方血 : 敌方血;
-            var 血条X = x + 1;
-            var 血条Y = y + Math.Max(1, 高 - 7);
-            var 血条宽 = Math.Max(3, 宽 - 2);
-            var 数字框 = new DrawingRectangle(x - 3, 血条Y - 13, 宽 + 6, 13);
-            画笔.FillRectangle(底, 数字框);
-            TextRenderer.DrawText(
-                画笔,
-                $"{单位.HP}/{最大HP}",
-                数字字体,
-                数字框,
-                DrawingColor.White,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            画笔.FillRectangle(底, 血条X, 血条Y, 血条宽, 6);
-            画笔.FillRectangle(
-                血,
-                血条X + 1,
-                血条Y + 1,
-                (int)Math.Round(Math.Max(1, 血条宽 - 2) * 比例),
-                4);
-            画笔.DrawRectangle(边框, 血条X, 血条Y, 血条宽, 6);
+            var 状态条X = x + 2;
+            var 状态条Y = y + Math.Max(1, 高 - 12);
+            var 状态条宽 = Math.Max(3, 宽 - 4);
+            绘制细状态条(状态条Y, 血量比例, 空血, 血);
+            绘制细状态条(状态条Y + 3, 法力比例, 空法力, 法力);
+            绘制细状态条(状态条Y + 6, 精神比例, 空精神, 精神);
+            绘制细状态条(状态条Y + 9, 经验比例, 空经验, 经验);
+
+            void 绘制细状态条(int 条Y, float 数值比例, Brush 空条, Brush 数值条)
+            {
+                画笔.FillRectangle(状态条边框, 状态条X, 条Y, 状态条宽, 3);
+                var 内宽 = Math.Max(1, 状态条宽 - 2);
+                画笔.FillRectangle(空条, 状态条X + 1, 条Y + 1, 内宽, 1);
+                var 数值宽 = (int)Math.Round(内宽 * 数值比例);
+                if (数值宽 > 0)
+                {
+                    画笔.FillRectangle(数值条, 状态条X + 1, 条Y + 1, 数值宽, 1);
+                }
+            }
         }
     }
 
