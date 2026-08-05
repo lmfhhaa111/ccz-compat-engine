@@ -19,6 +19,21 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 玩家主动点击R人物后会跳过对话前后的纯延时()
+    {
+        Assert.Equal(
+            long.MaxValue,
+            游戏画面规格.取得剧情延时推进格(
+                自动完整路线: false,
+                玩家主动点击R人物或地点: true));
+        Assert.Equal(
+            游戏画面规格.每次逻辑更新推进兼容时间格,
+            游戏画面规格.取得剧情延时推进格(
+                自动完整路线: false,
+                玩家主动点击R人物或地点: false));
+    }
+
+    [Fact]
     public void 鼠标使用与画面相同的整数倍和黑边()
     {
         var 布局 = 逻辑画布.计算布局(1366, 768);
