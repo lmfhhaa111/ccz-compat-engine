@@ -8,12 +8,19 @@ public static class R地点光标画面工厂
     public const int 宽 = 18;
     public const int 高 = 20;
 
-    public static 已解码画面 建立()
+    public static 已解码画面 建立() => 建立箭头(
+        new 像素颜色(7, 24, 31, 255),
+        new 像素颜色(54, 225, 255, 255),
+        new 像素颜色(240, 253, 255, 255));
+
+    public static 已解码画面 建立人物箭头() => 建立箭头(
+        new 像素颜色(55, 5, 9, 255),
+        new 像素颜色(238, 45, 55, 255),
+        new 像素颜色(255, 228, 228, 255));
+
+    private static 已解码画面 建立箭头(像素颜色 外框, 像素颜色 主色, 像素颜色 高光)
     {
         var 像素 = Enumerable.Repeat(new 像素颜色(0, 0, 0, 0), 宽 * 高).ToArray();
-        var 外框 = new 像素颜色(7, 24, 31, 255);
-        var 主色 = new 像素颜色(54, 225, 255, 255);
-        var 高光 = new 像素颜色(240, 253, 255, 255);
 
         // 高对比度的向下箭头。箭头本身位于真实鼠标命中框里面，
         // 玩家直接点箭头也能触发对应地点。
@@ -44,6 +51,16 @@ public static class R地点光标画面工厂
         && 对象可见
         && 对象可点击
         && 当前版本R场景对象规则.是地点槽(静态人物);
+
+    public static bool 应该显示人物箭头(
+        bool 玩家正在选择对象,
+        bool 对象可见,
+        bool 对象可点击,
+        DATA人物 静态人物) =>
+        玩家正在选择对象
+        && 对象可见
+        && 对象可点击
+        && !当前版本R场景对象规则.是地点槽(静态人物);
 
     public static Rectangle 计算绘制矩形(Rectangle 点击矩形) =>
         new(
