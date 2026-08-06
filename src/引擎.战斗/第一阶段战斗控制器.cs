@@ -2633,10 +2633,10 @@ public sealed class 第一阶段战斗控制器
 
     private string 取得暴击台词(int 人物号, 兼容随机数 随机)
     {
-        var 特殊槽 = Array.IndexOf(特殊暴击台词人物号, 人物号);
-        var 台词相对号 = 特殊槽 >= 0
-            ? 特殊槽
-            : 21 + 3 * 模组.DATA.人物[人物号].暴击台词号 + 随机.小于(3);
+        var 台词相对号 = 计算原版暴击台词相对号(
+            人物号,
+            模组.DATA.人物[人物号].暴击台词号,
+            随机);
         var 记录号 = 700 + 台词相对号;
         if (记录号 < 700 || 记录号 > 798 || 记录号 >= IMSG.记录.Count)
         {
@@ -2645,6 +2645,18 @@ public sealed class 第一阶段战斗控制器
         }
 
         return IMSG.记录[记录号].文字.Replace("\\n", "\n", StringComparison.Ordinal);
+    }
+
+    internal static int 计算原版暴击台词相对号(
+        int 人物号,
+        byte 暴击台词号,
+        兼容随机数 随机)
+    {
+        ArgumentNullException.ThrowIfNull(随机);
+        var 特殊槽 = Array.IndexOf(特殊暴击台词人物号, 人物号);
+        return 特殊槽 >= 0
+            ? 特殊槽
+            : 21 + 3 * 暴击台词号 + 随机.小于(3);
     }
 
     private static int 取得普通攻击声音类别(int 武器号)
