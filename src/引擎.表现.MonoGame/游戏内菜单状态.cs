@@ -8,6 +8,7 @@ public enum 游戏内菜单页
     无,
     保存进度,
     读取进度,
+    快照树,
     系统设置,
     部队装备,
     背包物品,
@@ -34,6 +35,8 @@ public sealed class 游戏内菜单状态
     public static readonly Rectangle 存档主要按钮 = new(400, 398, 82, 32);
     public static readonly Rectangle 存档删除按钮 = new(490, 398, 56, 32);
     public static readonly Rectangle 存档返回按钮 = new(554, 398, 54, 32);
+    public static readonly Rectangle 快照切换按钮 = new(20, 148, 92, 34);
+    public static readonly Rectangle 快照说明按钮 = new(400, 376, 208, 18);
     public static readonly Rectangle 设置音乐区域 = 设置项目区域(0);
     public static readonly Rectangle 设置音效区域 = 设置项目区域(1);
     public static readonly Rectangle 人物情报列表区域 = new(150, 132, 176, 216);
@@ -62,6 +65,10 @@ public sealed class 游戏内菜单状态
     public string 存档名称 { get; set; } = "";
     public string? 提示 { get; set; }
     public IReadOnlyList<存档目录项> 存档 { get; set; } = [];
+    public 快照树视图 快照树 { get; set; } = new([], 0, 0, 0);
+    public string 快照名称 { get; set; } = "";
+    public string 快照备注 { get; set; } = "";
+    public int 快照编辑字段 { get; set; }
     public bool 确认删除 { get; set; }
     public 部队装备操作阶段 装备阶段 { get; set; }
     public int 人物选择位置 { get; set; }
@@ -79,6 +86,9 @@ public sealed class 游戏内菜单状态
         选择位置 = 0;
         滚动位置 = 0;
         存档名称 = "";
+        快照名称 = "";
+        快照备注 = "";
+        快照编辑字段 = 0;
         提示 = null;
         确认删除 = false;
         装备阶段 = 部队装备操作阶段.浏览人物;

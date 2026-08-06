@@ -413,6 +413,23 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 快照树窗口有独立入口并能生成空树画面()
+    {
+        Assert.False(游戏内菜单状态.快照切换按钮.Intersects(游戏内菜单状态.存档列表区域));
+        Assert.False(游戏内菜单状态.快照说明按钮.Intersects(游戏内菜单状态.存档主要按钮));
+        var 菜单 = new 游戏内菜单状态();
+        菜单.打开(游戏内菜单页.快照树);
+        var 工具栏 = new 已解码画面(192, 28, new 像素颜色[192 * 28]);
+
+        var 画面 = 游戏内菜单画面工厂.建立(
+            null, null, null, 工具栏, false, false, false, false, 菜单);
+
+        Assert.Equal((640, 480), (画面.宽, 画面.高));
+        Assert.True(画面.像素[160 * 640 + 24].透明度 > 0);
+        Assert.True(画面.像素[410 * 640 + 430].透明度 > 0);
+    }
+
+    [Fact]
     public void 战斗工具栏可以只启用保存按钮()
     {
         var 红色像素 = Enumerable.Repeat(new 像素颜色(255, 0, 0, 255), 192 * 28).ToArray();

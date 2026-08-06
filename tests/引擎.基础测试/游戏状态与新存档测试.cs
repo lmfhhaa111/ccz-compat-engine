@@ -166,6 +166,80 @@ public sealed class 游戏状态与新存档测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void 快照树保留旧路线并能命名备注和删除整条子分支()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 目录 = 新测试目录();
+        var 根ID = Guid.Parse("40000000-0000-0000-0000-000000000001");
+        var 旧路线ID = Guid.Parse("40000000-0000-0000-0000-000000000002");
+        var 新分支ID = Guid.Parse("40000000-0000-0000-0000-000000000003");
+        var 新分支子ID = Guid.Parse("40000000-0000-0000-0000-000000000004");
+        try
+        {
+            var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+            新引擎存档写入器.保存(状态, 模组, 目录, null, "行动前：开始", "", 固定时间, 根ID);
+            新引擎存档写入器.保存(状态, 模组, 目录, 根ID, "行动前：旧路线", "", 固定时间.AddSeconds(1), 旧路线ID);
+            新引擎存档写入器.保存(状态, 模组, 目录, 根ID, "行动前：新分支", "", 固定时间.AddSeconds(2), 新分支ID);
+            新引擎存档写入器.保存(状态, 模组, 目录, 新分支ID, "行动前：分支后续", "", 固定时间.AddSeconds(3), 新分支子ID);
+            快照树目录.更新名称和备注(目录, 新分支ID, "改走另一边", "保留旧路线进行比较", 固定时间.AddSeconds(4));
+
+            var 树 = 快照树目录.建立(目录, 新分支子ID);
+
+            Assert.Equal(4, 树.节点.Count);
+            Assert.Equal(1, 树.根节点数);
+            Assert.Equal(1, 树.分支数);
+            Assert.True(树.总字节数 > 0);
+            Assert.Equal([0, 1, 1, 2], 树.节点.Select(项 => 项.深度));
+            Assert.True(树.节点.Single(项 => 项.存档ID == 根ID).在当前路线);
+            Assert.False(树.节点.Single(项 => 项.存档ID == 旧路线ID).在当前路线);
+            Assert.Equal("改走另一边", 树.节点.Single(项 => 项.存档ID == 新分支ID).名称);
+            Assert.Equal("保留旧路线进行比较", 树.节点.Single(项 => 项.存档ID == 新分支ID).备注);
+
+            var 已删 = 快照树目录.删除分支(目录, 新分支ID);
+
+            Assert.Equal(2, 已删.Count);
+            var 删除后 = 快照树目录.建立(目录, 旧路线ID);
+            Assert.Equal(2, 删除后.节点.Count);
+            Assert.Contains(删除后.节点, 项 => 项.存档ID == 旧路线ID);
+            Assert.DoesNotContain(删除后.节点, 项 => 项.存档ID == 新分支ID || 项.存档ID == 新分支子ID);
+            Assert.Empty(快照树目录.读取索引(目录).项目);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 真实自动路线生成的行动前快照能组成单根完整链()
+    {
+        var 目录 = Environment.GetEnvironmentVariable("E5_TEST_SNAPSHOT_DIR");
+        if (string.IsNullOrWhiteSpace(目录) || !Directory.Exists(目录))
+        {
+            return;
+        }
+
+        var 树 = 快照树目录.建立(目录);
+
+        Assert.True(树.节点.Count >= 10, $"真实路线只生成了{树.节点.Count}个快照。");
+        Assert.Equal(1, 树.根节点数);
+        Assert.Equal(0, 树.分支数);
+        Assert.All(树.节点, 节点 =>
+        {
+            Assert.True(节点.存档.可以读取, 节点.存档.错误);
+            Assert.StartsWith(快照树协议.自动快照原因前缀, 节点.存档.头!.保存原因, StringComparison.Ordinal);
+        });
+        Assert.Equal(Enumerable.Range(0, 树.节点.Count), 树.节点.Select(节点 => 节点.深度));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 旧版256项存档会把长期布尔变量迁回2048项正式表()
     {
         var 模组 = 打开真实模组包();
@@ -220,7 +294,7 @@ public sealed class 游戏状态与新存档测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 损坏和错误MOD存档都不会替换当前状态()
+    public void 损坏和错误兼容规则存档都不会替换当前状态()
     {
         var 模组 = 打开真实模组包();
         if (模组 is null)
@@ -257,17 +331,18 @@ public sealed class 游戏状态与新存档测试
             Assert.NotNull(截断错误);
             Assert.Same(当前, 容器.当前状态);
 
-            var 错MOD路径 = Path.Combine(目录, "错误MOD.cczsave");
-            var 错MOD数据 = File.ReadAllBytes(写出.文件路径);
+            var 错规则路径 = Path.Combine(目录, "错误兼容规则.cczsave");
+            var 错规则数据 = File.ReadAllBytes(写出.文件路径);
             替换头部等长文本(
-                错MOD数据,
-                模组.身份.MOD包摘要,
-                new string('0', 64));
-            重算容器摘要(错MOD数据);
-            File.WriteAllBytes(错MOD路径, 错MOD数据);
-            var 错MOD错误 = 容器.尝试载入(错MOD路径, 模组);
-            Assert.NotNull(错MOD错误);
-            Assert.Equal("MOD身份", 错MOD错误!.阶段);
+                错规则数据,
+                模组.身份.兼容规则版本,
+                new string('X', Encoding.UTF8.GetByteCount(模组.身份.兼容规则版本)));
+            重算容器摘要(错规则数据);
+            File.WriteAllBytes(错规则路径, 错规则数据);
+            var 错规则错误 = 容器.尝试载入(错规则路径, 模组);
+            Assert.NotNull(错规则错误);
+            Assert.Equal("MOD身份", 错规则错误!.阶段);
+            Assert.Equal("兼容规则版本", 错规则错误.字段路径);
             Assert.Same(当前, 容器.当前状态);
 
             var 新版本路径 = Path.Combine(目录, "不支持版本.cczsave");
@@ -415,12 +490,12 @@ public sealed class 游戏状态与新存档测试
 
     private static void 替换头部等长文本(byte[] 数据, string 原值, string 新值)
     {
-        Assert.Equal(原值.Length, 新值.Length);
         var 头长度 = BinaryPrimitives.ReadInt32LittleEndian(
             数据.AsSpan(新引擎存档协议.文件头.Length, sizeof(int)));
         var 头起点 = 新引擎存档协议.文件头.Length + sizeof(int);
         var 原字节 = Encoding.UTF8.GetBytes(原值);
         var 新字节 = Encoding.UTF8.GetBytes(新值);
+        Assert.Equal(原字节.Length, 新字节.Length);
         var 位置 = 数据.AsSpan(头起点, 头长度).IndexOf(原字节);
         Assert.True(位置 >= 0);
         新字节.CopyTo(数据.AsSpan(头起点 + 位置, 新字节.Length));

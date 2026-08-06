@@ -136,6 +136,11 @@ public static class 游戏内菜单画面工厂
     {
         using var 遮罩 = new SolidBrush(DrawingColor.FromArgb(120, 0, 0, 0));
         画笔.FillRectangle(遮罩, 0, 40, 640, 440);
+        if (菜单.当前页 == 游戏内菜单页.快照树)
+        {
+            画快照树页(画笔, 菜单);
+            return;
+        }
         if (菜单.当前页 is 游戏内菜单页.保存进度 or 游戏内菜单页.读取进度)
         {
             画现代存档页(画笔, 状态, 菜单);
@@ -417,7 +422,7 @@ public static class 游戏内菜单画面工厂
             画笔.FillRectangle(左线, 20, 112, 4, 34);
         }
         TextRenderer.DrawText(画笔, 是保存 ? "保存进度" : "读取进度", 加粗小字体, new DrawingRectangle(32, 112, 70, 34), DrawingColor.White, TextFormatFlags.VerticalCenter);
-        TextRenderer.DrawText(画笔, "记录管理", 小字体, new DrawingRectangle(32, 152, 70, 30), 存档次级色, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, "快照树", 小字体, new DrawingRectangle(32, 152, 70, 30), 存档次级色, TextFormatFlags.VerticalCenter);
         TextRenderer.DrawText(画笔, "Esc 返回", 小字体, new DrawingRectangle(32, 410, 70, 18), 存档次级色, TextFormatFlags.VerticalCenter);
 
         TextRenderer.DrawText(画笔, "存档记录", 加粗小字体, new DrawingRectangle(124, 118, 120, 18), DrawingColor.FromArgb(255, 218, 225, 236));
@@ -480,6 +485,88 @@ public static class 游戏内菜单画面工厂
             var 成功 = 菜单.提示.StartsWith("保存成功", StringComparison.Ordinal) || 菜单.提示.StartsWith("存档已经", StringComparison.Ordinal);
             var 颜色 = 成功 ? DrawingColor.FromArgb(255, 112, 224, 170) : DrawingColor.FromArgb(255, 255, 194, 110);
             TextRenderer.DrawText(画笔, 菜单.提示, 小字体, new DrawingRectangle(400, 376, 208, 18), 颜色, TextFormatFlags.EndEllipsis | TextFormatFlags.Right);
+        }
+    }
+
+    private static void 画快照树页(Graphics 画笔, 游戏内菜单状态 菜单)
+    {
+        画笔.SmoothingMode = SmoothingMode.AntiAlias;
+        using var 背景 = new SolidBrush(存档背景色);
+        using var 左栏 = new SolidBrush(DrawingColor.FromArgb(255, 12, 20, 29));
+        using var 内容 = new SolidBrush(DrawingColor.FromArgb(255, 14, 23, 34));
+        using var 外框 = new Pen(DrawingColor.FromArgb(255, 78, 91, 106));
+        画笔.FillRectangle(背景, 20, 54, 600, 390);
+        画笔.FillRectangle(左栏, 20, 54, 92, 390);
+        画笔.FillRectangle(内容, 112, 116, 508, 256);
+        画笔.DrawRectangle(外框, 20, 54, 599, 389);
+        using var 标题字体 = 新现代字体(16, FontStyle.Bold);
+        using var 正文字体 = 新现代字体(9.5f);
+        using var 小字体 = 新现代字体(8.5f);
+        using var 加粗 = 新现代字体(9, FontStyle.Bold);
+
+        TextRenderer.DrawText(画笔, "快照树", 标题字体, new DrawingRectangle(126, 66, 200, 28), DrawingColor.White, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(
+            画笔,
+            $"{菜单.快照树.节点.Count} 个节点 · {菜单.快照树.分支数} 个分叉 · {格式化大小(菜单.快照树.总字节数)}",
+            小字体,
+            new DrawingRectangle(126, 94, 360, 17),
+            存档次级色);
+        TextRenderer.DrawText(画笔, "进度", 加粗, new DrawingRectangle(32, 112, 70, 34), DrawingColor.White, TextFormatFlags.VerticalCenter);
+        using (var 选中 = new SolidBrush(DrawingColor.FromArgb(255, 40, 95, 145)))
+        {
+            画笔.FillRectangle(选中, 20, 148, 92, 34);
+        }
+        TextRenderer.DrawText(画笔, "快照树", 加粗, new DrawingRectangle(32, 148, 70, 34), DrawingColor.White, TextFormatFlags.VerticalCenter);
+        TextRenderer.DrawText(画笔, "点击返回普通存档", 小字体, new DrawingRectangle(27, 188, 76, 42), 存档次级色, TextFormatFlags.WordBreak);
+        TextRenderer.DrawText(画笔, "Esc 返回", 小字体, new DrawingRectangle(32, 410, 70, 18), 存档次级色);
+
+        var 起始 = Math.Clamp(菜单.滚动位置, 0, Math.Max(0, 菜单.快照树.节点.Count - 1));
+        for (var 行 = 0; 行 < 游戏内菜单状态.存档可见行数 && 起始 + 行 < 菜单.快照树.节点.Count; 行 += 1)
+        {
+            var 索引 = 起始 + 行;
+            var 节点 = 菜单.快照树.节点[索引];
+            var y = 游戏内菜单状态.存档列表区域.Y + 行 * 游戏内菜单状态.存档行高;
+            var 框 = new DrawingRectangle(124, y, 276, 39);
+            画圆角面板(
+                画笔,
+                框,
+                6,
+                索引 == 菜单.选择位置 ? DrawingColor.FromArgb(255, 37, 51, 72) : 存档卡片色,
+                节点.在当前路线 ? DrawingColor.FromArgb(255, 77, 188, 139) : DrawingColor.FromArgb(255, 31, 44, 63));
+            var 缩进 = Math.Min(48, 节点.深度 * 10);
+            var 标记 = 节点.是当前节点 ? "● " : 节点.子节点数 > 1 ? "◆ " : "└ ";
+            TextRenderer.DrawText(画笔, 标记 + 节点.名称, 正文字体, new DrawingRectangle(134 + 缩进, y + 3, 190 - 缩进, 18), DrawingColor.White, TextFormatFlags.EndEllipsis);
+            var 头 = 节点.存档.头;
+            var 进度 = 头 is null ? 节点.存档.错误 : 进度文字(头);
+            TextRenderer.DrawText(画笔, 进度 ?? "不可读取", 小字体, new DrawingRectangle(134 + 缩进, y + 21, 248 - 缩进, 14), 存档次级色, TextFormatFlags.EndEllipsis);
+        }
+
+        if (菜单.快照树.节点.Count > 0)
+        {
+            var 节点 = 菜单.快照树.节点[Math.Clamp(菜单.选择位置, 0, 菜单.快照树.节点.Count - 1)];
+            TextRenderer.DrawText(画笔, "节点详情", 加粗, new DrawingRectangle(414, 126, 170, 20), DrawingColor.White);
+            画详情标签(画笔, "关系", $"深度 {节点.深度} · 子节点 {节点.子节点数}", 154, 正文字体, 小字体);
+            画详情标签(画笔, "名称", 菜单.快照名称 + (菜单.快照编辑字段 == 0 ? "│" : ""), 198, 正文字体, 小字体);
+            画详情标签(画笔, "备注", 菜单.快照备注 + (菜单.快照编辑字段 == 1 ? "│" : ""), 242, 正文字体, 小字体);
+            画详情标签(画笔, "空间", 格式化大小(节点.存档.文件字节数), 286, 正文字体, 小字体);
+        }
+        TextRenderer.DrawText(画笔, "Tab 切换名称/备注 · F5 保存说明", 小字体, new DrawingRectangle(124, 376, 264, 18), 存档次级色);
+        if (string.IsNullOrWhiteSpace(菜单.提示))
+        {
+            画现代按钮(
+                画笔,
+                转换(游戏内菜单状态.快照说明按钮),
+                "保存名称与备注",
+                DrawingColor.FromArgb(255, 35, 47, 65),
+                DrawingColor.White,
+                小字体);
+        }
+        画现代按钮(画笔, 转换(游戏内菜单状态.存档主要按钮), "跳转", 存档强调色, DrawingColor.White, 加粗);
+        画现代按钮(画笔, 转换(游戏内菜单状态.存档删除按钮), "删枝", DrawingColor.FromArgb(255, 58, 31, 38), DrawingColor.FromArgb(255, 255, 175, 185), 小字体);
+        画现代按钮(画笔, 转换(游戏内菜单状态.存档返回按钮), "返回", DrawingColor.FromArgb(255, 35, 47, 65), DrawingColor.White, 小字体);
+        if (!string.IsNullOrWhiteSpace(菜单.提示))
+        {
+            TextRenderer.DrawText(画笔, 菜单.提示, 小字体, new DrawingRectangle(400, 376, 208, 18), DrawingColor.FromArgb(255, 255, 194, 110), TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
         }
     }
 

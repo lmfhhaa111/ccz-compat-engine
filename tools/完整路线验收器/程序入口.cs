@@ -31,7 +31,9 @@ internal static class 程序入口
                     StringComparer.Ordinal),
                 验收开场截图路径: 读取文本参数(args, "--验收开场截图"),
                 验收画面截图目录: 读取文本参数(args, "--验收画面截图目录"),
-                验收自动打开菜单页: 读取文本参数(args, "--验收自动打开菜单页")));
+                验收自动打开菜单页: 读取文本参数(args, "--验收自动打开菜单页"),
+                验收记录自动快照: args.Contains("--验收自动快照", StringComparer.Ordinal)));
+
         游戏.Run();
     }
 
