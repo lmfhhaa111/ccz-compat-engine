@@ -26,7 +26,8 @@ public sealed record 兼容引擎运行配置(
     string? 验收画面截图目录 = null,
     string? 验收自动打开菜单页 = null,
     剧情推进停止条件? 推进停止条件 = null,
-    string? 验收战斗演出截图目录 = null);
+    string? 验收战斗演出截图目录 = null,
+    IReadOnlyList<玩家战斗动作>? 验收指定战斗动作 = null);
 
 public sealed class 兼容引擎游戏 : Game
 {
@@ -81,6 +82,7 @@ public sealed class 兼容引擎游戏 : Game
     private readonly Dictionary<string, Texture2D> 战场人物帧缓存 = new(StringComparer.Ordinal);
     private readonly HashSet<string> 已保存验收画面 = new(StringComparer.Ordinal);
     private readonly 游戏内菜单状态 游戏内菜单 = new();
+    private readonly Queue<玩家战斗动作> 验收指定战斗动作队列 = new();
     private readonly int[] 自动R路线 =
     [
         1002, 32, 1005,
@@ -244,6 +246,13 @@ public sealed class 兼容引擎游戏 : Game
         配置.推进停止条件?.核对();
 
         this.配置 = 配置;
+        if (配置.验收指定战斗动作 is not null)
+        {
+            foreach (var 动作 in 配置.验收指定战斗动作)
+            {
+                验收指定战斗动作队列.Enqueue(动作);
+            }
+        }
         游戏内菜单.状态条设置 = 战场状态条设置存储.读取();
         启动流程 = new 启动流程状态机(
             配置.跳过片头 || string.IsNullOrWhiteSpace(配置.模组包目录));
@@ -369,12 +378,18 @@ public sealed class 兼容引擎游戏 : Game
             打开验收菜单页(配置.验收自动打开菜单页);
             菜单已处理输入 = true;
         }
-        if (!菜单已处理输入 && !游戏内菜单.已打开 && !战斗表现占用输入)
+        if (!剧情推进目标已到达
+            && !菜单已处理输入
+            && !游戏内菜单.已打开
+            && !战斗表现占用输入)
         {
             菜单已处理输入 = 处理工具栏和快捷键();
         }
 
-        if (!菜单已处理输入 && !游戏内菜单.已打开 && !战斗表现占用输入)
+        if (!剧情推进目标已到达
+            && !菜单已处理输入
+            && !游戏内菜单.已打开
+            && !战斗表现占用输入)
         {
             if (当前游戏?.当前状态.战场.进行中 == true
                 && 当前游戏.当前状态.战场.阶段 != "战前剧本"
@@ -2889,9 +2904,16 @@ public sealed class 兼容引擎游戏 : Game
             }
             else
             {
-                var 动作 = 战斗控制器.选择一次自动我方动作(新状态);
+                var 使用指定动作 = 验收指定战斗动作队列.Count > 0;
+                var 动作 = 使用指定动作
+                    ? 验收指定战斗动作队列.Dequeue()
+                    : 战斗控制器.选择一次自动我方动作(新状态);
                 if (动作 is not null)
                 {
+                    if (使用指定动作)
+                    {
+                        记录自动路线步骤($"提交指定战斗动作：{动作}");
+                    }
                     新状态 = 执行一项验收战斗输入(新状态, 动作);
                 }
             }
@@ -5017,6 +5039,18 @@ public sealed class 兼容引擎游戏 : Game
                     敌军在场 = 状态.战场.单位.Count(
                         项 => 项.参与战场 && 战场阵营关系.属于敌方(项.阵营)),
                 },
+            当前合法玩家动作 = 状态 is not null
+                && 状态.战场.进行中
+                && 状态.战场.结果 == 战斗结果.未结束
+                && 状态.战场.当前阵营 == 战场阵营.我军
+                && !状态.战场.事件扫描中
+                ? 战斗控制器?.取得全部合法玩家动作(状态) ?? []
+                : [],
+            指定战斗动作 = new
+            {
+                总数 = 配置.验收指定战斗动作?.Count ?? 0,
+                剩余 = 验收指定战斗动作队列.Count,
+            },
             稳定结局 = new
             {
                 失败已经稳定返回主菜单,

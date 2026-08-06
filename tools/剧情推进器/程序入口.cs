@@ -1,10 +1,19 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using 引擎.表现.MonoGame;
+using 引擎.战斗;
 
 namespace 剧情推进器;
 
 internal static class 程序入口
 {
+    private static readonly JsonSerializerOptions 动作Json选项 = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -24,6 +33,7 @@ internal static class 程序入口
         var 战斗演出截图目录 = 停止条件.停止点 == 剧情推进停止点.完成战斗演出
             ? Path.Combine(输出目录, "战斗演出逐格画面")
             : null;
+        var 指定战斗动作 = 读取指定战斗动作(args);
 
         Console.WriteLine($"[剧情推进] 起点：{(读取文本参数(args, "--启动读档") ?? "新游戏")}");
         Console.WriteLine($"[剧情推进] 终点：{停止条件.说明()}");
@@ -39,7 +49,8 @@ internal static class 程序入口
                 启动读档路径: 读取文本参数(args, "--启动读档"),
                 验收稳定后保存: true,
                 推进停止条件: 停止条件,
-                验收战斗演出截图目录: 战斗演出截图目录));
+                验收战斗演出截图目录: 战斗演出截图目录,
+                验收指定战斗动作: 指定战斗动作));
         游戏.Run();
 
         Console.WriteLine($"[剧情推进] 已结束。报告：{报告路径}");
@@ -97,6 +108,18 @@ internal static class 程序入口
             throw new ArgumentException($"{名称}必须是大于0的整数。");
         }
         return 数值;
+    }
+
+    private static 玩家战斗动作[]? 读取指定战斗动作(string[] args)
+    {
+        var 路径 = 读取文本参数(args, "--动作文件");
+        if (路径 is null)
+        {
+            return null;
+        }
+
+        return JsonSerializer.Deserialize<玩家战斗动作[]>(File.ReadAllBytes(路径), 动作Json选项)
+            ?? throw new InvalidDataException("动作文件没有可读取的动作数组。");
     }
 
     private static string 读取必填文本参数(string[] args, string 名称) =>
