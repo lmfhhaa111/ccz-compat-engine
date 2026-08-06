@@ -363,6 +363,10 @@ public sealed record 战斗副目标表现状态(
     int 目标地形发挥百分比 = 100,
     bool 击倒候选 = false);
 
+public sealed record 战斗目标效果动画状态(
+    int 目标记录号,
+    int 动画值);
+
 public sealed record 战斗表现事件状态(
     long 序号,
     普通攻击表现类别 类别,
@@ -397,7 +401,10 @@ public sealed record 战斗表现事件状态(
     bool 动作前延迟 = false,
     bool 动作后延迟 = false,
     bool 是死亡退场 = false,
-    bool 使用死亡退场表现 = false);
+    bool 使用死亡退场表现 = false,
+    int 招式号 = -1,
+    IReadOnlyList<战斗目标效果动画状态>? 招式目标后续动画 = null,
+    坐标? 招式表现中心 = null);
 
 public enum 战场阵营
 {
