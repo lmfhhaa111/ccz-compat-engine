@@ -60,10 +60,12 @@ public sealed partial class 第一阶段EEX解释器
 {
     private readonly 只读模组包 模组;
     private readonly 当前版本战斗常量 战斗常量;
+    private readonly IMSG文字表 IMSG;
 
     public 第一阶段EEX解释器(只读模组包 模组)
     {
         this.模组 = 模组 ?? throw new ArgumentNullException(nameof(模组));
+        IMSG = 模组.读取已核对Json<IMSG文字表>("数据/IMSG文字.json");
         战斗常量 = 模组.读取已核对Json<当前版本战斗常量>(
             "数据/当前版本战斗常量.json");
         if (!string.Equals(
@@ -77,6 +79,25 @@ public sealed partial class 第一阶段EEX解释器
 
     public EEX剧本 取得当前剧本(游戏状态 状态) =>
         模组.取得剧本(状态.剧本解释器.剧本文件);
+
+    public string? 取得队伍人物撤退台词(游戏状态 状态, 战场单位状态 单位)
+    {
+        if (单位.阵营 != 战场阵营.我军
+            || 单位.静态人物号 is < 0 or >= 49
+            || !状态.队伍与人物.当前队伍人物号.Contains(单位.静态人物号))
+        {
+            return null;
+        }
+
+        var 记录号 = 650 + 单位.静态人物号;
+        if (记录号 >= IMSG.记录.Count)
+        {
+            throw new InvalidDataException(
+                $"人物{单位.静态人物号}的撤退台词记录{记录号}超出当前IMSG。");
+        }
+
+        return IMSG.记录[记录号].文字.Replace("\\n", "\n", StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// 自由活动重新稳定时更新一次人物的对话状态。画面只读对象状态，
