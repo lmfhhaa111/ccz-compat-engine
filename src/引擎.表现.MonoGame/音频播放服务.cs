@@ -30,6 +30,7 @@ public sealed class 音频播放服务 : IDisposable
     public int 已加载WAV格式数 => Wav格式.Count;
     public int? 当前音乐Track号 => 当前音乐号;
     public int? 当前WAV编号 => 当前音效号;
+    public bool 包含音效(int 编号) => 音效.ContainsKey(编号);
 
     public void 加载第一阶段全部资源()
     {

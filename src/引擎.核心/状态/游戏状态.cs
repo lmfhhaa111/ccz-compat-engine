@@ -335,6 +335,24 @@ public enum 普通攻击表现类别
     反击后反击,
 }
 
+public enum 普通攻击命中显示类型
+{
+    未造成伤害,
+    普通伤害,
+    重击伤害,
+}
+
+public sealed record 战斗副目标表现状态(
+    战场单位状态 目标,
+    战场单位状态 目标结算后,
+    int HP伤害,
+    int MP伤害,
+    int 命中音效号,
+    普通攻击命中显示类型 命中显示类型,
+    int 目标地形号 = 0,
+    int 目标地形发挥百分比 = 100,
+    bool 击倒候选 = false);
+
 public sealed record 战斗表现事件状态(
     long 序号,
     普通攻击表现类别 类别,
@@ -347,7 +365,14 @@ public sealed record 战斗表现事件状态(
     int HP伤害,
     int MP伤害,
     int 表现后HP,
-    int 表现后MP);
+    int 表现后MP,
+    int 攻击音效号 = -1,
+    int 命中音效号 = -1,
+    普通攻击命中显示类型 命中显示类型 = 普通攻击命中显示类型.未造成伤害,
+    int 目标地形号 = 0,
+    int 目标地形发挥百分比 = 100,
+    bool 击倒候选 = false,
+    IReadOnlyList<战斗副目标表现状态>? 副目标 = null);
 
 public enum 战场阵营
 {

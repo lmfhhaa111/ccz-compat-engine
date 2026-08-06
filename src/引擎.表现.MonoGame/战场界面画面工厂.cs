@@ -45,13 +45,31 @@ public sealed record 战场攻击预览显示状态(
 
 public sealed record 战斗表现显示状态(
     战斗表现事件状态 事件,
-    bool 显示伤害数字,
-    bool 显示人物资料框);
+    bool 显示主目标伤害数字,
+    IReadOnlyList<int> 显示副目标伤害数字,
+    int 资料目标索引);
 
 public static class 战场界面画面工厂
 {
     private const int 主菜单项高 = 29;
     private const int 子菜单项高 = 28;
+    private static readonly string[] 当前版本职业名称 =
+    [
+        "游侠", "少侠", "大侠", "武僧", "高僧", "方丈", "帮众", "长老", "帮主", "刀手",
+        "刀客", "刀霸", "飞狐侠", "血刀客", "采花贼", "教众", "护法", "教主", "剑手", "剑客",
+        "剑侠", "神雕侠", "酒剑仙", "少镖头", "玉女", "侠女", "圣女", "世子", "郡主", "丹青",
+        "郎中", "药王", "神医", "道姑", "师太", "赤炼仙", "道童", "道长", "道尊", "杀手",
+        "毒手", "魔仙", "行僧", "番僧", "神僧", "隐士", "掌门", "剑圣", "恶人", "怪侠",
+        "刀神", "官兵", "都统", "王汗", "庄主", "岛主", "宗主", "武当侠", "全真子", "中神通",
+        "东邪", "西毒", "南僧", "北丐", "国师", "百姓", "怪物", "铜人", "毒物", "五毒教主",
+        "少庄主", "玉箫女", "金蛇君", "摩天侠", "毒仙", "段氏", "南慕容", "神仙姐姐", "火器手", "老顽童",
+    ];
+    private static readonly string[] 当前版本地形名称 =
+    [
+        "平原", "草原", "树林", "荒地", "山地", "岩山", "山崖", "雪原", "桥梁", "浅滩",
+        "沼泽", "池塘", "小河", "大河", "栅栏", "城墙", "城内", "城门", "城池", "关隘",
+        "鹿砦", "村庄", "兵营", "民居", "宝物库", "水池", "火", "船", "祭坛", "地下",
+    ];
 
     // 原引擎sub_451DBD不是做真正的半透明混合，而是在48×48格子里
     // 只画“横纵奇偶相同”的一半像素。蓝色使用当前战场调色板60号，
@@ -109,59 +127,87 @@ public static class 战场界面画面工厂
         }
 
         var 事件 = 表现.事件;
-        var 目标 = 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 事件.目标.记录号)
-            ?? 事件.目标;
-        var (格X, 格Y, 格宽, _) = 视口.地图格转画布矩形(事件.目标.坐标);
-        if (表现.显示伤害数字)
+        var 副目标 = 事件.副目标 ?? [];
+        if (表现.显示主目标伤害数字)
         {
-            var 数值 = 事件.HP伤害 > 0 ? 事件.HP伤害 : 事件.MP伤害;
-            if (数值 > 0)
+            绘制伤害数字(
+                画笔,
+                视口,
+                事件.目标.坐标,
+                事件.HP伤害,
+                事件.MP伤害,
+                事件.重击);
+        }
+        foreach (var 索引 in 表现.显示副目标伤害数字)
+        {
+            if (索引 >= 0 && 索引 < 副目标.Count)
             {
-                using var 字体 = new Font("SimSun", 17, FontStyle.Bold, GraphicsUnit.Pixel);
-                var 文字 = 数值.ToString(CultureInfo.InvariantCulture);
-                var 区域 = new DrawingRectangle(格X - 20, Math.Max(0, 格Y - 24), 格宽 + 40, 30);
-                var 描边色 = DrawingColor.White;
-                foreach (var (偏移X, 偏移Y) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
-                {
-                    TextRenderer.DrawText(
-                        画笔,
-                        文字,
-                        字体,
-                        new DrawingRectangle(区域.X + 偏移X, 区域.Y + 偏移Y, 区域.Width, 区域.Height),
-                        描边色,
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                }
-
-                TextRenderer.DrawText(
+                var 当前 = 副目标[索引];
+                绘制伤害数字(
                     画笔,
-                    文字,
-                    字体,
-                    区域,
-                    事件.MP伤害 > 0
-                        ? DrawingColor.DeepSkyBlue
-                        : 事件.重击 ? DrawingColor.FromArgb(255, 30, 30) : DrawingColor.Red,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    视口,
+                    当前.目标.坐标,
+                    当前.HP伤害,
+                    当前.MP伤害,
+                    false);
             }
         }
 
-        if (!表现.显示人物资料框 || 事件.HP伤害 == 0 && 事件.MP伤害 == 0)
+        if (表现.资料目标索引 < 0 || 表现.资料目标索引 > 副目标.Count)
         {
             return;
         }
 
-        const int 框宽 = 300;
-        const int 框高 = 126;
-        var 框X = Math.Clamp(格X + 格宽 + 10, 8, Math.Max(8, 视口.总画布宽 - 框宽 - 8));
-        var 框Y = Math.Clamp(格Y - 82, 8, Math.Max(8, 视口.总画布高 - 框高 - 8));
+        var 资料副目标 = 表现.资料目标索引 == 0
+            ? null
+            : 副目标[表现.资料目标索引 - 1];
+        var 原目标 = 资料副目标?.目标 ?? 事件.目标;
+        var 资料HP伤害 = 资料副目标?.HP伤害 ?? 事件.HP伤害;
+        var 资料MP伤害 = 资料副目标?.MP伤害 ?? 事件.MP伤害;
+        if (资料HP伤害 == 0 && 资料MP伤害 == 0)
+        {
+            return;
+        }
+        var 目标 = 状态.战场.单位.FirstOrDefault(项 => 项.记录号 == 原目标.记录号)
+            ?? 原目标;
+        var (格X, 格Y, 格宽, _) = 视口.地图格转画布矩形(原目标.坐标);
+
+        var 框宽 = 格宽 * 4;
+        var 框高 = 格宽 * 3;
+        var 框X = 格X + 格宽 / 2 < 视口.总画布宽 / 2
+            ? 视口.总画布宽 - 框宽 - 8
+            : 8;
+        var 框Y = 格Y + 格宽 / 2 < 视口.总画布高 / 2
+            ? 视口.总画布高 - 框高 - 8
+            : 8;
+        var (攻击X, 攻击Y, 攻击宽, 攻击高) = 视口.地图格转画布矩形(事件.攻击者.坐标);
+        var 攻击框 = new DrawingRectangle(攻击X, 攻击Y, 攻击宽, 攻击高);
+        if (new DrawingRectangle(框X, 框Y, 框宽, 框高).IntersectsWith(攻击框))
+        {
+            框Y = 框Y == 8
+                ? Math.Max(8, 视口.总画布高 - 框高 - 8)
+                : 8;
+        }
         var 框 = new DrawingRectangle(框X, 框Y, 框宽, 框高);
-        using var 背景 = new SolidBrush(DrawingColor.FromArgb(188, 12, 12, 12));
-        using var 边框 = new Pen(DrawingColor.FromArgb(220, 220, 220), 2);
-        using var 标题字体 = new Font("SimSun", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var 数值字体 = new Font("SimSun", 14, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var 背景 = new SolidBrush(DrawingColor.FromArgb(190, 0, 0, 24));
+        using var 网点 = new SolidBrush(DrawingColor.FromArgb(35, 176, 184, 208));
+        using var 边框 = new Pen(DrawingColor.FromArgb(224, 224, 224), 1);
+        using var 标题字体 = new Font("SimSun", 13, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var 数值字体 = new Font("SimSun", 12, FontStyle.Regular, GraphicsUnit.Pixel);
         画笔.FillRectangle(背景, 框);
+        for (var y = 框.Top + 1; y < 框.Bottom; y += 2)
+        {
+            for (var x = 框.Left + 1 + (y & 1); x < 框.Right; x += 2)
+            {
+                画笔.FillRectangle(网点, x, y, 1, 1);
+            }
+        }
         画笔.DrawRectangle(边框, 框);
 
-        var 姓名 = 状态.队伍与人物.人物[目标.静态人物号].姓名;
+        var 姓名 = 去掉战场复制人物序号(状态.队伍与人物.人物[目标.静态人物号].姓名);
+        var 职业名 = 目标.职业号 >= 0 && 目标.职业号 < 当前版本职业名称.Length
+            ? 当前版本职业名称[目标.职业号]
+            : $"职业{目标.职业号}";
         var 名称色 = 战场阵营关系.属于敌方(目标.阵营)
             ? DrawingColor.FromArgb(255, 70, 70)
             : DrawingColor.White;
@@ -169,23 +215,91 @@ public static class 战场界面画面工厂
             画笔,
             姓名,
             标题字体,
-            new DrawingRectangle(框X + 14, 框Y + 10, 120, 25),
+            new DrawingRectangle(框X + 8, 框Y + 5, 84, 18),
             名称色,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(
             画笔,
-            $"Lv {目标.等级}  职业 {目标.职业号}",
+            $"Lv{目标.等级,2}  {职业名}",
             标题字体,
-            new DrawingRectangle(框X + 136, 框Y + 10, 150, 25),
+            new DrawingRectangle(框X + 84, 框Y + 5, 框宽 - 92, 18),
             DrawingColor.White,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         var 特殊效果 = new 当前版本特殊效果规则(资源库.模组包);
         var 最大HP = Math.Max(1, 特殊效果.计算最大HP(目标));
         var 最大MP = Math.Max(1, 特殊效果.计算最大MP(目标));
-        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 43, "命", 目标.HP, 最大HP, DrawingColor.LimeGreen);
-        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 69, "内", 目标.MP, 最大MP, DrawingColor.DeepSkyBlue);
-        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 95, "气", 目标.SP, 255, DrawingColor.HotPink);
+        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 28, 框宽, "命", 目标.HP, 最大HP, DrawingColor.LimeGreen);
+        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 48, 框宽, "内", 目标.MP, 最大MP, DrawingColor.DeepSkyBlue);
+        绘制资料数值行(画笔, 数值字体, 框X, 框Y + 68, 框宽, "气", 目标.SP, 255, DrawingColor.HotPink);
+
+        var 武器名 = 目标.武器号 >= 0 && 目标.武器号 < 资源库.模组包.物品.Count
+            ? 资源库.模组包.物品[目标.武器号].名称
+            : "无";
+        var 防具名 = 目标.防具号 >= 0 && 目标.防具号 < 资源库.模组包.物品.Count
+            ? 资源库.模组包.物品[目标.防具号].名称
+            : "无";
+        var 目标地形号 = 资料副目标?.目标地形号 ?? 事件.目标地形号;
+        var 目标地形发挥 = 资料副目标?.目标地形发挥百分比 ?? 事件.目标地形发挥百分比;
+        var 地形名 = 目标地形号 >= 0 && 目标地形号 < 当前版本地形名称.Length
+            ? 当前版本地形名称[目标地形号]
+            : $"地形{目标地形号}";
+        TextRenderer.DrawText(画笔, $"武  {武器名}", 数值字体,
+            new DrawingRectangle(框X + 8, 框Y + 88, 框宽 - 16, 16), DrawingColor.White,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(画笔, $"防  {防具名}", 数值字体,
+            new DrawingRectangle(框X + 8, 框Y + 104, 框宽 - 16, 16), DrawingColor.White,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(画笔, $"经验 {目标.经验}/150   {地形名} {目标地形发挥}%", 数值字体,
+            new DrawingRectangle(框X + 8, 框Y + 122, 框宽 - 16, 16), DrawingColor.FromArgb(224, 224, 224),
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+    }
+
+    private static void 绘制伤害数字(
+        Graphics 画笔,
+        战场视口布局 视口,
+        坐标 坐标,
+        int HP伤害,
+        int MP伤害,
+        bool 重击)
+    {
+        var 数值 = HP伤害 > 0 ? HP伤害 : MP伤害;
+        if (数值 <= 0)
+        {
+            return;
+        }
+
+        var (格X, 格Y, 格宽, _) = 视口.地图格转画布矩形(坐标);
+        using var 字体 = new Font("SimSun", 18, FontStyle.Bold, GraphicsUnit.Pixel);
+        var 文字 = 数值.ToString(CultureInfo.InvariantCulture);
+        var 原版纵向基准 = 格Y + Math.Max(1, 56 * 格宽 / 48);
+        var 区域 = new DrawingRectangle(格X - 24, 原版纵向基准 - 12, 格宽 + 48, 26);
+        TextRenderer.DrawText(
+            画笔,
+            文字,
+            字体,
+            new DrawingRectangle(区域.X + 1, 区域.Y + 1, 区域.Width, 区域.Height),
+            DrawingColor.Black,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(
+            画笔,
+            文字,
+            字体,
+            区域,
+            MP伤害 > 0
+                ? DrawingColor.FromArgb(64, 192, 255)
+                : 重击 ? DrawingColor.FromArgb(255, 72, 24) : DrawingColor.FromArgb(255, 32, 32),
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+    }
+
+    private static string 去掉战场复制人物序号(string 姓名)
+    {
+        var 结尾 = 姓名.Length;
+        while (结尾 > 0 && char.IsDigit(姓名[结尾 - 1]))
+        {
+            结尾 -= 1;
+        }
+        return 结尾 == 0 ? 姓名 : 姓名[..结尾];
     }
 
     private static void 绘制资料数值行(
@@ -193,6 +307,7 @@ public static class 战场界面画面工厂
         Font 字体,
         int 框X,
         int Y,
+        int 框宽,
         string 名称,
         int 当前,
         int 最大,
@@ -202,10 +317,10 @@ public static class 战场界面画面工厂
             画笔,
             名称,
             字体,
-            new DrawingRectangle(框X + 14, Y - 3, 26, 22),
+            new DrawingRectangle(框X + 8, Y - 3, 20, 18),
             颜色,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-        var 条 = new DrawingRectangle(框X + 44, Y, 150, 10);
+        var 条 = new DrawingRectangle(框X + 30, Y, Math.Max(40, 框宽 - 94), 8);
         using var 空条 = new SolidBrush(DrawingColor.FromArgb(220, 20, 20, 20));
         using var 满条 = new SolidBrush(颜色);
         画笔.FillRectangle(空条, 条);
@@ -219,7 +334,7 @@ public static class 战场界面画面工厂
             画笔,
             $"{当前} / {最大}",
             字体,
-            new DrawingRectangle(框X + 202, Y - 6, 84, 24),
+            new DrawingRectangle(条.Right + 4, Y - 5, 56, 18),
             DrawingColor.White,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
