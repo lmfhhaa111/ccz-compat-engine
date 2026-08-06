@@ -6,6 +6,14 @@ namespace 引擎.基础测试;
 public sealed class MonoGame运行外壳测试
 {
     [Fact]
+    public void 死亡退场最后十六格会同时衰减颜色和透明度()
+    {
+        Assert.Equal(new Microsoft.Xna.Framework.Color(255, 255, 255, 255), 死亡退场表现规则.计算交叉混合颜色(52));
+        Assert.Equal(new Microsoft.Xna.Framework.Color(128, 128, 128, 128), 死亡退场表现规则.计算交叉混合颜色(60));
+        Assert.Equal(new Microsoft.Xna.Framework.Color(16, 16, 16, 16), 死亡退场表现规则.计算交叉混合颜色(67));
+    }
+
+    [Fact]
     public void 可点击地点显示光标但人物不显示()
     {
         var 地点 = 建立R对象人物(1006, "搜寻1", 439, 50);

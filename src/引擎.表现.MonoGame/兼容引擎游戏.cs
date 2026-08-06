@@ -28,6 +28,24 @@ public static class 战斗表现模式规则
             : 状态;
 }
 
+public static class 死亡退场表现规则
+{
+    public static Color 计算交叉混合颜色(int 当前格)
+    {
+        if (当前格 < 52)
+        {
+            return Color.White;
+        }
+
+        var 溶解步 = Math.Clamp(当前格 - 52, 0, 15);
+        var 混合系数 = 256 - 溶解步 * 16;
+        var 通道 = (byte)Math.Clamp((混合系数 * 255 + 128) / 256, 16, 255);
+        // SpriteBatch默认使用预乘Alpha：源颜色按One写入，背景按(1-Alpha)保留。
+        // 因此RGB和Alpha必须一起乘原版混合系数；只减Alpha会让全白人物始终不透明。
+        return new Color(通道, 通道, 通道, 通道);
+    }
+}
+
 public sealed record 验收截图区域(int X, int Y, int 宽, int 高);
 
 public sealed record 兼容引擎运行配置(
@@ -4551,15 +4569,7 @@ public sealed class 兼容引擎游戏 : Game
             return Color.White;
         }
 
-        if (当前战斗表现帧 < 52)
-        {
-            return Color.White;
-        }
-
-        var 溶解步 = Math.Clamp(当前战斗表现帧 - 52, 0, 15);
-        var 混合系数 = 256 - 溶解步 * 16;
-        var 透明度 = (byte)Math.Clamp((混合系数 * 255 + 128) / 256, 16, 255);
-        return new Color(byte.MaxValue, byte.MaxValue, byte.MaxValue, 透明度);
+        return 死亡退场表现规则.计算交叉混合颜色(当前战斗表现帧);
     }
 
     private (int X, int Y) 取得当前脚本动作偏移(int 记录号, int 格高)
@@ -6604,6 +6614,7 @@ public sealed class 兼容引擎游戏 : Game
             + $"{升级动作显示?.攻击帧}/"
             + $"阻塞提示{战斗表现阶段提示正在等待}:{取得当前战斗表现阶段提示()?.显示.文字}/"
             + $"物品格{(当前战斗表现事件?.类型 == 战斗表现事件类型.物品 ? 当前战斗表现帧 : -1)}/"
+            + $"脚本格{(当前战斗表现事件?.类型 is 战斗表现事件类型.战场动作 or 战斗表现事件类型.退场 ? 当前战斗表现帧 : -1)}/"
             + $"受击{受击反应}/变色{取得当前目标变色类型()}";
         var 唯一键 = $"战斗演出/{画面签名}";
         if (!已保存验收画面.Add(唯一键))
