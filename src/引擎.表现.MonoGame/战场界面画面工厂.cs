@@ -313,15 +313,17 @@ public static class 战场界面画面工厂
         var 防具名 = 目标.防具号 >= 0 && 目标.防具号 < 资源库.模组包.物品.Count
             ? 资源库.模组包.物品[目标.防具号].名称
             : "无";
+        var 武器成长 = 格式化装备成长(资源库, 目标.武器号, 目标.武器等级, 目标.武器经验);
+        var 防具成长 = 格式化装备成长(资源库, 目标.防具号, 目标.防具等级, 目标.防具经验);
         var 目标地形号 = 资料副目标?.目标地形号 ?? 事件.目标地形号;
         var 目标地形发挥 = 资料副目标?.目标地形发挥百分比 ?? 事件.目标地形发挥百分比;
         var 地形名 = 目标地形号 >= 0 && 目标地形号 < 当前版本地形名称.Length
             ? 当前版本地形名称[目标地形号]
             : $"地形{目标地形号}";
-        TextRenderer.DrawText(画笔, $"武  {武器名}", 数值字体,
+        TextRenderer.DrawText(画笔, $"武 {武器成长} {武器名}", 数值字体,
             new DrawingRectangle(框X + 8, 框Y + 88, 框宽 - 16, 16), DrawingColor.White,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(画笔, $"防  {防具名}", 数值字体,
+        TextRenderer.DrawText(画笔, $"防 {防具成长} {防具名}", 数值字体,
             new DrawingRectangle(框X + 8, 框Y + 104, 框宽 - 16, 16), DrawingColor.White,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(画笔, $"经验 {目标.经验}/150   {地形名} {目标地形发挥}%", 数值字体,
@@ -340,6 +342,20 @@ public static class 战场界面画面工厂
         || 原目标.武器经验 != 结算后目标.武器经验
         || 原目标.防具等级 != 结算后目标.防具等级
         || 原目标.防具经验 != 结算后目标.防具经验;
+
+    private static string 格式化装备成长(模组表现资源库 资源库, int 物品号, int 等级, int 经验)
+    {
+        if (物品号 < 0 || 物品号 >= 资源库.模组包.物品.Count)
+        {
+            return "";
+        }
+        var 是宝物 = 资源库.模组包.物品[物品号].宝物图鉴标记 != 0;
+        var 最高等级 = 是宝物 ? 10 : 6;
+        var 门槛 = 是宝物 ? 200 : 100;
+        return 等级 >= 最高等级
+            ? $"Lv{最高等级} 满"
+            : $"Lv{Math.Max(1, 等级)} {经验}/{门槛}";
+    }
 
     private static void 绘制伤害数字(
         Graphics 画笔,
