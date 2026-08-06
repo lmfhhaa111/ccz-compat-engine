@@ -286,6 +286,15 @@ public sealed class 模组表现资源库
         return 归一朝向 == 3 ? 水平翻转(画面) : 画面;
     }
 
+    public 已解码画面 读取物品图标(int 物品号, int 调色板号) =>
+        读取分帧图片(
+            "ITEM.E5",
+            物品号,
+            0,
+            "Spalet.e5",
+            调色板号,
+            true);
+
     public 已解码画面 读取战场人物攻击帧(
         int 人物号,
         int 职业号,
