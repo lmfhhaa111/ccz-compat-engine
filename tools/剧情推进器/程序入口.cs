@@ -31,6 +31,7 @@ internal static class 程序入口
         var 报告路径 = Path.Combine(输出目录, "推进报告.json");
         var 存档目录 = Path.Combine(输出目录, "存档");
         var 战斗演出截图目录 = 停止条件.停止点 == 剧情推进停止点.完成战斗演出
+            && !args.Contains("--不保存战斗截图", StringComparer.Ordinal)
             ? Path.Combine(输出目录, "战斗演出逐格画面")
             : null;
         var 指定战斗动作 = 读取指定战斗动作(args);
