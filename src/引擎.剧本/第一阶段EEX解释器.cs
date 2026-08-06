@@ -1334,21 +1334,121 @@ public sealed partial class 第一阶段EEX解释器
         var 运算 = 数值(命令, 2);
         var 右类型 = 数值(命令, 3);
         var 右原值 = 数值(命令, 4);
-        var 右值 = 读取变量值(状态, 右类型, 右原值);
-        if (左类型 == 2)
-        {
-            var 新值 = 计算变量运算(读取整数变量(状态, 左编号), 运算, 右值);
-            return 继续(写整数变量(状态, 左编号, 新值), $"整数变量{左编号}已经运算");
-        }
+        var 新状态 = 执行变量运算核心(
+            状态,
+            左类型,
+            左编号,
+            运算,
+            右类型,
+            右原值);
+        return 继续(新状态, $"变量槽{左类型}/{左编号}已经按DWORD语义运算");
+    }
 
-        if (左类型 is 0 or 1)
-        {
-            var 原值 = 读取稳定引用(状态, 左编号);
-            var 新值 = 计算变量运算(原值, 运算, 右值);
-            return 继续(写稳定引用(状态, 左编号, 新值), $"指针兼容变量{左编号}已经运算");
-        }
+    internal static 游戏状态 执行变量运算核心(
+        游戏状态 状态,
+        int 左类型,
+        int 左编号,
+        int 运算,
+        int 右类型,
+        int 右原值)
+    {
+        // 原版0x004CEB80先解析目标地址，再读取右操作数。这里只允许直接映射到
+        // 可序列化状态槽的目标；类型0需要把0x506000槽值再次当作裸地址，不能猜。
+        // 操作0至2还会经过0x0043C531；当前镜像的0x505FB0初值为0且没有确认的
+        // 写入者，因此当前版本走DWORD分支。不能在这里凭空增加BYTE/WORD模式。
+        var 原值 = 读取变量运算目标DWORD(状态, 左类型, 左编号);
+        var 右值 = 读取变量运算源DWORD(状态, 右类型, 右原值);
+        var 新值 = 计算变量运算DWORD(原值, 运算, 右值);
+        var 新值位模式 = unchecked((int)新值);
 
-        throw new InvalidOperationException($"变量运算不认识左类型{左类型}。");
+        return 左类型 switch
+        {
+            1 => 写稳定引用(状态, 左编号, 新值位模式),
+            2 => 写整数变量(状态, 左编号, 新值位模式),
+            _ => throw new InvalidOperationException($"变量运算不认识左类型{左类型}。"),
+        };
+    }
+
+    internal static uint 计算变量运算DWORD(uint 左, int 运算, uint 右) =>
+        运算 switch
+        {
+            0 => unchecked(左 + 右),
+            1 => unchecked(左 - 右),
+            2 => 右,
+            3 => unchecked(左 * 右),
+            4 when 右 != 0 => 左 / 右,
+            5 when 右 != 0 => 左 % 右,
+            4 or 5 => throw new InvalidOperationException("变量DWORD除法或取余的右值不能为0。"),
+            _ => throw new InvalidOperationException($"不认识变量运算{运算}。"),
+        };
+
+    private static uint 读取变量运算目标DWORD(游戏状态 状态, int 类型, int 编号)
+    {
+        return 类型 switch
+        {
+            0 => 读取不支持的间接目标(编号),
+            1 => 读取稳定引用DWORD(状态, 编号),
+            2 => 读取整数变量DWORD(状态, 编号),
+            _ => throw new InvalidOperationException($"变量运算不认识左类型{类型}。"),
+        };
+    }
+
+    private static uint 读取变量运算源DWORD(游戏状态 状态, int 类型, int 原值)
+    {
+        return 类型 switch
+        {
+            0 => unchecked((uint)原值),
+            1 => 读取不支持的间接源(原值),
+            2 => 读取稳定引用DWORD(状态, 原值),
+            3 => 读取不支持的槽地址源(原值, 0x800, "0x506000稳定引用表"),
+            4 => 读取整数变量DWORD(状态, 原值),
+            5 => 读取不支持的槽地址源(原值, 0x1000, "0x502000整数变量表"),
+            _ => throw new InvalidOperationException($"变量运算不认识右类型{类型}。"),
+        };
+    }
+
+    private static uint 读取稳定引用DWORD(游戏状态 状态, int 编号)
+    {
+        检查原版变量表索引(编号, 0x800, "0x506000稳定引用表");
+        return unchecked((uint)读取稳定引用(状态, 编号));
+    }
+
+    private static uint 读取整数变量DWORD(游戏状态 状态, int 编号)
+    {
+        检查原版变量表索引(编号, 0x1000, "0x502000整数变量表");
+        return unchecked((uint)读取整数变量(状态, 编号));
+    }
+
+    private static uint 读取不支持的间接目标(int 编号)
+    {
+        检查原版变量表索引(编号, 0x800, "0x506000稳定引用表");
+        throw new InvalidOperationException(
+            $"变量运算目标类型0需要把0x506000稳定引用槽{编号}的DWORD当作原始地址再写入；"
+            + "当前状态没有已验证的原始地址到可序列化状态槽别名，不能猜测目标。");
+    }
+
+    private static uint 读取不支持的间接源(int 编号)
+    {
+        检查原版变量表索引(编号, 0x800, "0x506000稳定引用表");
+        throw new InvalidOperationException(
+            $"变量运算右类型1需要把0x506000稳定引用槽{编号}的DWORD当作原始地址再读取；"
+            + "当前状态没有已验证的原始地址到可序列化状态槽别名，不能猜测源值。");
+    }
+
+    private static uint 读取不支持的槽地址源(int 编号, int 上限, string 表名)
+    {
+        检查原版变量表索引(编号, 上限, 表名);
+        throw new InvalidOperationException(
+            $"变量运算需要取得{表名}槽{编号}的原始进程地址；"
+            + "进程地址不能写入新引擎存档，也不能用临时伪地址冒充，当前无法安全表示该别名。");
+    }
+
+    private static void 检查原版变量表索引(int 编号, int 上限, string 表名)
+    {
+        if (unchecked((uint)编号) >= unchecked((uint)上限))
+        {
+            throw new InvalidOperationException($"{表名}编号{编号}越界，原版上限是{上限 - 1}。");
+        }
     }
 
     private 单步结果 执行通用变量测试(游戏状态 状态, EEX命令 命令)
@@ -2022,20 +2122,6 @@ public sealed partial class 第一阶段EEX解释器
             3 => checked(左 * 右),
             4 when 右 != 0 => 左 / 右,
             5 when 右 != 0 => 左 % 右,
-            4 or 5 => throw new InvalidOperationException("除法或取余的右值不能为0。"),
-            _ => throw new InvalidOperationException($"不认识变量运算{运算}。"),
-        };
-
-    private static int 计算变量运算(int 左, int 运算, int 右) =>
-        运算 switch
-        {
-            0 => checked(左 + 右),
-            1 => checked(左 - 右),
-            2 => 右,
-            3 => checked(左 * 右),
-            4 when 右 != 0 => 左 / 右,
-            5 when 右 != 0 => 左 % 右,
-            6 => Math.Max(左, 右),
             4 or 5 => throw new InvalidOperationException("除法或取余的右值不能为0。"),
             _ => throw new InvalidOperationException($"不认识变量运算{运算}。"),
         };

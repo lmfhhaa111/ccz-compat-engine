@@ -92,3 +92,41 @@ public sealed class 兼容随机数
             : 表值 >= 100 - 百分比上限;
     }
 }
+
+/// <summary>当前引擎版本0x00449F91中会影响规则状态的天气切换部分。</summary>
+internal static class 当前版本天气切换规则
+{
+    public static int 切换六段序号(
+        int 当前序号,
+        byte 目标或命令,
+        兼容随机数 随机)
+    {
+        ArgumentNullException.ThrowIfNull(随机);
+
+        // 原版每次进入0x00449F91都先rand(8)。固定天气命令虽然不用结果，
+        // 也不能省掉这次共享随机消费。
+        var 随机目标 = unchecked((byte)随机.小于(8));
+        if (目标或命令 < 6)
+        {
+            return 目标或命令;
+        }
+
+        var 当前字节序号 = unchecked((byte)当前序号);
+        var 候选 = unchecked((byte)(当前字节序号 + 1));
+        if (候选 > 随机目标)
+        {
+            候选 = unchecked((byte)(候选 - 1));
+        }
+        else if (候选 < 随机目标)
+        {
+            候选 = unchecked((byte)(候选 + 1));
+        }
+
+        return 候选 switch
+        {
+            0 => 5,
+            7 => 0,
+            _ => unchecked((byte)(候选 - 1)),
+        };
+    }
+}

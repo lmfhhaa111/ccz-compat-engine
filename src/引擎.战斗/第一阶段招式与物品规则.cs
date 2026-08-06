@@ -496,7 +496,7 @@ public sealed class 第一阶段招式与物品规则
             }
         }
         int? 新天气序号 = 补充.执行分派 == 22
-            ? 计算主动天气序号(状态, 招式号)
+            ? 计算主动天气序号(状态, 招式号, 随机)
             : null;
         return new 第一阶段招式结算(
             招式号,
@@ -513,12 +513,15 @@ public sealed class 第一阶段招式与物品规则
             首目标.坐标);
     }
 
-    private static int 计算主动天气序号(游戏状态 状态, int 招式号)
+    private static int 计算主动天气序号(
+        游戏状态 状态,
+        int 招式号,
+        兼容随机数 随机)
     {
         var 类别 = 状态.战场.临时全局值
             .FirstOrDefault(项 => 项.名称 == "天气类别")?.值
             ?? throw new InvalidOperationException("战场没有天气类别。");
-        return 招式号 switch
+        var 目标序号 = 招式号 switch
         {
             58 => 5,
             59 => 0,
@@ -533,6 +536,10 @@ public sealed class 第一阶段招式与物品规则
             },
             _ => throw new InvalidDataException($"执行天气分派的招式{招式号}不是祈雨、晴明或变天术。"),
         };
+        return 当前版本天气切换规则.切换六段序号(
+            状态.战场.天气,
+            checked((byte)目标序号),
+            随机);
     }
 
     public int 预览确定性招式伤害(
@@ -638,8 +645,9 @@ public sealed class 第一阶段招式与物品规则
                 break;
             case >= 78 and <= 82:
                 var 能力位置 = 物品.类型 - 78;
-                目标 = 永久增加战斗能力(目标, 能力位置);
-                效果说明 = $"第{能力位置 + 1}项长期战斗能力增加1";
+                var 永久增量 = 计算永久成长物品增量(物品.初始能力);
+                目标 = 永久增加战斗能力(目标, 能力位置, 物品.初始能力);
+                效果说明 = $"第{能力位置 + 1}项长期战斗能力增加{永久增量}";
                 break;
             case 83:
                 目标 = 第一阶段行动效果规则.增加人物经验(
@@ -1226,13 +1234,29 @@ public sealed class 第一阶段招式与物品规则
         return 目标 with { 临时状态 = 临时 };
     }
 
-    private static 战场单位状态 永久增加战斗能力(战场单位状态 目标, int 位置)
+    internal static byte 计算永久成长物品增量(byte 原始效果值) =>
+        unchecked((byte)(原始效果值 / 2));
+
+    internal static int 计算永久成长物品长期值(int 原值, byte 原始效果值)
+    {
+        // 原版人物长期五维是WORD。加法写回前也只比较AX，因此这里先把
+        // 可保存状态核对为WORD，再保留WORD加法的截断顺序，最后按9999封顶。
+        var 原WORD值 = checked((ushort)原值);
+        var 增量 = 计算永久成长物品增量(原始效果值);
+        var 相加后WORD值 = unchecked((ushort)(原WORD值 + 增量));
+        return Math.Min(9999, (int)相加后WORD值);
+    }
+
+    private static 战场单位状态 永久增加战斗能力(
+        战场单位状态 目标,
+        int 位置,
+        byte 原始效果值)
     {
         var 临时 = 目标.临时状态.ToList();
         var 名称 = $"{人物长期能力计算器.状态名称前缀}{位置}";
         var 原值 = 临时.FirstOrDefault(项 => 项.名称 == 名称)?.值
             ?? throw new InvalidDataException($"目标缺少{nameof(人物长期能力计算器)}第{位置}项长期值。");
-        写命名值(临时, 名称, Math.Min(ushort.MaxValue, 原值 + 1));
+        写命名值(临时, 名称, 计算永久成长物品长期值(原值, 原始效果值));
         var 结果 = 目标 with { 临时状态 = 临时 };
         return 改变单项能力档(结果, 位置, true);
     }
