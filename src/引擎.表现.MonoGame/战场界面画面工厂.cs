@@ -582,7 +582,7 @@ public static class 战场界面画面工厂
         using var 空精神 = new SolidBrush(DrawingColor.FromArgb(105, 70, 95, 125));
         using var 空经验 = new SolidBrush(DrawingColor.FromArgb(105, 125, 75, 105));
         using var 状态条边框 = new SolidBrush(DrawingColor.FromArgb(210, 45, 45, 45));
-        foreach (var 单位 in 状态.战场.单位.Where(项 => 项.参与战场))
+        foreach (var 单位 in 状态.战场.单位.Where(项 => 项.显示在战场))
         {
             var (x, y, 宽, 高) = 视口.地图格转画布矩形(单位.坐标);
             var 血 = 战场阵营关系.属于我方(单位.阵营) ? 我方血 : 敌方血;

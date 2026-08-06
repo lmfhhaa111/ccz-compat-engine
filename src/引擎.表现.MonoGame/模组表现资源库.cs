@@ -320,6 +320,65 @@ public sealed class 模组表现资源库
         return 归一朝向 == 3 ? 水平翻转(画面) : 画面;
     }
 
+    public 已解码画面 读取战场人物移动状态帧(
+        int 人物号,
+        int 职业号,
+        int 阵营槽,
+        int 帧号,
+        int 调色板号)
+    {
+        if (人物号 < 0 || 人物号 >= S人物显示.人物S特殊形象号.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(人物号));
+        }
+
+        var 条目号 = 当前版本S人物显示规则.计算UNIT条目号(
+            S人物显示.人物S特殊形象号[人物号],
+            职业号,
+            阵营槽);
+        var 资源 = 取得资源("UNIT_MOV.E5", 条目号);
+        var 帧数 = 读取整数属性(资源, "帧数");
+        if (帧号 < 0 || 帧号 >= 帧数)
+        {
+            throw new InvalidDataException($"UNIT_MOV条目{条目号}没有第{帧号}帧（共{帧数}帧）。");
+        }
+
+        return 读取分帧图片(
+            "UNIT_MOV.E5",
+            条目号,
+            帧号,
+            "Spalet.e5",
+            调色板号,
+            true);
+    }
+
+    public 已解码画面 读取战场人物特殊帧(
+        int 人物号,
+        int 职业号,
+        int 阵营槽,
+        int 朝向,
+        int 帧号,
+        int 调色板号)
+    {
+        if (人物号 < 0 || 人物号 >= S人物显示.人物S特殊形象号.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(人物号));
+        }
+
+        var 条目号 = 当前版本S人物显示规则.计算UNIT条目号(
+            S人物显示.人物S特殊形象号[人物号],
+            职业号,
+            阵营槽);
+        var 画面 = 读取分帧图片(
+            "UNIT_SPC.E5",
+            条目号,
+            帧号,
+            "Spalet.e5",
+            调色板号,
+            true);
+        return ((朝向 % 4) + 4) % 4 == 3 ? 水平翻转(画面) : 画面;
+    }
+
     private static 已解码画面 水平翻转(已解码画面 原图)
     {
         var 像素 = new 像素颜色[checked(原图.宽 * 原图.高)];

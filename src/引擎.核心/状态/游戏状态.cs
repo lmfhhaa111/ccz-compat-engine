@@ -348,6 +348,8 @@ public enum 战斗表现事件类型
     招式,
     物品,
     绝技,
+    战场动作,
+    退场,
 }
 
 public sealed record 战斗副目标表现状态(
@@ -390,7 +392,12 @@ public sealed record 战斗表现事件状态(
     int 绝技目标变色色号 = -1,
     int 绝技施术格数 = 0,
     int 绝技效果第一段格数 = 0,
-    int 绝技效果第二段格数 = 0);
+    int 绝技效果第二段格数 = 0,
+    int 战场动作号 = -1,
+    bool 动作前延迟 = false,
+    bool 动作后延迟 = false,
+    bool 是死亡退场 = false,
+    bool 使用死亡退场表现 = false);
 
 public enum 战场阵营
 {
@@ -456,7 +463,11 @@ public sealed record 战场单位状态(
     bool 隐藏 = false,
     IReadOnlyList<int>? 剧情已学招式号 = null)
 {
-    public bool 参与战场 => 在场 && !隐藏;
+    /// <summary>人物尚未被剧本撤退命令真正移除，画面层仍应绘制。</summary>
+    public bool 显示在战场 => 在场 && !隐藏;
+
+    /// <summary>人物可以成为战斗规则的行动者或目标。HP归零后不再参与，但仍可留在画面上演出。</summary>
+    public bool 参与战场 => 显示在战场 && HP > 0;
 }
 
 public sealed record 随机数状态(
