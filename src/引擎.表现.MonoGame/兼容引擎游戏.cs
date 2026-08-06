@@ -46,6 +46,34 @@ public static class 死亡退场表现规则
     }
 }
 
+public static class 物品公共动画表现规则
+{
+    public static int 取得后续动画值(int 物品类型) => 物品类型 switch
+    {
+        >= 73 and <= 77 => 44,
+        78 or 79 => 34,
+        80 => 35,
+        81 => 36,
+        82 => 37,
+        _ => -1,
+    };
+
+    public static Color 计算目标交叉混合颜色(int 当前格)
+    {
+        if (当前格 < 15)
+        {
+            return Color.White;
+        }
+
+        var 混合步 = Math.Clamp(当前格 - 15, 0, 15);
+        var 混合系数 = 256 - 混合步 * 16;
+        var 通道 = (byte)Math.Clamp((混合系数 * 255 + 128) / 256, 16, 255);
+        // 0x41C751把图标与目标位置背景逐格交叉混合。SpriteBatch使用预乘Alpha，
+        // 所以颜色和Alpha必须一起衰减；否则图标会保持原亮度，到最后一格突然消失。
+        return new Color(通道, 通道, 通道, 通道);
+    }
+}
+
 public sealed record 验收截图区域(int X, int Y, int 宽, int 高);
 
 public sealed record 兼容引擎运行配置(
@@ -4239,15 +4267,7 @@ public sealed class 兼容引擎游戏 : Game
 
     private int 取得当前物品后续动画值()
     {
-        return 取得当前物品类型() switch
-        {
-            >= 73 and <= 77 => 44,
-            78 or 79 => 34,
-            80 => 35,
-            81 => 36,
-            82 => 37,
-            _ => -1,
-        };
+        return 物品公共动画表现规则.取得后续动画值(取得当前物品类型());
     }
 
     private 战斗表现阶段提示? 取得当前战斗表现阶段提示()
@@ -6394,18 +6414,10 @@ public sealed class 兼容引擎游戏 : Game
         var 图标高 = Math.Max(1, 32 * 高 / 48);
         var 图标X = x + (宽 - 图标宽) / 2;
         var 图标Y = y + (当前战斗表现帧 < 5 ? 16 * 高 / 48 : 0);
-        var 透明度 = byte.MaxValue;
-        if (当前战斗表现帧 >= 15)
-        {
-            var 混合步 = 当前战斗表现帧 - 15;
-            var 混合系数 = 256 - 混合步 * 16;
-            透明度 = (byte)Math.Clamp((混合系数 * 255 + 128) / 256, 16, 255);
-        }
-
         批次.Draw(
             图标,
             new Rectangle(图标X, 图标Y, 图标宽, 图标高),
-            new Color(byte.MaxValue, byte.MaxValue, byte.MaxValue, 透明度));
+            物品公共动画表现规则.计算目标交叉混合颜色(当前战斗表现帧));
     }
 
     private 原始输入状态 读取输入()

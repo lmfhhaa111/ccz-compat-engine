@@ -14,6 +14,52 @@ public sealed class MonoGame运行外壳测试
     }
 
     [Fact]
+    public void 物品图标在目标身上的十六格会同时衰减颜色和透明度()
+    {
+        Assert.Equal(new Microsoft.Xna.Framework.Color(255, 255, 255, 255), 物品公共动画表现规则.计算目标交叉混合颜色(15));
+        Assert.Equal(new Microsoft.Xna.Framework.Color(128, 128, 128, 128), 物品公共动画表现规则.计算目标交叉混合颜色(23));
+        Assert.Equal(new Microsoft.Xna.Framework.Color(16, 16, 16, 16), 物品公共动画表现规则.计算目标交叉混合颜色(30));
+    }
+
+    [Theory]
+    [InlineData(71, -1)]
+    [InlineData(72, -1)]
+    [InlineData(73, 44)]
+    [InlineData(77, 44)]
+    [InlineData(78, 34)]
+    [InlineData(79, 34)]
+    [InlineData(80, 35)]
+    [InlineData(81, 36)]
+    [InlineData(82, 37)]
+    [InlineData(83, -1)]
+    [InlineData(84, -1)]
+    public void 十四类战斗物品按原版选择后续动画(int 物品类型, int 动画值)
+    {
+        Assert.Equal(动画值, 物品公共动画表现规则.取得后续动画值(物品类型));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 后期药品引用的五段Meff都能完整读取()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径) || !Directory.Exists(路径))
+        {
+            return;
+        }
+
+        var 资源 = new 模组表现资源库(路径);
+        foreach (var 动画值 in new[] { 34, 35, 36, 37, 44 })
+        {
+            var 动画 = 资源.取得战斗效果动画(动画值);
+            Assert.NotEmpty(动画.播放记录);
+            Assert.Contains(
+                动画.播放记录,
+                记录 => 资源.读取战斗效果帧(动画, 记录, 0).像素.Any(像素 => 像素.透明度 > 0));
+        }
+    }
+
+    [Fact]
     public void 可点击地点显示光标但人物不显示()
     {
         var 地点 = 建立R对象人物(1006, "搜寻1", 439, 50);
