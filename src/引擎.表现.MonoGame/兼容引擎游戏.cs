@@ -28,6 +28,8 @@ public static class 战斗表现模式规则
             : 状态;
 }
 
+public sealed record 验收截图区域(int X, int Y, int 宽, int 高);
+
 public sealed record 兼容引擎运行配置(
     int? 自动退出帧 = null,
     string? 模组包目录 = null,
@@ -45,6 +47,7 @@ public sealed record 兼容引擎运行配置(
     string? 验收自动打开菜单页 = null,
     剧情推进停止条件? 推进停止条件 = null,
     string? 验收战斗演出截图目录 = null,
+    验收截图区域? 验收战斗演出截图区域 = null,
     IReadOnlyList<玩家战斗动作>? 验收指定战斗动作 = null,
     战斗表现模式 战斗表现模式 = 战斗表现模式.完整);
 
@@ -92,6 +95,10 @@ public sealed class 兼容引擎游戏 : Game
         IReadOnlySet<int> 目标记录号,
         坐标? 固定坐标 = null);
 
+    private sealed record 战斗表现阶段提示(
+        int 开始格,
+        战斗阻塞提示显示状态 显示);
+
     private sealed record 大厅交易项(
         bool 是装备,
         int 物品号,
@@ -112,6 +119,7 @@ public sealed class 兼容引擎游戏 : Game
     private readonly Dictionary<string, Texture2D> 战场人物帧缓存 = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Texture2D> 物品图标纹理缓存 = new(StringComparer.Ordinal);
     private readonly HashSet<string> 已保存验收画面 = new(StringComparer.Ordinal);
+    private readonly List<string> 已显示战斗阻塞提示 = [];
     private readonly 游戏内菜单状态 游戏内菜单 = new();
     private readonly Queue<玩家战斗动作> 验收指定战斗动作队列 = new();
     private readonly int[] 自动R路线 =
@@ -259,7 +267,7 @@ public sealed class 兼容引擎游戏 : Game
     private bool 战斗表现已播命中音效;
     private readonly HashSet<int> 战斗表现已播副目标音效 = [];
     private int 战斗表现已提交资料目标数;
-    private bool 战斗表现阶段提示已确认;
+    private int 战斗表现阶段提示位置;
     private bool 战斗表现阶段提示正在等待;
     private int 战斗表现阶段提示等待格数;
     private 战斗效果动画定义? 当前战斗效果动画;
@@ -3272,7 +3280,7 @@ public sealed class 兼容引擎游戏 : Game
         战斗表现已播命中音效 = false;
         战斗表现已播副目标音效.Clear();
         战斗表现已提交资料目标数 = 0;
-        战斗表现阶段提示已确认 = false;
+        战斗表现阶段提示位置 = 0;
         战斗表现阶段提示正在等待 = false;
         战斗表现阶段提示等待格数 = 0;
         清除战斗效果纹理();
@@ -3322,14 +3330,17 @@ public sealed class 兼容引擎游戏 : Game
             return false;
         }
 
-        if (!战斗表现阶段提示已确认
-            && 当前战斗表现帧 >= 取得当前战斗表现阶段提示开始格()
-            && 取得当前战斗表现阶段提示() is not null)
+        var 当前阶段提示 = 取得当前战斗表现阶段提示();
+        if (当前阶段提示 is not null
+            && 当前战斗表现帧 >= 当前阶段提示.开始格)
         {
             if (!战斗表现阶段提示正在等待)
             {
                 战斗表现阶段提示正在等待 = true;
                 战斗表现阶段提示等待格数 = 0;
+                已显示战斗阻塞提示.Add(
+                    $"事件{战斗表现位置 + 1}/格{当前战斗表现帧}/"
+                    + $"{当前阶段提示.显示.类型}/{当前阶段提示.显示.文字}");
                 刷新战场画面();
             }
 
@@ -3344,7 +3355,7 @@ public sealed class 兼容引擎游戏 : Game
                 return true;
             }
 
-            战斗表现阶段提示已确认 = true;
+            战斗表现阶段提示位置 += 1;
             战斗表现阶段提示正在等待 = false;
             刷新战场画面();
         }
@@ -3362,7 +3373,7 @@ public sealed class 兼容引擎游戏 : Game
             战斗表现已播命中音效 = false;
             战斗表现已播副目标音效.Clear();
             战斗表现已提交资料目标数 = 0;
-            战斗表现阶段提示已确认 = false;
+            战斗表现阶段提示位置 = 0;
             战斗表现阶段提示正在等待 = false;
             战斗表现阶段提示等待格数 = 0;
             清除战斗效果纹理();
@@ -4158,47 +4169,134 @@ public sealed class 兼容引擎游戏 : Game
         };
     }
 
-    private string? 取得当前战斗表现阶段提示()
+    private 战斗表现阶段提示? 取得当前战斗表现阶段提示()
     {
-        if (当前战斗表现事件?.战斗台词 is { Length: > 0 } 战斗台词)
-        {
-            return 战斗台词;
-        }
-
-        if (资源库 is null
-            || 当前战斗表现事件 is not { 类型: 战斗表现事件类型.物品 } 事件
-            || 取得当前物品类型() != 84)
-        {
-            return null;
-        }
-
-        var 人物号 = 事件.目标.静态人物号;
-        var 姓名 = 人物号 >= 0 && 人物号 < 资源库.模组包.DATA.人物.Count
-            ? 资源库.模组包.DATA.人物[人物号].姓名
-            : $"人物{人物号}";
-        var 职业名 = 战场界面画面工厂.取得当前版本职业名称(事件.目标结算后.职业号);
-        return $"{姓名}的兵种提升为{职业名}！";
+        var 全部提示 = 建立当前战斗表现阶段提示();
+        return 战斗表现阶段提示位置 >= 0 && 战斗表现阶段提示位置 < 全部提示.Count
+            ? 全部提示[战斗表现阶段提示位置]
+            : null;
     }
 
-    private int 取得当前战斗表现阶段提示开始格() =>
-        当前战斗表现事件?.战斗台词 is { Length: > 0 }
-            ? 0
-            : 取得当前攻击阶段格数();
+    private List<战斗表现阶段提示> 建立当前战斗表现阶段提示()
+    {
+        if (资源库 is null || 当前战斗表现事件 is not { } 事件)
+        {
+            return [];
+        }
+
+        var 结果 = new List<战斗表现阶段提示>();
+        if (事件.战斗台词 is { Length: > 0 } 战斗台词)
+        {
+            结果.Add(new 战斗表现阶段提示(
+                0,
+                new 战斗阻塞提示显示状态(战斗台词, 事件.攻击者.静态人物号, true)));
+        }
+
+        if (事件.类型 == 战斗表现事件类型.物品 && 取得当前物品类型() == 84)
+        {
+            var 人物号 = 事件.目标.静态人物号;
+            var 姓名 = 取得战场人物名称(人物号);
+            var 职业名 = 战场界面画面工厂.取得当前版本职业名称(事件.目标结算后.职业号);
+            结果.Add(new 战斗表现阶段提示(
+                取得当前攻击阶段格数(),
+                new 战斗阻塞提示显示状态(
+                    $"{姓名}的兵种提升为{职业名}！",
+                    人物号,
+                    false)));
+        }
+
+        var 资料顺序 = 取得当前需要资料框的目标索引();
+        for (var 顺序位置 = 0; 顺序位置 < 资料顺序.Length; 顺序位置 += 1)
+        {
+            var 资料索引 = 资料顺序[顺序位置];
+            var (原单位, 新单位) = 取得战斗表现资料单位(事件, 资料索引);
+            var 开始格 = checked(
+                取得当前攻击阶段格数()
+                + (顺序位置 + 1) * 取得当前资料框格数());
+            添加装备升级提示(结果, 开始格, 原单位, 新单位, true);
+            添加装备升级提示(结果, 开始格, 原单位, 新单位, false);
+        }
+        return 结果;
+    }
+
+    private static (战场单位状态 原单位, 战场单位状态 新单位) 取得战斗表现资料单位(
+        战斗表现事件状态 事件,
+        int 资料索引)
+    {
+        if (资料索引 == 战场界面画面工厂.攻击者资料目标索引)
+        {
+            return (事件.攻击者, 事件.攻击者结算后 ?? 事件.攻击者);
+        }
+        if (资料索引 == 0)
+        {
+            return (事件.目标, 事件.目标结算后);
+        }
+        var 副目标 = 事件.副目标![资料索引 - 1];
+        return (副目标.目标, 副目标.目标结算后);
+    }
+
+    private void 添加装备升级提示(
+        List<战斗表现阶段提示> 结果,
+        int 开始格,
+        战场单位状态 原单位,
+        战场单位状态 新单位,
+        bool 是武器)
+    {
+        if (资源库 is null)
+        {
+            return;
+        }
+
+        var 物品号 = 是武器 ? 新单位.武器号 : 新单位.防具号;
+        var 原等级 = Math.Max(1, 是武器 ? 原单位.武器等级 : 原单位.防具等级);
+        var 新等级 = 是武器 ? 新单位.武器等级 : 新单位.防具等级;
+        if (物品号 < 0
+            || 物品号 >= 资源库.模组包.物品.Count
+            || 新等级 <= 原等级)
+        {
+            return;
+        }
+
+        var 物品 = 资源库.模组包.物品[物品号];
+        var 每级成长 = 物品.升级成长 == byte.MaxValue ? 0 : 物品.升级成长;
+        var 人物名称 = 取得战场人物名称(新单位.静态人物号);
+        for (var 等级 = 原等级 + 1; 等级 <= 新等级; 等级 += 1)
+        {
+            var 原能力 = checked(物品.初始能力 + Math.Max(0, 等级 - 2) * 每级成长);
+            var 新能力 = checked(物品.初始能力 + Math.Max(0, 等级 - 1) * 每级成长);
+            var 显示 = new 装备升级提示显示状态(
+                物品号,
+                物品.图标号,
+                物品.名称,
+                人物名称,
+                等级,
+                是武器 ? "外功" : "防御",
+                原能力,
+                新能力);
+            结果.Add(new 战斗表现阶段提示(
+                开始格,
+                new 战斗阻塞提示显示状态(
+                    $"{物品.名称}升到Lv {等级}",
+                    新单位.静态人物号,
+                    false,
+                    战斗阻塞提示类型.装备升级,
+                    显示)));
+        }
+    }
+
+    private string 取得战场人物名称(int 人物号) =>
+        资源库 is not null && 人物号 >= 0 && 人物号 < 资源库.模组包.DATA.人物.Count
+            ? 资源库.模组包.DATA.人物[人物号].姓名
+            : $"人物{人物号}";
 
     private 战斗阻塞提示显示状态? 建立当前战斗阻塞提示显示()
     {
         if (!战斗表现阶段提示正在等待
-            || 取得当前战斗表现阶段提示() is not { } 文字
-            || 当前战斗表现事件 is not { } 事件)
+            || 取得当前战斗表现阶段提示() is not { } 提示)
         {
             return null;
         }
-
-        var 是战斗台词 = 事件.战斗台词 is { Length: > 0 };
-        return new 战斗阻塞提示显示状态(
-            文字,
-            是战斗台词 ? 事件.攻击者.静态人物号 : 事件.目标.静态人物号,
-            是战斗台词);
+        return 提示.显示;
     }
 
     private void 播放当前剧本战场表现音效()
@@ -6256,6 +6354,22 @@ public sealed class 兼容引擎游戏 : Game
         画布.SaveAsPng(输出, 画布.Width, 画布.Height);
     }
 
+    private void 写截图(RenderTarget2D 画布, string 路径, 验收截图区域 区域)
+    {
+        var x = Math.Clamp(区域.X, 0, Math.Max(0, 画布.Width - 1));
+        var y = Math.Clamp(区域.Y, 0, Math.Max(0, 画布.Height - 1));
+        var 宽 = Math.Clamp(区域.宽, 1, 画布.Width - x);
+        var 高 = Math.Clamp(区域.高, 1, 画布.Height - y);
+        var 像素 = new Color[checked(宽 * 高)];
+        画布.GetData(0, new Rectangle(x, y, 宽, 高), 像素, 0, 像素.Length);
+        using var 裁剪画面 = new Texture2D(GraphicsDevice, 宽, 高, false, SurfaceFormat.Color);
+        裁剪画面.SetData(像素);
+        var 完整路径 = Path.GetFullPath(路径);
+        Directory.CreateDirectory(Path.GetDirectoryName(完整路径)!);
+        using var 输出 = File.Create(完整路径);
+        裁剪画面.SaveAsPng(输出, 宽, 高);
+    }
+
     private void 保存当前验收画面(RenderTarget2D 画布)
     {
         if (配置.验收画面截图目录 is null)
@@ -6308,7 +6422,7 @@ public sealed class 兼容引擎游戏 : Game
             + $"资料目标{取得当前资料目标索引()}/"
             + $"资料步{取得人物资料变化步()}/"
             + $"攻击加亮{取得当前攻击者加亮值()}/"
-            + $"阻塞提示{战斗表现阶段提示正在等待}:{取得当前战斗表现阶段提示()}/"
+            + $"阻塞提示{战斗表现阶段提示正在等待}:{取得当前战斗表现阶段提示()?.显示.文字}/"
             + $"物品格{(当前战斗表现事件?.类型 == 战斗表现事件类型.物品 ? 当前战斗表现帧 : -1)}/"
             + $"受击{受击反应}/变色{取得当前目标变色类型()}";
         var 唯一键 = $"战斗演出/{画面签名}";
@@ -6319,7 +6433,15 @@ public sealed class 兼容引擎游戏 : Game
 
         var 文件名 = $"演出{自动路线完成战斗演出次数 + 1:D2}_"
             + $"事件{战斗表现位置 + 1:D2}_格{当前战斗表现帧:D3}.png";
-        写截图(画布, Path.Combine(配置.验收战斗演出截图目录, 文件名));
+        var 路径 = Path.Combine(配置.验收战斗演出截图目录, 文件名);
+        if (配置.验收战斗演出截图区域 is { } 区域)
+        {
+            写截图(画布, 路径, 区域);
+        }
+        else
+        {
+            写截图(画布, 路径);
+        }
     }
 
     private void 写验收报告()
@@ -6462,6 +6584,7 @@ public sealed class 兼容引擎游戏 : Game
                 总数 = 配置.验收指定战斗动作?.Count ?? 0,
                 剩余 = 验收指定战斗动作队列.Count,
             },
+            已显示战斗阻塞提示 = 已显示战斗阻塞提示.ToArray(),
             稳定结局 = new
             {
                 失败已经稳定返回主菜单,

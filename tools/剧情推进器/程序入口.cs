@@ -35,6 +35,7 @@ internal static class 程序入口
             ? Path.Combine(输出目录, "战斗演出逐格画面")
             : null;
         var 指定战斗动作 = 读取指定战斗动作(args);
+        var 战斗截图区域 = 读取截图区域(args, "--战斗截图区域");
 
         Console.WriteLine($"[剧情推进] 起点：{(读取文本参数(args, "--启动读档") ?? "新游戏")}");
         Console.WriteLine($"[剧情推进] 终点：{停止条件.说明()}");
@@ -51,6 +52,7 @@ internal static class 程序入口
                 验收稳定后保存: true,
                 推进停止条件: 停止条件,
                 验收战斗演出截图目录: 战斗演出截图目录,
+                验收战斗演出截图区域: 战斗截图区域,
                 验收指定战斗动作: 指定战斗动作));
         游戏.Run();
 
@@ -121,6 +123,26 @@ internal static class 程序入口
 
         return JsonSerializer.Deserialize<玩家战斗动作[]>(File.ReadAllBytes(路径), 动作Json选项)
             ?? throw new InvalidDataException("动作文件没有可读取的动作数组。");
+    }
+
+    private static 验收截图区域? 读取截图区域(string[] args, string 名称)
+    {
+        var 文本 = 读取文本参数(args, 名称);
+        if (文本 is null)
+        {
+            return null;
+        }
+        var 部分 = 文本.Split(',', StringSplitOptions.TrimEntries);
+        if (部分.Length != 4
+            || !int.TryParse(部分[0], out var x)
+            || !int.TryParse(部分[1], out var y)
+            || !int.TryParse(部分[2], out var 宽)
+            || !int.TryParse(部分[3], out var 高)
+            || x < 0 || y < 0 || 宽 <= 0 || 高 <= 0)
+        {
+            throw new ArgumentException($"{名称}必须写成非负X,非负Y,正宽,正高，例如200,170,240,140。");
+        }
+        return new 验收截图区域(x, y, 宽, 高);
     }
 
     private static string 读取必填文本参数(string[] args, string 名称) =>

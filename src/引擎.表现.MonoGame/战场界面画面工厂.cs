@@ -49,10 +49,28 @@ public sealed record 战斗表现显示状态(
     IReadOnlyList<int> 显示副目标伤害数字,
     int 资料目标索引);
 
+public enum 战斗阻塞提示类型
+{
+    普通文字,
+    装备升级,
+}
+
+public sealed record 装备升级提示显示状态(
+    int 物品号,
+    int 图标号,
+    string 物品名称,
+    string 人物名称,
+    int 新等级,
+    string 能力名称,
+    int 原能力,
+    int 新能力);
+
 public sealed record 战斗阻塞提示显示状态(
     string 文字,
     int 人物号,
-    bool 显示人物头像);
+    bool 显示人物头像,
+    战斗阻塞提示类型 类型 = 战斗阻塞提示类型.普通文字,
+    装备升级提示显示状态? 装备升级 = null);
 
 public static class 战场界面画面工厂
 {
@@ -139,6 +157,12 @@ public static class 战场界面画面工厂
             return;
         }
 
+        if (提示 is { 类型: 战斗阻塞提示类型.装备升级, 装备升级: { } 装备升级 })
+        {
+            绘制装备升级提示(画笔, 状态, 视口, 资源库, 装备升级);
+            return;
+        }
+
         const int 边距 = 24;
         const int 头像倍数 = 2;
         const int 头像宽 = 64 * 头像倍数;
@@ -177,6 +201,69 @@ public static class 战场界面画面工厂
         画笔.DrawImage(头像, new DrawingRectangle(头像X, 头像Y, 头像宽, 头像高));
         画笔.InterpolationMode = 原插值;
         画笔.PixelOffsetMode = 原像素偏移;
+    }
+
+    private static void 绘制装备升级提示(
+        Graphics 画笔,
+        游戏状态 状态,
+        战场视口布局 视口,
+        模组表现资源库 资源库,
+        装备升级提示显示状态 提示)
+    {
+        // 原版0x4083C6固定使用240×96，并放在战场画布中央。
+        const int 宽 = 240;
+        const int 高 = 96;
+        var x = (视口.总画布宽 - 宽) / 2;
+        var y = (视口.总画布高 - 高) / 2;
+        var 框 = new DrawingRectangle(x, y, 宽, 高);
+
+        using var 背景 = new SolidBrush(DrawingColor.FromArgb(248, 240, 240, 232));
+        using var 外框 = new Pen(DrawingColor.FromArgb(255, 24, 24, 24), 2);
+        using var 内框 = new Pen(DrawingColor.FromArgb(255, 112, 112, 104), 1);
+        using var 正文字体 = new Font("SimSun", 14, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var 数值字体 = new Font("SimSun", 13, FontStyle.Bold, GraphicsUnit.Pixel);
+        画笔.FillRectangle(背景, 框);
+        画笔.DrawRectangle(外框, 框);
+        画笔.DrawRectangle(内框, x + 3, y + 3, 宽 - 6, 高 - 6);
+
+        var 调色板号 = 状态.战场.地图号;
+        using var 图标 = 转为位图(资源库.读取物品图标(提示.图标号, 调色板号));
+        var 原插值 = 画笔.InterpolationMode;
+        var 原像素偏移 = 画笔.PixelOffsetMode;
+        画笔.InterpolationMode = InterpolationMode.NearestNeighbor;
+        画笔.PixelOffsetMode = PixelOffsetMode.Half;
+        画笔.DrawImage(图标, new DrawingRectangle(x + 16, y + 16, 32, 32));
+        画笔.InterpolationMode = 原插值;
+        画笔.PixelOffsetMode = 原像素偏移;
+
+        TextRenderer.DrawText(
+            画笔,
+            $"{提示.物品名称}  Lv {提示.新等级}",
+            正文字体,
+            new DrawingRectangle(x + 56, y + 10, 168, 22),
+            DrawingColor.Black,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(
+            画笔,
+            $"{提示.人物名称}  装备中",
+            正文字体,
+            new DrawingRectangle(x + 56, y + 34, 168, 22),
+            DrawingColor.FromArgb(255, 48, 48, 48),
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(
+            画笔,
+            提示.能力名称,
+            数值字体,
+            new DrawingRectangle(x + 48, y + 68, 64, 18),
+            DrawingColor.Black,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(
+            画笔,
+            $"+{提示.原能力}  →  +{提示.新能力}",
+            数值字体,
+            new DrawingRectangle(x + 112, y + 68, 112, 18),
+            DrawingColor.FromArgb(255, 16, 96, 176),
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
     private static void 绘制战斗表现(
