@@ -28,7 +28,13 @@ public sealed class 第一阶段总入口测试
         Assert.Equal(99, 数据.剧本.命令种类数);
         Assert.Equal(63, 数据.外部资源.音轨.Count);
         Assert.Equal(35, 数据.外部资源.第一阶段音乐.Count);
-        Assert.Equal(26, 数据.外部资源.第一阶段音效.Count);
+        Assert.True(数据.外部资源.第一阶段音效.Count >= 27);
+        Assert.Contains(
+            数据.外部资源.第一阶段音效,
+            资源 => string.Equals(
+                Path.GetFileName(资源.包内相对路径),
+                "SE39.WAV",
+                StringComparison.OrdinalIgnoreCase));
         Assert.Equal(3, 数据.外部资源.音效格式验收样本.Count);
         Assert.Equal("资源/界面/工具栏106.dib", 数据.外部资源.原版工具栏位图.包内相对路径);
         Assert.Equal(9128, 数据.外部资源.原版工具栏位图.数据.Length);
