@@ -10,6 +10,39 @@ public static class 第一阶段单挑系统
 {
     public const uint 当前版本主角初始四能力 = 0x0F553232;
 
+    /// <summary>
+    /// 原版0x0043CBFA在正式单挑开始前为一方生成的动作序列。
+    /// 这组动作即使只用于演出，也会推进战斗共用随机种子，不能省略。
+    /// </summary>
+    internal static IReadOnlyList<int> 生成原版预演动作(byte 智力, 兼容随机数 随机)
+    {
+        ArgumentNullException.ThrowIfNull(随机);
+        var 动作数 = 智力 switch
+        {
+            < 40 => 3,
+            < 45 => 4,
+            _ => 5,
+        };
+        var 动作 = new int[动作数];
+        var 已接受特殊动作 = false;
+        for (var i = 0; i < 动作.Length;)
+        {
+            var 候选 = 随机.小于(14);
+            if (候选 >= 9)
+            {
+                if (已接受特殊动作)
+                {
+                    continue;
+                }
+                已接受特殊动作 = true;
+            }
+
+            动作[i] = 候选;
+            i += 1;
+        }
+        return 动作;
+    }
+
     public static 游戏状态 提交选择(游戏状态 状态, int 我方选择)
     {
         ArgumentNullException.ThrowIfNull(状态);

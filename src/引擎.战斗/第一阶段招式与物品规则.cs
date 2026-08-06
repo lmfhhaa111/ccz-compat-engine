@@ -337,10 +337,10 @@ public sealed class 第一阶段招式与物品规则
                     目标后续动画.Add(new 战斗目标效果动画状态(目标.记录号, 后续动画值));
                     break;
                 case 13:
-                    单位[位置] = 恢复HP(目标, 施法者, 随机);
+                    单位[位置] = 恢复HP(目标, 施法者, 招式号, 招式.MP消耗, 单位, 随机);
                     break;
                 case 14:
-                    单位[位置] = 目标 with { MP = Math.Min(取得MP上限(目标), 目标.MP + 20) };
+                    单位[位置] = 恢复MP(目标, 招式号, 招式.MP消耗, 随机);
                     break;
                 case 15:
                     单位[位置] = 清除异常状态(目标);
@@ -389,7 +389,13 @@ public sealed class 第一阶段招式与物品规则
                     单位[位置] = 执行玄武随机分支(目标, 随机);
                     break;
                 case 29:
-                    单位[位置] = 恢复HP(清除异常状态(目标), 施法者, 随机);
+                    单位[位置] = 恢复HP(
+                        清除异常状态(目标),
+                        施法者,
+                        0x43,
+                        0,
+                        单位,
+                        随机);
                     break;
                 case 30:
                     单位[位置] = 改变全部战斗能力档(目标, false);
@@ -1142,14 +1148,88 @@ public sealed class 第一阶段招式与物品规则
     private 战场单位状态 恢复HP(
         战场单位状态 目标,
         战场单位状态 施法者,
+        int 原版效果码,
+        int 固定恢复参数,
+        IReadOnlyList<战场单位状态> 全部单位,
         兼容随机数 随机)
     {
-        var 恢复 = 40 + 普通物理.计算有效能力(施法者, 战斗能力.内功) / 10;
-        if (普通物理.计算有效能力(目标, 战斗能力.重击) > 随机.小于(200))
+        var 恢复 = 计算原版招式恢复量(
+            checked((byte)原版效果码),
+            checked((uint)普通物理.计算有效能力(施法者, 战斗能力.内功, 全部单位)),
+            checked((uint)普通物理.计算有效能力(目标, 战斗能力.重击, 全部单位)),
+            checked((uint)目标.HP),
+            checked((uint)取得HP上限(目标)),
+            checked((byte)固定恢复参数),
+            跳过随机额外恢复: false,
+            随机);
+        return 目标 with { HP = checked(目标.HP + (int)恢复) };
+    }
+
+    private 战场单位状态 恢复MP(
+        战场单位状态 目标,
+        int 原版效果码,
+        int 固定恢复参数,
+        兼容随机数 随机)
+    {
+        var 恢复 = 计算原版招式恢复量(
+            checked((byte)原版效果码),
+            0,
+            0,
+            checked((uint)目标.MP),
+            checked((uint)取得MP上限(目标)),
+            checked((byte)固定恢复参数),
+            跳过随机额外恢复: false,
+            随机);
+        return 目标 with { MP = checked(目标.MP + (int)恢复) };
+    }
+
+    internal static uint 计算原版招式恢复量(
+        byte 效果码,
+        uint 施法者有效内功,
+        uint 目标有效重击,
+        uint 当前值,
+        uint 上限,
+        byte 固定恢复参数,
+        bool 跳过随机额外恢复,
+        兼容随机数 随机)
+    {
+        ArgumentNullException.ThrowIfNull(随机);
+
+        // 0x43C714的30项BYTE分派表：0x26..0x43被重映射到5种公式。
+        // 中间20个非恢复效果全部是分支4，不能擅自套治疗公式。
+        var 分支 = 效果码 switch
         {
-            恢复 += 5 + 随机.小于(6);
+            0x26 or 0x42 => 0,
+            0x27 or 0x29 => 1,
+            0x28 or 0x2A or 0x2B or 0x43 => 2,
+            0x2C or 0x2D => 3,
+            >= 0x2E and <= 0x41 => 4,
+            _ => 4,
+        };
+
+        uint 恢复量 = 分支 switch
+        {
+            0 => unchecked(上限 - 当前值),
+            1 => unchecked(40U + 施法者有效内功 / 10U),
+            2 => unchecked(70U + 施法者有效内功 / 2U),
+            3 => 固定恢复参数,
+            _ => 0,
+        };
+
+        if (分支 is 1 or 2 && !跳过随机额外恢复)
+        {
+            // 原版先抽rand(200)，只有目标有效重击严格大于结果时，
+            // 才继续抽rand(6)。第二次随机不能预取。
+            if (目标有效重击 > unchecked((uint)随机.小于(200)))
+            {
+                恢复量 = unchecked(恢复量 + (uint)随机.小于(6) + 5U);
+            }
         }
-        return 目标 with { HP = Math.Min(取得HP上限(目标), 目标.HP + 恢复) };
+
+        var 恢复后 = unchecked(当前值 + 恢复量);
+        return 恢复后 > 上限
+            ? unchecked(上限 - 当前值)
+            : 恢复量;
     }
 
     private 战场单位状态 执行六脉随机分支(

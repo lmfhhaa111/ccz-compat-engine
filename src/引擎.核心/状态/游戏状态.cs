@@ -294,7 +294,9 @@ public sealed record 单挑状态(
     int? 结果码,
     int 表现进度,
     long 已消耗随机序号,
-    int 模式 = 0);
+    int 模式 = 0,
+    IReadOnlyList<int>? 我方预生成动作 = null,
+    IReadOnlyList<int>? 敌方预生成动作 = null);
 
 public sealed record 战场状态(
     bool 进行中,

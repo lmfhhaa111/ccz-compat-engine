@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.数据.当前版本;
+using 引擎.战斗;
 
 namespace 引擎.剧本;
 
@@ -1257,9 +1258,27 @@ public sealed partial class 第一阶段EEX解释器
             throw new InvalidOperationException("单挑敌方HP是0，不能开始。");
         }
 
+        IReadOnlyList<int>? 我方预生成动作 = null;
+        IReadOnlyList<int>? 敌方预生成动作 = null;
+        var 新随机状态 = 状态.随机数;
+        if (模式 != 2)
+        {
+            // 原版0x0044811E严格按第一方、第二方的次序调用0x0043CBFA。
+            // 当前MOD的模式0虽然由后续剧本逐条播放动作，也不能跳过这里的共享随机消费。
+            var 随机 = new 兼容随机数(状态.随机数);
+            我方预生成动作 = 第一阶段单挑系统.生成原版预演动作(
+                模组.DATA.人物[我方人物号].智力,
+                随机);
+            敌方预生成动作 = 第一阶段单挑系统.生成原版预演动作(
+                模组.DATA.人物[敌方人物号].智力,
+                随机);
+            新随机状态 = 随机.导出("单挑动作序列准备");
+        }
+
         var 实例 = Guid.NewGuid();
         var 已更新 = 状态 with
         {
+            随机数 = 新随机状态,
             单挑 = 状态.单挑 with
             {
                 进行中 = true,
@@ -1280,8 +1299,10 @@ public sealed partial class 第一阶段EEX解释器
                 阶段 = "等待玩家选择",
                 结果码 = null,
                 表现进度 = 0,
-                已消耗随机序号 = 状态.随机数.随机消耗序号,
+                已消耗随机序号 = 新随机状态.随机消耗序号,
                 模式 = 模式,
+                我方预生成动作 = 我方预生成动作,
+                敌方预生成动作 = 敌方预生成动作,
             },
         };
 

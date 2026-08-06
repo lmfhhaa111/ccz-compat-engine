@@ -10,7 +10,14 @@ public sealed record 当前版本战斗常量(
     IReadOnlyList<当前版本人物五维修正> 人物初始五维修正,
     IReadOnlyList<当前版本人物绝技分配> 第一阶段人物绝技,
     IReadOnlyList<当前版本人物默认装备> 第一阶段人物默认装备,
-    IReadOnlyList<当前版本人物词条分配>? 当前版本人物词条 = null);
+    IReadOnlyList<当前版本人物词条分配>? 当前版本人物词条 = null)
+{
+    /// <summary>0x00505F74的低字节；当前解包映像的值为100。</summary>
+    public int 绝技SP费用 { get; init; } = 100;
+
+    /// <summary>0x004D2200的40项兵种系职业绝技原始编号表。</summary>
+    public IReadOnlyList<byte> 职业绝技号表 { get; init; } = [];
+}
 
 public sealed record 当前版本招式补充常量(
     int 招式号,
@@ -44,6 +51,14 @@ public sealed record 当前版本人物词条分配(
 public static class 当前版本战斗常量表
 {
     public const string 协议 = "当前版本战斗常量/5";
+
+    public static IReadOnlyList<byte> 职业绝技号表 { get; } =
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        7, 7, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 7, 0, 0, 5, 0, 0,
+    ];
 
     public static 当前版本战斗常量 建立()
     {
@@ -283,7 +298,11 @@ public static class 当前版本战斗常量表
                 new 当前版本人物词条分配(68, [6, 597, 2], 255, 32),
                 new 当前版本人物词条分配(71, [34, 26, 72], 255, 20),
                 new 当前版本人物词条分配(72, [30], 48, 1),
-            ]);
+            ])
+        {
+            绝技SP费用 = 100,
+            职业绝技号表 = 职业绝技号表,
+        };
     }
 }
 
