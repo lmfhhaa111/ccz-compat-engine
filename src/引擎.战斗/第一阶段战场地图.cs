@@ -57,6 +57,7 @@ public sealed record 第一阶段移动图(
     IReadOnlyDictionary<坐标, int> 到达代价,
     IReadOnlyDictionary<坐标, 坐标> 前一格,
     IReadOnlyList<坐标> 发现顺序,
+    IReadOnlyList<坐标> 全部发现顺序,
     IReadOnlySet<坐标> 可停留坐标)
 {
     public IReadOnlyList<坐标> 取得路径(坐标 起点, 坐标 终点)
@@ -125,6 +126,10 @@ public static class 第一阶段原生移动图
         Array.Fill(距离, -1);
         var 前一格 = new Dictionary<坐标, 坐标>();
         var 发现顺序 = new List<坐标> { 起点 };
+        // flag 8的敌方探测会在格子第一次写入距离图时立即返回单位。
+        // 被单位占住的格不能成为落点，所以不在“发现顺序”里；但它仍然
+        // 必须保留在这份完整顺序里，否则无法复刻AI最先发现了谁。
+        var 全部发现顺序 = new List<坐标> { 起点 };
         距离[起点.Y * 地图.宽 + 起点.X] = 0;
         for (var 当前代价 = 0; 当前代价 <= 移动预算; 当前代价 += 1)
         {
@@ -167,6 +172,7 @@ public static class 第一阶段原生移动图
 
                         距离[索引] = 当前代价 + 消耗;
                         前一格[目标] = 来源;
+                        全部发现顺序.Add(目标);
                         if (!不可停留.Contains(目标))
                         {
                             发现顺序.Add(目标);
@@ -193,6 +199,7 @@ public static class 第一阶段原生移动图
             到达,
             前一格,
             发现顺序,
+            全部发现顺序,
             发现顺序.ToHashSet());
     }
 }
