@@ -404,7 +404,8 @@ public sealed record 战斗表现事件状态(
     bool 使用死亡退场表现 = false,
     int 招式号 = -1,
     IReadOnlyList<战斗目标效果动画状态>? 招式目标后续动画 = null,
-    坐标? 招式表现中心 = null);
+    坐标? 招式表现中心 = null,
+    string? 战斗台词 = null);
 
 public enum 战场阵营
 {

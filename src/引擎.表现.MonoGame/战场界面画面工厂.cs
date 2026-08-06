@@ -49,6 +49,11 @@ public sealed record 战斗表现显示状态(
     IReadOnlyList<int> 显示副目标伤害数字,
     int 资料目标索引);
 
+public sealed record 战斗阻塞提示显示状态(
+    string 文字,
+    int 人物号,
+    bool 显示人物头像);
+
 public static class 战场界面画面工厂
 {
     public const int 攻击者资料目标索引 = -2;
@@ -93,7 +98,8 @@ public static class 战场界面画面工厂
         string? 战斗消息 = null,
         战场攻击预览显示状态? 攻击预览 = null,
         战场状态条设置? 状态条设置 = null,
-        战斗表现显示状态? 战斗表现 = null)
+        战斗表现显示状态? 战斗表现 = null,
+        战斗阻塞提示显示状态? 阻塞提示 = null)
     {
         using var 位图 = new Bitmap(
             视口.总画布宽,
@@ -117,7 +123,60 @@ public static class 战场界面画面工厂
             绘制光标人物资料(画笔, 状态, 视口, 资源库);
         }
         绘制胜负(画笔, 状态, 视口);
+        绘制阻塞提示(画笔, 状态, 视口, 资源库, 阻塞提示);
         return 转为画面(位图);
+    }
+
+    private static void 绘制阻塞提示(
+        Graphics 画笔,
+        游戏状态 状态,
+        战场视口布局 视口,
+        模组表现资源库 资源库,
+        战斗阻塞提示显示状态? 提示)
+    {
+        if (提示 is null)
+        {
+            return;
+        }
+
+        const int 边距 = 24;
+        const int 头像倍数 = 2;
+        const int 头像宽 = 64 * 头像倍数;
+        const int 头像高 = 80 * 头像倍数;
+        const int 文字框高 = 104;
+        var 头像X = 边距;
+        var 头像Y = Math.Max(战场视口布局.战斗顶部界面高, 视口.总画布高 - 头像高 - 边距);
+        var 文字框X = 提示.显示人物头像 ? 头像X + 头像宽 - 4 : 边距;
+        var 文字框Y = 视口.总画布高 - 文字框高 - 边距;
+        var 文字框宽 = Math.Max(240, 视口.总画布宽 - 文字框X - 边距);
+        var 文字框 = new DrawingRectangle(文字框X, 文字框Y, 文字框宽, 文字框高);
+
+        using var 背景 = new SolidBrush(DrawingColor.FromArgb(244, 248, 248, 248));
+        using var 边框 = new Pen(DrawingColor.FromArgb(255, 24, 24, 24), 2);
+        using var 字体 = new Font("SimSun", 18, FontStyle.Bold, GraphicsUnit.Pixel);
+        画笔.FillRectangle(背景, 文字框);
+        画笔.DrawRectangle(边框, 文字框);
+        TextRenderer.DrawText(
+            画笔,
+            提示.文字,
+            字体,
+            new DrawingRectangle(文字框.X + 22, 文字框.Y + 18, 文字框.Width - 44, 58),
+            DrawingColor.Black,
+            TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+
+        if (!提示.显示人物头像)
+        {
+            return;
+        }
+
+        using var 头像 = 转为位图(资源库.读取战斗人物头像(提示.人物号, 状态.战场.地图号));
+        var 原插值 = 画笔.InterpolationMode;
+        var 原像素偏移 = 画笔.PixelOffsetMode;
+        画笔.InterpolationMode = InterpolationMode.NearestNeighbor;
+        画笔.PixelOffsetMode = PixelOffsetMode.Half;
+        画笔.DrawImage(头像, new DrawingRectangle(头像X, 头像Y, 头像宽, 头像高));
+        画笔.InterpolationMode = 原插值;
+        画笔.PixelOffsetMode = 原像素偏移;
     }
 
     private static void 绘制战斗表现(
@@ -954,6 +1013,37 @@ public static class 战场界面画面工厂
 
     private static int 取得HP上限(战场单位状态 单位, 模组表现资源库 资源库)
         => new 当前版本特殊效果规则(资源库.模组包).计算最大HP(单位);
+
+    private static Bitmap 转为位图(已解码画面 画面)
+    {
+        var 位图 = new Bitmap(画面.宽, 画面.高, PixelFormat.Format32bppArgb);
+        var 区域 = new DrawingRectangle(0, 0, 画面.宽, 画面.高);
+        var 锁定 = 位图.LockBits(区域, ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            var 绝对步长 = Math.Abs(锁定.Stride);
+            var 字节 = new byte[checked(绝对步长 * 画面.高)];
+            for (var y = 0; y < 画面.高; y += 1)
+            {
+                var 目标Y = 锁定.Stride < 0 ? 画面.高 - 1 - y : y;
+                for (var x = 0; x < 画面.宽; x += 1)
+                {
+                    var 像素 = 画面.像素[y * 画面.宽 + x];
+                    var 位置 = 目标Y * 绝对步长 + x * 4;
+                    字节[位置] = 像素.蓝;
+                    字节[位置 + 1] = 像素.绿;
+                    字节[位置 + 2] = 像素.红;
+                    字节[位置 + 3] = 像素.透明度;
+                }
+            }
+            Marshal.Copy(字节, 0, 锁定.Scan0, 字节.Length);
+        }
+        finally
+        {
+            位图.UnlockBits(锁定);
+        }
+        return 位图;
+    }
 
     private static 已解码画面 转为画面(Bitmap 位图)
     {

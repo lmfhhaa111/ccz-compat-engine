@@ -178,6 +178,25 @@ public sealed class 模组表现资源库
         return 调色板[颜色号];
     }
 
+    public 已解码画面 读取战斗人物头像(int 人物号, int 地图号)
+    {
+        if (人物号 < 0 || 人物号 >= 模组包.DATA.人物.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(人物号));
+        }
+
+        var 头像号 = 模组包.DATA.人物[人物号].头像号;
+        var Face条目号 = 头像号 == 0 ? 0 : 头像号 + 7;
+        var 头像 = 取得资源("Face.e5", Face条目号);
+        var 调色板资源 = 取得资源("Spalet.e5", 地图号);
+        return 索引色画面解码器.解码普通画面(
+            读取整数属性(头像, "帧宽"),
+            读取整数属性(头像, "帧高"),
+            读取片段(头像, "帧像素"),
+            索引色画面解码器.解码调色板(读取片段(调色板资源, "B-R-G颜色")),
+            true);
+    }
+
     public 已解码画面 读取R背景(int 画面号)
     {
         var 背景 = 取得资源("MMAP.E5", 画面号);
