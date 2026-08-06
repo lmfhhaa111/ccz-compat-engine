@@ -234,17 +234,48 @@ public sealed class 第一阶段招式与物品规则
         var 未命中 = new List<int>();
         var 伤害 = new List<命名整数状态>();
         var 目标后续动画 = new List<战斗目标效果动画状态>();
+        var 实际结算目标位置 = new List<int>();
         var 最高人物经验候选 = 0;
         var 武器经验增量 = 0;
         var 吸收HP = 0;
         var 吸收MP = 0;
-        foreach (var 位置 in 目标位置)
+        IEnumerable<int> 枚举结算目标()
         {
+            if (补充.执行分派 != 26)
+            {
+                foreach (var 位置 in 目标位置)
+                {
+                    yield return 位置;
+                }
+                yield break;
+            }
+
+            // 原版0x00424E9E最多完成5次有效攻击。存活目标留在候选表里，
+            // 所以能连续命中同一个人；已经退场的目标被交换到末尾后删除。
+            var 候选 = 目标位置.ToList();
+            for (var 已完成 = 0; 已完成 < 5; 已完成 += 1)
+            {
+                var 位置 = 选择原版随机重复目标(
+                    候选,
+                    位置 => 单位[位置].参与战场,
+                    随机);
+                if (位置 is null)
+                {
+                    yield break;
+                }
+                yield return 位置.Value;
+            }
+        }
+
+        foreach (var 位置 in 枚举结算目标())
+        {
+            实际结算目标位置.Add(位置);
             var 目标 = 单位[位置];
             武器经验增量 = Math.Max(
                 武器经验增量,
                 计算招式武器经验(施法者, 目标, 招式.效果类别));
-            var 需要攻击命中 = 补充.执行分派 is <= 11 or 26 or 27 or 30 or 34;
+            // 0x00424E9E选中有效候选后直接进入0x43C00F，不走普通招式命中表。
+            var 需要攻击命中 = 补充.执行分派 is <= 11 or 27 or 30 or 34;
             var 本次命中 = true;
             if (需要攻击命中)
             {
@@ -507,7 +538,7 @@ public sealed class 第一阶段招式与物品规则
         return new 第一阶段招式结算(
             招式号,
             实际MP消耗,
-            目标位置.Select(位置 => 单位[位置].记录号).ToArray(),
+            实际结算目标位置.Select(位置 => 单位[位置].记录号).ToArray(),
             命中,
             未命中,
             伤害,
@@ -1073,6 +1104,31 @@ public sealed class 第一阶段招式与物品规则
             }
         }
         return [.. 结果];
+    }
+
+    internal static int? 选择原版随机重复目标(
+        List<int> 候选,
+        Func<int, bool> 当前有效,
+        兼容随机数 随机)
+    {
+        ArgumentNullException.ThrowIfNull(候选);
+        ArgumentNullException.ThrowIfNull(当前有效);
+        ArgumentNullException.ThrowIfNull(随机);
+        while (候选.Count > 0)
+        {
+            // 兼容随机数.小于(1)返回0且不推进种子，保持0x47FB13的边界。
+            var 候选位置 = 随机.小于(候选.Count);
+            var 目标位置 = 候选[候选位置];
+            if (当前有效(目标位置))
+            {
+                return 目标位置;
+            }
+
+            var 末项位置 = 候选.Count - 1;
+            候选[候选位置] = 候选[末项位置];
+            候选.RemoveAt(末项位置);
+        }
+        return null;
     }
 
     private 当前版本招式补充常量 取得招式补充(int 招式号) =>
