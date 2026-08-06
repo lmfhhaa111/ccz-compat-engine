@@ -177,16 +177,20 @@ public static class 战场界面画面工厂
         var 框X = 格X + 格宽 / 2 < 视口.总画布宽 / 2
             ? 视口.总画布宽 - 框宽 - 8
             : 8;
-        var 框Y = 格Y + 格宽 / 2 < 视口.总画布高 / 2
-            ? 视口.总画布高 - 框高 - 8
-            : 8;
+        var 战场顶部Y = 视口.画布Y + 8;
+        var 战场底部Y = Math.Max(
+            战场顶部Y,
+            Math.Min(视口.总画布高, 视口.画布Y + 视口.画布高) - 框高 - 8);
+        var 框Y = 格Y + 格宽 / 2 < 视口.画布Y + 视口.画布高 / 2
+            ? 战场底部Y
+            : 战场顶部Y;
         var (攻击X, 攻击Y, 攻击宽, 攻击高) = 视口.地图格转画布矩形(事件.攻击者.坐标);
         var 攻击框 = new DrawingRectangle(攻击X, 攻击Y, 攻击宽, 攻击高);
         if (new DrawingRectangle(框X, 框Y, 框宽, 框高).IntersectsWith(攻击框))
         {
-            框Y = 框Y == 8
-                ? Math.Max(8, 视口.总画布高 - 框高 - 8)
-                : 8;
+            框Y = 框Y == 战场顶部Y
+                ? 战场底部Y
+                : 战场顶部Y;
         }
         var 框 = new DrawingRectangle(框X, 框Y, 框宽, 框高);
         using var 背景 = new SolidBrush(DrawingColor.FromArgb(190, 0, 0, 24));
