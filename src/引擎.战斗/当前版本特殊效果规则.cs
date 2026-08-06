@@ -19,7 +19,10 @@ public sealed class 当前版本特殊效果规则
         常量 = 模组.读取已核对Json<当前版本战斗常量>("数据/当前版本战斗常量.json");
     }
 
-    public int 取得人物或职业词条值(战场单位状态 单位, int 词条号)
+    public int 取得人物或职业词条值(
+        战场单位状态 单位,
+        int 词条号,
+        int 合并模式 = 1)
     {
         var 分配 = 常量.当前版本人物词条?.SingleOrDefault(项 => 项.词条号 == 词条号);
         if (分配 is null)
@@ -27,14 +30,25 @@ public sealed class 当前版本特殊效果规则
             return 0;
         }
 
-        return 分配.人物号.Contains(单位.静态人物号) || 分配.职业号 == 单位.职业号
-            ? 分配.效果值
-            : 0;
+        var 职业值 = 分配.职业号 == 单位.职业号 ? 分配.效果值 : 0;
+        var 人物值 = 分配.人物号.Contains(单位.静态人物号) ? 分配.效果值 : 0;
+        return checked((int)合并原版规则值((uint)职业值, (uint)人物值, 合并模式));
     }
 
-    public int 取得装备效果值(战场单位状态 单位, int 装备效果号)
+    public int 取得装备效果值(
+        战场单位状态 单位,
+        int 装备效果号,
+        int 合并模式 = 1,
+        int 取值模式 = 0)
     {
-        return 取得各槽装备效果值(单位, 装备效果号).DefaultIfEmpty(0).Max();
+        uint 结果 = 0;
+        foreach (var (槽位号, 原值) in 取得各槽装备效果值及槽位(单位, 装备效果号))
+        {
+            var 当前值 = 取值模式 == 0 ? (uint)原值 : 100U;
+            结果 = 合并原版装备槽值(结果, 当前值, 合并模式, 槽位号);
+        }
+
+        return checked((int)结果);
     }
 
     public int 计算最大HP(战场单位状态 单位)
@@ -57,15 +71,22 @@ public sealed class 当前版本特殊效果规则
         return Math.Min(byte.MaxValue, 基础 + 加成);
     }
 
-    private IEnumerable<int> 取得各槽装备效果值(战场单位状态 单位, int 装备效果号)
+    private IEnumerable<int> 取得各槽装备效果值(战场单位状态 单位, int 装备效果号) =>
+        取得各槽装备效果值及槽位(单位, 装备效果号).Select(项 => 项.效果值);
+
+    private IEnumerable<(int 槽位号, int 效果值)> 取得各槽装备效果值及槽位(
+        战场单位状态 单位,
+        int 装备效果号)
     {
-        foreach (var (物品号, 等级) in new[]
-                 {
-                     (单位.武器号, 单位.武器等级),
-                     (单位.防具号, 单位.防具等级),
-                     (单位.辅助号, 单位.辅助等级),
-                 })
+        var 槽位 = new[]
         {
+            (单位.武器号, 单位.武器等级),
+            (单位.防具号, 单位.防具等级),
+            (单位.辅助号, 单位.辅助等级),
+        };
+        for (var 槽位号 = 0; 槽位号 < 槽位.Length; 槽位号++)
+        {
+            var (物品号, 等级) = 槽位[槽位号];
             if (物品号 < 0 || 物品号 >= 模组.物品.Count)
             {
                 continue;
@@ -95,15 +116,50 @@ public sealed class 当前版本特殊效果规则
                     : !是专用宝物 && 等级 >= 7
                         ? 原效果值 * 3 / 2
                         : 原效果值;
-                yield return 效果值;
+                yield return (槽位号, 效果值);
             }
         }
     }
 
-    public int 取得合并效果值(战场单位状态 单位, int 人物词条号, int 装备效果号) =>
-        Math.Max(
-            取得人物或职业词条值(单位, 人物词条号),
-            取得装备效果值(单位, 装备效果号));
+    public int 取得合并效果值(
+        战场单位状态 单位,
+        int 人物词条号,
+        int 装备效果号,
+        int 合并模式 = 1,
+        int 装备取值模式 = 0)
+    {
+        var 人物职业值 = (uint)取得人物或职业词条值(单位, 人物词条号, 合并模式);
+        var 装备值 = (uint)取得装备效果值(单位, 装备效果号, 合并模式, 装备取值模式);
+        var 右值 = 合并模式 == 2 && 人物职业值 == 0 ? 装备值 : 人物职业值;
+        return checked((int)合并原版规则值(装备值, 右值, 合并模式));
+    }
+
+    internal static uint 合并原版规则值(uint 左值, uint 右值, int 合并模式) =>
+        合并模式 switch
+        {
+            0 => unchecked(左值 + 右值),
+            1 => 左值 >= 右值 ? 左值 : 右值,
+            3 => 左值 | 右值,
+            _ => (左值 & 0xFF) == 7 ? 左值 : 右值,
+        };
+
+    internal static uint 合并原版装备槽值(
+        uint 已合并,
+        uint 当前值,
+        int 合并模式,
+        int 槽位号)
+    {
+        var 结果 = 合并模式 switch
+        {
+            0 or 1 => unchecked(已合并 + 当前值),
+            2 => 已合并 == 7 ? 已合并 : 当前值,
+            3 => 已合并 | 当前值,
+            4 => 当前值,
+            >= 5 => 合并模式 - 5 == 槽位号 || 已合并 == 0 ? 当前值 : 已合并,
+            _ => 已合并,
+        };
+        return Math.Min(0xFFU, 结果);
+    }
 
     public int 取得装备效果位并集(战场单位状态 单位, int 装备效果号) =>
         取得各槽装备效果值(单位, 装备效果号)
