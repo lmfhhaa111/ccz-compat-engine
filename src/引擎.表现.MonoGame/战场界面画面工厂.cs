@@ -77,7 +77,13 @@ public sealed record 战斗阻塞提示显示状态(
     bool 显示人物头像,
     战斗阻塞提示类型 类型 = 战斗阻塞提示类型.普通文字,
     装备升级提示显示状态? 装备升级 = null,
-    int 战场记录号 = -1);
+    int 战场记录号 = -1,
+    坐标? 说话人物坐标 = null,
+    bool 头像在左 = true);
+
+public sealed record 战斗台词布局(
+    DrawingRectangle 头像框,
+    DrawingRectangle 文字框);
 
 public static class 战场界面画面工厂
 {
@@ -100,6 +106,42 @@ public static class 战场界面画面工厂
         职业号 >= 0 && 职业号 < 当前版本职业名称.Length
             ? 当前版本职业名称[职业号]
             : $"职业{职业号}";
+
+    public static 战斗台词布局 计算原版战斗台词布局(
+        战场视口布局 视口,
+        坐标 说话人物坐标,
+        bool 头像在左)
+    {
+        const int 边距 = 24;
+        const int 头像宽 = 128;
+        const int 头像高 = 160;
+        const int 文字框高 = 104;
+        const int 交叠 = 4;
+        var (_, 人物Y, _, 人物高) = 视口.地图格转画布矩形(说话人物坐标);
+        var 放在上方 = 人物Y + 人物高 / 2 > (视口.画布Y + 视口.画布高 / 2);
+        var 头像Y = 放在上方
+            ? 视口.画布Y + 边距
+            : 视口.总画布高 - 头像高 - 边距;
+        var 文字框Y = 放在上方
+            ? 头像Y
+            : 视口.总画布高 - 文字框高 - 边距;
+        var 头像X = 头像在左
+            ? 边距
+            : 视口.总画布宽 - 头像宽 - 边距;
+        var 文字框X = 头像在左
+            ? 头像X + 头像宽 - 交叠
+            : 边距;
+        var 文字框右 = 头像在左
+            ? 视口.总画布宽 - 边距
+            : 头像X + 交叠;
+        return new 战斗台词布局(
+            new DrawingRectangle(头像X, 头像Y, 头像宽, 头像高),
+            new DrawingRectangle(
+                文字框X,
+                文字框Y,
+                Math.Max(240, 文字框右 - 文字框X),
+                文字框高));
+    }
     private static readonly string[] 当前版本地形名称 =
     [
         "平原", "草原", "树林", "荒地", "山地", "岩山", "山崖", "雪原", "桥梁", "浅滩",
@@ -179,16 +221,21 @@ public static class 战场界面画面工厂
         }
 
         const int 边距 = 24;
-        const int 头像倍数 = 2;
-        const int 头像宽 = 64 * 头像倍数;
-        const int 头像高 = 80 * 头像倍数;
-        const int 文字框高 = 104;
-        var 头像X = 边距;
-        var 头像Y = Math.Max(战场视口布局.战斗顶部界面高, 视口.总画布高 - 头像高 - 边距);
-        var 文字框X = 提示.显示人物头像 ? 头像X + 头像宽 - 4 : 边距;
-        var 文字框Y = 视口.总画布高 - 文字框高 - 边距;
-        var 文字框宽 = Math.Max(240, 视口.总画布宽 - 文字框X - 边距);
-        var 文字框 = new DrawingRectangle(文字框X, 文字框Y, 文字框宽, 文字框高);
+        var 布局 = 提示.显示人物头像 && 提示.说话人物坐标 is { } 说话人物坐标
+            ? 计算原版战斗台词布局(视口, 说话人物坐标, 提示.头像在左)
+            : new 战斗台词布局(
+                new DrawingRectangle(
+                    边距,
+                    Math.Max(战场视口布局.战斗顶部界面高, 视口.总画布高 - 160 - 边距),
+                    128,
+                    160),
+                new DrawingRectangle(
+                    提示.显示人物头像 ? 148 : 边距,
+                    视口.总画布高 - 104 - 边距,
+                    Math.Max(240, 视口.总画布宽 - (提示.显示人物头像 ? 148 : 边距) - 边距),
+                    104));
+        var 头像框 = 布局.头像框;
+        var 文字框 = 布局.文字框;
 
         using var 背景 = new SolidBrush(DrawingColor.FromArgb(244, 248, 248, 248));
         using var 边框 = new Pen(DrawingColor.FromArgb(255, 24, 24, 24), 2);
@@ -213,7 +260,7 @@ public static class 战场界面画面工厂
         var 原像素偏移 = 画笔.PixelOffsetMode;
         画笔.InterpolationMode = InterpolationMode.NearestNeighbor;
         画笔.PixelOffsetMode = PixelOffsetMode.Half;
-        画笔.DrawImage(头像, new DrawingRectangle(头像X, 头像Y, 头像宽, 头像高));
+        画笔.DrawImage(头像, 头像框);
         画笔.InterpolationMode = 原插值;
         画笔.PixelOffsetMode = 原像素偏移;
     }

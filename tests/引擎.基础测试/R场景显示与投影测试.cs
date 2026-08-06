@@ -46,6 +46,33 @@ public sealed class R场景显示与投影测试
     }
 
     [Theory]
+    [InlineData(7, 14, true, 24, 92, 148, 92)]
+    [InlineData(7, 2, true, 24, 1036, 148, 1092)]
+    [InlineData(7, 14, false, 712, 92, 24, 92)]
+    [InlineData(7, 2, false, 712, 1036, 24, 1092)]
+    public void 战斗台词按人物上下位置和左右方向避让说话人(
+        int 人物X,
+        int 人物Y,
+        bool 头像在左,
+        int 头像X,
+        int 头像Y,
+        int 文字框X,
+        int 文字框Y)
+    {
+        var 视口 = 战场视口布局.原尺寸完整显示(18, 24);
+
+        var 布局 = 战场界面画面工厂.计算原版战斗台词布局(
+            视口,
+            new 坐标(人物X, 人物Y),
+            头像在左);
+
+        Assert.Equal((头像X, 头像Y, 128, 160),
+            (布局.头像框.X, 布局.头像框.Y, 布局.头像框.Width, 布局.头像框.Height));
+        Assert.Equal((文字框X, 文字框Y, 104),
+            (布局.文字框.X, 布局.文字框.Y, 布局.文字框.Height));
+    }
+
+    [Theory]
     [InlineData(30, 10, 0, 68, 1440, 480, 1440, 548)]
     [InlineData(10, 30, 80, 68, 480, 1440, 640, 1508)]
     public void 不同宽高的关卡都按原尺寸扩大画布完整显示(
