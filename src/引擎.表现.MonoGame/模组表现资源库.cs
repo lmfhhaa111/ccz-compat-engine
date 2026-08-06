@@ -3,11 +3,53 @@ using System.Security.Cryptography;
 using 引擎.核心.模组;
 using 引擎.数据.当前版本;
 using 引擎.数据.模组包;
+using 引擎.数据.原始格式;
 
 namespace 引擎.表现.MonoGame;
 
+public sealed record 战斗效果动画定义(
+    int 动画值,
+    string 来源文件,
+    int 条目号,
+    int 播放记录数,
+    int 主画面层数,
+    int 辅助遮罩层数,
+    int 内置调色板数,
+    uint 每步间隔毫秒,
+    int 帧宽,
+    int 帧高,
+    uint 整段事件号,
+    IReadOnlyList<E5动画播放记录> 播放记录);
+
+public static class 当前版本招式动画声音规则
+{
+    public static bool 当前记录需要播放(int 记录号, uint 本步事件号)
+    {
+        var 低字节 = (int)(本步事件号 & 0xFF);
+        return 记录号 == 0 ? 低字节 != 2 : 低字节 == 3;
+    }
+
+    public static int 取得音效号(uint 整段事件号) =>
+        100 + (int)(整段事件号 & 0xFF);
+}
+
+internal sealed record E5动画播放元数据(
+    int 编号,
+    int 播放记录数,
+    int 主画面层数,
+    int 辅助遮罩层数,
+    int 内置调色板数,
+    uint 每步间隔毫秒,
+    int 帧宽,
+    int 帧高,
+    uint 整段音效或事件号,
+    IReadOnlyList<E5动画播放记录> 播放记录);
+
 public sealed class 模组表现资源库
 {
+    private readonly List<E5动画播放元数据> Meff动画;
+    private readonly List<E5动画播放元数据> Mcall动画;
+
     public 模组表现资源库(string 模组包目录)
     {
         模组包 = 只读模组包.打开(模组包目录);
@@ -34,6 +76,15 @@ public sealed class 模组表现资源库
             || S人物显示.人物S特殊形象号.Count != 1024)
         {
             throw new InvalidDataException("当前版本S人物显示规则不完整。");
+        }
+
+        Meff动画 = 模组包.读取已核对Json<List<E5动画播放元数据>>(
+            "数据/动画/Meff.json");
+        Mcall动画 = 模组包.读取已核对Json<List<E5动画播放元数据>>(
+            "数据/动画/Mcall.json");
+        if (Meff动画.Count != 60 || Mcall动画.Count != 9)
+        {
+            throw new InvalidDataException("当前版本Meff或Mcall动画元数据不完整。");
         }
     }
 
@@ -362,6 +413,182 @@ public sealed class 模组表现资源库
             当前层,
             索引色画面解码器.解码调色板(调色板字节, 使用内置调色板),
             true);
+    }
+
+    public 战斗效果动画定义 取得战斗效果动画(int 动画值)
+    {
+        E5动画播放元数据 元数据;
+        string 来源文件;
+        int 条目号;
+        if (动画值 is >= 0 and <= 59)
+        {
+            元数据 = Meff动画[动画值];
+            来源文件 = "Meff.e5";
+            条目号 = 动画值;
+        }
+        else if (动画值 is >= 100 and <= 108)
+        {
+            条目号 = 动画值 - 100;
+            元数据 = Mcall动画[条目号];
+            来源文件 = $"Mcall{条目号:D2}.e5";
+        }
+        else
+        {
+            throw new InvalidDataException($"动画值{动画值}没有对应的Meff或Mcall资源。");
+        }
+
+        if (元数据.编号 != 条目号
+            || 元数据.播放记录数 != 元数据.播放记录.Count
+            || 元数据.每步间隔毫秒 == 0
+            || 元数据.每步间隔毫秒 % 50 != 0)
+        {
+            throw new InvalidDataException($"动画值{动画值}的播放元数据不完整。");
+        }
+
+        return new 战斗效果动画定义(
+            动画值,
+            来源文件,
+            条目号,
+            元数据.播放记录数,
+            元数据.主画面层数,
+            元数据.辅助遮罩层数,
+            元数据.内置调色板数,
+            元数据.每步间隔毫秒,
+            元数据.帧宽,
+            元数据.帧高,
+            元数据.整段音效或事件号,
+            元数据.播放记录);
+    }
+
+    public 已解码画面 读取战斗效果帧(
+        战斗效果动画定义 动画,
+        E5动画播放记录 记录,
+        int 战场调色板号)
+    {
+        var 主画面 = 读取动画主画面(
+            动画.来源文件,
+            动画.条目号,
+            记录.主画面层号,
+            战场调色板号);
+        if (记录.使用遮罩混合)
+        {
+            if (记录.辅助遮罩层号 >= 动画.辅助遮罩层数)
+            {
+                throw new InvalidDataException(
+                    $"动画值{动画.动画值}引用了不存在的辅助遮罩{记录.辅助遮罩层号}。");
+            }
+
+            var 资源 = 取得资源(动画.来源文件, 动画.条目号);
+            var 全部遮罩 = 读取片段(资源, "辅助遮罩");
+            var 单层字节数 = checked(动画.帧宽 * 动画.帧高);
+            var 遮罩 = 全部遮罩.AsSpan(
+                记录.辅助遮罩层号 * 单层字节数,
+                单层字节数);
+            return 应用独立遮罩混合(主画面, 遮罩, 记录.混合强度);
+        }
+
+        return 应用无独立遮罩混合(主画面, 记录.辅助遮罩层号, 记录.混合强度);
+    }
+
+    private static 已解码画面 应用无独立遮罩混合(
+        已解码画面 主画面,
+        int 混合基数,
+        int 混合强度)
+    {
+        if (混合基数 == 16 && 混合强度 == 16)
+        {
+            return 主画面;
+        }
+
+        var 像素 = new 像素颜色[主画面.像素.Count];
+        for (var i = 0; i < 像素.Length; i += 1)
+        {
+            var 当前 = 主画面.像素[i];
+            if (当前.透明度 == 0)
+            {
+                像素[i] = 当前;
+                continue;
+            }
+
+            var 平均四位亮度 = (当前.红 / 16 + 当前.绿 / 16 + 当前.蓝 / 16) / 3;
+            var 背景权重 = Math.Clamp(
+                ((256 - 混合强度 * 平均四位亮度) * 混合基数) >> 4,
+                0,
+                256);
+            var 源透明度 = 256 - 背景权重;
+            if (源透明度 <= 0)
+            {
+                像素[i] = 当前 with { 透明度 = 0 };
+                continue;
+            }
+
+            var 主图权重 = 256 - (((16 - 混合强度) * 背景权重) >> 4);
+            byte 调整(byte 分量) => (byte)Math.Clamp(
+                分量 * 主图权重 / 源透明度,
+                0,
+                255);
+            像素[i] = new 像素颜色(
+                调整(当前.红),
+                调整(当前.绿),
+                调整(当前.蓝),
+                (byte)Math.Clamp(源透明度 * 255 / 256, 0, 255));
+        }
+
+        return new 已解码画面(主画面.宽, 主画面.高, 像素);
+    }
+
+    private static 已解码画面 应用独立遮罩混合(
+        已解码画面 主画面,
+        ReadOnlySpan<byte> 遮罩,
+        int 混合强度)
+    {
+        if (遮罩.Length != 主画面.像素.Count)
+        {
+            throw new InvalidDataException("招式动画辅助遮罩与主画面尺寸不同。");
+        }
+
+        var 像素 = new 像素颜色[主画面.像素.Count];
+        for (var i = 0; i < 像素.Length; i += 1)
+        {
+            var 当前 = 主画面.像素[i];
+            if (当前.透明度 == 0)
+            {
+                像素[i] = 当前;
+                continue;
+            }
+
+            var 遮罩值 = 遮罩[i];
+            if (遮罩值 == byte.MaxValue)
+            {
+                像素[i] = 当前;
+                continue;
+            }
+
+            var 平均四位亮度 = (当前.红 / 16 + 当前.绿 / 16 + 当前.蓝 / 16) / 3;
+            var 背景权重 = Math.Clamp(
+                ((256 - 混合强度 * 平均四位亮度) * (256 - 遮罩值)) >> 8,
+                0,
+                256);
+            var 源透明度 = 256 - 背景权重;
+            if (源透明度 <= 0)
+            {
+                像素[i] = new 像素颜色(当前.红, 当前.绿, 当前.蓝, 0);
+                continue;
+            }
+
+            var 主图权重 = 256 - (((16 - 混合强度) * 背景权重) >> 4);
+            byte 调整(byte 分量) => (byte)Math.Clamp(
+                分量 * 主图权重 / 源透明度,
+                0,
+                255);
+            像素[i] = new 像素颜色(
+                调整(当前.红),
+                调整(当前.绿),
+                调整(当前.蓝),
+                (byte)Math.Clamp(源透明度 * 255 / 256, 0, 255));
+        }
+
+        return new 已解码画面(主画面.宽, 主画面.高, 像素);
     }
 
     public 已解码画面 读取归档Font字模(int 字模号)

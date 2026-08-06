@@ -350,7 +350,8 @@ public sealed class MonoGame运行外壳测试
         菜单.打开(游戏内菜单页.保存进度);
         var 工具栏 = new 已解码画面(192, 28, new 像素颜色[192 * 28]);
 
-        var 画面 = 游戏内菜单画面工厂.建立(null, null, null, 工具栏, false, false, false, 菜单);
+        var 画面 = 游戏内菜单画面工厂.建立(
+            null, null, null, 工具栏, false, false, false, false, 菜单);
 
         Assert.Equal((640, 480), (画面.宽, 画面.高));
         Assert.True(画面.像素[60 * 640 + 25].透明度 > 0);
@@ -364,7 +365,8 @@ public sealed class MonoGame运行外壳测试
         var 工具栏 = new 已解码画面(192, 28, 红色像素);
         var 菜单 = new 游戏内菜单状态();
 
-        var 画面 = 游戏内菜单画面工厂.建立(null, null, null, 工具栏, true, false, true, 菜单);
+        var 画面 = 游戏内菜单画面工厂.建立(
+            null, null, null, 工具栏, true, false, true, false, 菜单);
         var 保存框 = 游戏内菜单状态.工具栏按钮[1];
         var 读档框 = 游戏内菜单状态.工具栏按钮[2];
         var 保存像素 = 画面.像素[(保存框.Y + 8) * 640 + 保存框.X + 8];
@@ -389,6 +391,21 @@ public sealed class MonoGame运行外壳测试
     public void 音效文件名按原编号规则换算(string 文件名, int 预期)
     {
         Assert.Equal(预期, 音频播放服务.从音效文件名取编号(文件名));
+    }
+
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(0, 2, false)]
+    [InlineData(0, 3, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(1, 2, false)]
+    [InlineData(1, 3, true)]
+    public void 招式动画声音按原记录事件触发(int 记录号, uint 本步事件号, bool 预期)
+    {
+        Assert.Equal(
+            预期,
+            当前版本招式动画声音规则.当前记录需要播放(记录号, 本步事件号));
+        Assert.Equal(104, 当前版本招式动画声音规则.取得音效号(0xABCD0004));
     }
 
     [Fact]
@@ -545,9 +562,55 @@ public sealed class MonoGame运行外壳测试
         Assert.Equal((16, 16), (字模.宽, 字模.高));
         Assert.Equal((640, 400), (标题.宽, 标题.高));
         Assert.Equal(35, 资源.音频视频.第一阶段音乐.Count);
-        Assert.Equal(26, 资源.音频视频.第一阶段音效.Count);
+        Assert.True(资源.音频视频.第一阶段音效.Count >= 30);
         Assert.Equal(3, 资源.音频视频.音效格式验收样本.Count);
         Assert.Equal("资源/视频/logo.avi", 资源.音频视频.片头视频.包内相对路径);
+
+        foreach (var 动画值 in new[] { 3, 4, 24 })
+        {
+            var 动画 = 资源.取得战斗效果动画(动画值);
+            Assert.Equal(动画.播放记录数, 动画.播放记录.Count);
+            Assert.True(动画.每步间隔毫秒 is 50 or 100);
+            var 第一帧 = 资源.读取战斗效果帧(动画, 动画.播放记录[0], 0);
+            Assert.Equal((动画.帧宽, 动画.帧高), (第一帧.宽, 第一帧.高));
+            Assert.Contains(第一帧.像素, 像素 => 像素.透明度 > 0);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 当前七十四项招式引用的Meff和Mcall都能读取代表帧()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径) || !Directory.Exists(路径))
+        {
+            return;
+        }
+
+        var 资源 = new 模组表现资源库(路径);
+        var 动画值 = Enumerable.Range(0, 当前版本招式动画表.数量)
+            .Select(当前版本招式动画表.取得)
+            .Where(值 => 值 != 0xFF)
+            .Distinct()
+            .Order()
+            .ToArray();
+        Assert.NotEmpty(动画值);
+        var 已导入音效号 = 资源.音频视频.第一阶段音效
+            .Select(项 => 音频播放服务.从音效文件名取编号(Path.GetFileName(项.包内相对路径)))
+            .ToHashSet();
+        foreach (var 值 in 动画值)
+        {
+            var 动画 = 资源.取得战斗效果动画(值);
+            Assert.Contains(100 + (int)(动画.整段事件号 & 0xFF), 已导入音效号);
+            var 有可见画面 = false;
+            foreach (var 记录 in 动画.播放记录)
+            {
+                var 画面 = 资源.读取战斗效果帧(动画, 记录, 0);
+                Assert.Equal((动画.帧宽, 动画.帧高), (画面.宽, 画面.高));
+                有可见画面 |= 画面.像素.Any(像素 => 像素.透明度 > 0);
+            }
+            Assert.True(有可见画面, $"动画值{值}整段没有任何可见像素。");
+        }
     }
 
     private static 输入边沿事件 输入(

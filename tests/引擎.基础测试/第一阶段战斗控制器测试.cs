@@ -3,11 +3,78 @@ using 引擎.核心.状态;
 using 引擎.剧本;
 using 引擎.战斗;
 using 引擎.表现.MonoGame;
+using 引擎.数据.当前版本;
 
 namespace 引擎.基础测试;
 
 public sealed class 第一阶段战斗控制器测试
 {
+    [Theory]
+    [InlineData(3, 4)]
+    [InlineData(21, 24)]
+    [InlineData(8, 3)]
+    [InlineData(38, 104)]
+    public void 当前版本招式动画值与原程序表一致(int 招式号, int 动画值)
+    {
+        Assert.Equal(74, 当前版本招式动画表.数量);
+        Assert.Equal(动画值, 当前版本招式动画表.取得(招式号));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 玩家施放凝血神爪会留下可保存的Meff表现事件()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 状态 = 控制器.建立第一场战斗(建立S00战前完成状态(模组));
+        var 单位 = 状态.战场.单位.ToArray();
+        var 施法位置 = Array.FindIndex(单位, 项 => 项.静态人物号 == 0);
+        var 目标位置 = Array.FindIndex(单位, 项 => 战场阵营关系.属于敌方(项.阵营));
+        for (var i = 0; i < 单位.Length; i += 1)
+        {
+            单位[i] = 单位[i] with { 在场 = i == 施法位置 || i == 目标位置 };
+        }
+
+        单位[施法位置] = 单位[施法位置] with
+        {
+            坐标 = new 坐标(8, 8),
+            等级 = 99,
+            MP = 200,
+            可以行动 = true,
+            剧情已学招式号 = [3],
+        };
+        单位[目标位置] = 单位[目标位置] with
+        {
+            坐标 = new 坐标(8, 9),
+            HP = Math.Max(100, 单位[目标位置].HP),
+        };
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                单位 = 单位,
+                当前阵营 = 战场阵营.我军,
+            },
+        };
+
+        var 结果 = 控制器.执行玩家动作(
+            状态,
+            new 玩家战斗动作(
+                单位[施法位置].记录号,
+                单位[施法位置].坐标,
+                玩家战斗动作类型.招式,
+                单位[目标位置].记录号,
+                招式号: 3));
+
+        var 表现 = Assert.Single(结果.战场.表现事件);
+        Assert.Equal(战斗表现事件类型.招式, 表现.类型);
+        Assert.Equal(4, 表现.招式动画值);
+        Assert.Equal(单位[施法位置].记录号, 表现.攻击者.记录号);
+        Assert.Equal(单位[目标位置].记录号, 表现.目标.记录号);
+        Assert.NotNull(表现.攻击者结算后);
+        Assert.True(表现.攻击者结算后!.MP < 表现.攻击者.MP);
+    }
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void 移动后不能把自己留在旧位置当作治疗术目标()
@@ -504,6 +571,9 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Null(自动完成.战场.玩家待执行动作);
         Assert.Equal(20, 自动完成主角.MP);
         Assert.False(自动完成主角.可以行动);
+        var 自动表现 = Assert.Single(自动完成.战场.表现事件);
+        Assert.Equal(战斗表现事件类型.招式, 自动表现.类型);
+        Assert.Equal(当前版本招式动画表.取得(69), 自动表现.招式动画值);
 
         var 取消后 = 控制器.取消选择(状态);
         var 取消后主角 = 取消后.战场.单位.Single(项 => 项.记录号 == 主角.记录号);
@@ -521,6 +591,7 @@ public sealed class 第一阶段战斗控制器测试
         var 完成后 = 状态.战场.单位.Single(项 => 项.记录号 == 主角.记录号);
         Assert.Equal(落点, 完成后.坐标);
         Assert.Equal(20, 完成后.MP);
+        Assert.Single(状态.战场.表现事件);
         Assert.Equal(5, 完成后.SP);
         Assert.False(完成后.可以行动);
         Assert.Null(状态.战场.玩家待执行动作);

@@ -342,6 +342,12 @@ public enum 普通攻击命中显示类型
     重击伤害,
 }
 
+public enum 战斗表现事件类型
+{
+    普通物理,
+    招式,
+}
+
 public sealed record 战斗副目标表现状态(
     战场单位状态 目标,
     战场单位状态 目标结算后,
@@ -372,7 +378,10 @@ public sealed record 战斗表现事件状态(
     int 目标地形号 = 0,
     int 目标地形发挥百分比 = 100,
     bool 击倒候选 = false,
-    IReadOnlyList<战斗副目标表现状态>? 副目标 = null);
+    IReadOnlyList<战斗副目标表现状态>? 副目标 = null,
+    战斗表现事件类型 类型 = 战斗表现事件类型.普通物理,
+    int 招式动画值 = -1,
+    战场单位状态? 攻击者结算后 = null);
 
 public enum 战场阵营
 {

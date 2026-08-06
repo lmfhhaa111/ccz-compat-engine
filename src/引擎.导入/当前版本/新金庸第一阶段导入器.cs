@@ -118,7 +118,8 @@ public static class 新金庸第一阶段导入器
                 文件索引,
                 原始文件,
                 所有命令,
-                引用);
+                引用,
+                E5结果.值!.动画);
             var 音效格式验收样本 = 导入音效格式验收样本(
                 根目录,
                 文件索引,
@@ -364,7 +365,8 @@ public static class 新金庸第一阶段导入器
         Dictionary<string, string> 文件索引,
         Dictionary<string, 原始文件清单项> 原始文件,
         IReadOnlyList<EEX命令> 命令,
-        List<剧本资源引用> 引用)
+        List<剧本资源引用> 引用,
+        新金庸动画资源集 动画)
     {
         var 音效命令 = 命令
             .Where(当前 => 当前.指令号 == 0x23)
@@ -407,6 +409,27 @@ public static class 新金庸第一阶段导入器
             {
                 使用文件[文件名] = 实际路径;
             }
+        }
+
+        // 原版0x00402062把动画头+0x10的低字节加100，播放SE_M_XX。
+        // 这些声音同样不会出现在EEX的0x23命令里，必须从真实动画头收集。
+        foreach (var 编号 in 动画.Meff
+                     .Concat(动画.Mcall)
+                     .Select(当前 => 100 + (int)(当前.整段音效或事件号 & 0xFF))
+                     .Distinct()
+                     .Order())
+        {
+            var 文件名 = 音效文件名(编号);
+            if (!文件索引.TryGetValue(文件名, out var 实际路径))
+            {
+                throw 失败异常(
+                    导入问题代码.原文件缺失,
+                    $"招式动画引用的{文件名}不存在。",
+                    编号.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "对应SE_M音效存在");
+            }
+
+            使用文件[文件名] = 实际路径;
         }
 
         return 使用文件.Select(项 =>

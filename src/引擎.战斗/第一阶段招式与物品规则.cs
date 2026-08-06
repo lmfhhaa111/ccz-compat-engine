@@ -8,6 +8,7 @@ namespace 引擎.战斗;
 public sealed record 第一阶段招式结算(
     int 招式号,
     int MP消耗,
+    IReadOnlyList<int> 目标记录号,
     IReadOnlyList<int> 命中目标记录号,
     IReadOnlyList<int> 未命中目标记录号,
     IReadOnlyList<命名整数状态> 目标伤害,
@@ -461,6 +462,7 @@ public sealed class 第一阶段招式与物品规则
         return new 第一阶段招式结算(
             招式号,
             实际MP消耗,
+            目标位置.Select(位置 => 单位[位置].记录号).ToArray(),
             命中,
             未命中,
             伤害,

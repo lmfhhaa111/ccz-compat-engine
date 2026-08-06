@@ -162,9 +162,8 @@ public static class 战场界面画面工厂
             ? null
             : 副目标[表现.资料目标索引 - 1];
         var 原目标 = 资料副目标?.目标 ?? 事件.目标;
-        var 资料HP伤害 = 资料副目标?.HP伤害 ?? 事件.HP伤害;
-        var 资料MP伤害 = 资料副目标?.MP伤害 ?? 事件.MP伤害;
-        if (资料HP伤害 == 0 && 资料MP伤害 == 0)
+        var 结算后目标 = 资料副目标?.目标结算后 ?? 事件.目标结算后;
+        if (!存在资料变化(原目标, 结算后目标))
         {
             return;
         }
@@ -258,6 +257,18 @@ public static class 战场界面画面工厂
             new DrawingRectangle(框X + 8, 框Y + 122, 框宽 - 16, 16), DrawingColor.FromArgb(224, 224, 224),
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
     }
+
+    public static bool 存在资料变化(战场单位状态 原目标, 战场单位状态 结算后目标) =>
+        原目标.HP != 结算后目标.HP
+        || 原目标.MP != 结算后目标.MP
+        || 原目标.SP != 结算后目标.SP
+        || 原目标.经验 != 结算后目标.经验
+        || 原目标.武器号 != 结算后目标.武器号
+        || 原目标.防具号 != 结算后目标.防具号
+        || 原目标.武器等级 != 结算后目标.武器等级
+        || 原目标.武器经验 != 结算后目标.武器经验
+        || 原目标.防具等级 != 结算后目标.防具等级
+        || 原目标.防具经验 != 结算后目标.防具经验;
 
     private static void 绘制伤害数字(
         Graphics 画笔,
