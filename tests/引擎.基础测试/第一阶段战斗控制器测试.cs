@@ -77,6 +77,40 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void 玩家使用玉真散会留下可保存的逐步资料表现事件()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 状态 = 控制器.建立第一场战斗(建立S00战前完成状态(模组));
+        var 单位 = 状态.战场.单位.ToArray();
+        var 主角位置 = Array.FindIndex(单位, 项 => 项.静态人物号 == 0);
+        单位[主角位置] = 单位[主角位置] with { HP = 1, 可以行动 = true };
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with { 单位 = 单位, 当前阵营 = 战场阵营.我军 },
+            背包和金钱 = 状态.背包和金钱 with { 物品 = [new 物品数量状态(87, 2)] },
+        };
+
+        var 结果 = 控制器.执行玩家动作(
+            状态,
+            new 玩家战斗动作(
+                单位[主角位置].记录号,
+                单位[主角位置].坐标,
+                玩家战斗动作类型.物品,
+                单位[主角位置].记录号,
+                物品号: 87));
+
+        var 表现 = Assert.Single(结果.战场.表现事件);
+        Assert.Equal(战斗表现事件类型.物品, 表现.类型);
+        Assert.Equal(87, 表现.物品号);
+        Assert.Equal(1, 表现.目标.HP);
+        Assert.Equal(81, 表现.目标结算后.HP);
+        Assert.Equal(20, 表现.目标结算后.SP);
+        Assert.NotNull(表现.攻击者结算后);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 移动后不能把自己留在旧位置当作治疗术目标()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();

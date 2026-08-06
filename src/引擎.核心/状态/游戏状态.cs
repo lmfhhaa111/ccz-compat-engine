@@ -346,6 +346,7 @@ public enum 战斗表现事件类型
 {
     普通物理,
     招式,
+    物品,
 }
 
 public sealed record 战斗副目标表现状态(
@@ -381,6 +382,7 @@ public sealed record 战斗表现事件状态(
     IReadOnlyList<战斗副目标表现状态>? 副目标 = null,
     战斗表现事件类型 类型 = 战斗表现事件类型.普通物理,
     int 招式动画值 = -1,
+    int 物品号 = -1,
     战场单位状态? 攻击者结算后 = null);
 
 public enum 战场阵营
