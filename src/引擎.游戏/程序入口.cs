@@ -12,7 +12,10 @@ internal static class 程序入口
                 模组包目录: 读取文本参数(args, "--模组包") ?? 取得随程序发布的模组包(),
                 跳过片头: args.Contains("--跳过片头", StringComparer.Ordinal),
                 存档目录: 读取文本参数(args, "--存档目录"),
-                启动读档路径: 读取文本参数(args, "--启动读档")));
+                启动读档路径: 读取文本参数(args, "--启动读档"),
+                战斗表现模式: args.Contains("--MCP模式", StringComparer.Ordinal)
+                    ? 战斗表现模式.快速
+                    : 战斗表现模式.完整));
         游戏.Run();
     }
 

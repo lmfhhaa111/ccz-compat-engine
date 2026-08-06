@@ -9,6 +9,42 @@ namespace 引擎.基础测试;
 
 public sealed class 第一阶段战斗控制器测试
 {
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void MCP快速模式只消费表现队列不改规则状态()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 状态 = 控制器.建立第一场战斗(建立S00战前完成状态(模组));
+        var 攻击者 = 状态.战场.单位.First(项 => 战场阵营关系.属于我方(项.阵营));
+        var 目标 = 状态.战场.单位.First(项 => 战场阵营关系.属于敌方(项.阵营));
+        var 表现 = new 战斗表现事件状态(
+            0,
+            普通攻击表现类别.主动攻击,
+            0,
+            攻击者,
+            目标,
+            目标,
+            true,
+            false,
+            0,
+            0,
+            目标.HP,
+            目标.MP);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with { 表现事件 = [表现] },
+        };
+
+        var 完整 = 战斗表现模式规则.消费表现队列(状态, 战斗表现模式.完整);
+        var 快速 = 战斗表现模式规则.消费表现队列(状态, 战斗表现模式.快速);
+
+        Assert.Same(状态, 完整);
+        Assert.Single(完整.战场.表现事件);
+        Assert.Empty(快速.战场.表现事件);
+        Assert.Equal(状态 with { 战场 = 状态.战场 with { 表现事件 = [] } }, 快速);
+    }
+
     [Theory]
     [InlineData(3, 4)]
     [InlineData(21, 24)]
@@ -2943,6 +2979,21 @@ public sealed class 第一阶段战斗控制器测试
             Assert.Equal(0, 结果行动者.SP);
             Assert.True((结果目标.临时状态.Single(项 => 项.名称 == "异常状态位").值 & 位) != 0);
             Assert.True(结果目标.HP < 目标.HP);
+            Assert.NotEmpty(状态.战场.表现事件);
+            Assert.All(
+                状态.战场.表现事件,
+                表现 =>
+                {
+                    Assert.Equal(绝技号, 表现.绝技号);
+                    Assert.False(表现.是职业绝技);
+                });
+            var 最后一击 = 状态.战场.表现事件[^1];
+            Assert.Equal(0, 最后一击.攻击者结算后?.SP);
+            Assert.Contains(
+                new[] { 最后一击.目标结算后 }
+                    .Concat((最后一击.副目标 ?? []).Select(项 => 项.目标结算后)),
+                项 => 项.记录号 == 结果目标.记录号
+                    && (项.临时状态.Single(状态项 => 状态项.名称 == "异常状态位").值 & 位) != 0);
         }
     }
 
@@ -3014,6 +3065,18 @@ public sealed class 第一阶段战斗控制器测试
         Assert.True(混天友军.HP > 1);
         Assert.Equal(0, 混天友军.临时状态.Single(项 => 项.名称 == "异常状态位").值 & 0x1E);
         Assert.Equal(0, 混天状态.战场.单位.Single(项 => 项.记录号 == 混天行动者.记录号).SP);
+        var 混天表现 = Assert.Single(混天状态.战场.表现事件);
+        Assert.Equal(战斗表现事件类型.绝技, 混天表现.类型);
+        Assert.True(混天表现.是职业绝技);
+        Assert.Equal(7, 混天表现.绝技号);
+        Assert.Equal(0xBF, 混天表现.绝技目标变色色号);
+        Assert.Equal(16, 混天表现.绝技施术格数);
+        Assert.Equal((1, 10), (混天表现.绝技效果第一段格数, 混天表现.绝技效果第二段格数));
+        Assert.Contains(
+            混天表现.副目标 ?? [],
+            项 => 项.目标.记录号 == 混天友军.记录号
+                && 项.目标.HP == 1
+                && 项.目标结算后.HP > 1);
 
         var 昂扬职业 = Enumerable.Range(0, 模组.DATA.职业详细.Count)
             .First(编号 => 第一阶段普通物理规则.职业转兵种系(编号) == 37);
@@ -3023,6 +3086,16 @@ public sealed class 第一阶段战斗控制器测试
         var 昂扬后 = 昂扬状态.战场.单位.Single(项 => 项.记录号 == 昂扬行动者.记录号);
         Assert.Equal(0, 昂扬后.SP);
         Assert.Equal(6, 昂扬后.临时状态.Single(项 => 项.名称 == "能力档:2").值);
+        var 昂扬表现 = Assert.Single(昂扬状态.战场.表现事件);
+        Assert.Equal(战斗表现事件类型.绝技, 昂扬表现.类型);
+        Assert.Equal(5, 昂扬表现.绝技号);
+        Assert.Equal(0xA0, 昂扬表现.绝技目标变色色号);
+        Assert.Equal(16, 昂扬表现.绝技施术格数);
+        Assert.Equal((6, 17), (昂扬表现.绝技效果第一段格数, 昂扬表现.绝技效果第二段格数));
+        Assert.Equal(39, 昂扬表现.攻击音效号);
+        Assert.All(
+            new[] { 昂扬表现.命中音效号 }.Concat((昂扬表现.副目标 ?? []).Select(项 => 项.命中音效号)),
+            音效号 => Assert.Equal(53, 音效号));
     }
 
     [Fact]
