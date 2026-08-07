@@ -1068,7 +1068,8 @@ public sealed partial class 第一阶段EEX解释器
         }
 
         var 单位 = 状态.战场.单位.ToArray();
-        var 限制为敌军记录区 = unchecked((byte)读取整数变量(状态, 4087)) != 0;
+        // 0x00477AFD使用DWORD比较，这里与其他只读0x505FDC低BYTE的规则不同。
+        var 限制为敌军记录区 = 读取整数变量(状态, 4087) != 0;
         for (var 记录号 = 0; 记录号 < 115; 记录号 += 1)
         {
             if (限制为敌军记录区 && 记录号 is > 0 and < 35)
@@ -1555,6 +1556,14 @@ public sealed partial class 第一阶段EEX解释器
     private 单步结果 设置战场动作(游戏状态 状态, EEX命令 命令)
     {
         要求参数数(命令, 4);
+        var 原始动作号 = 数值(命令, 1);
+        // 原版0x00416129先检查动作WORD是否为0xFFFF。该值是编辑器“无”
+        // 保存后的正式哨兵：整条命令立即成功返回，连人物查找和两个延迟都不执行。
+        if (unchecked((ushort)原始动作号) == ushort.MaxValue)
+        {
+            return 继续(状态, "战场空动作命令已经按原版跳过");
+        }
+
         var 人物号 = 数值(命令, 0);
         var 单位 = 状态.战场.单位.ToArray();
         var 位置 = Array.FindIndex(单位, 项 => 项.静态人物号 == 人物号);
@@ -1566,12 +1575,12 @@ public sealed partial class 第一阶段EEX解释器
             return 继续(状态, $"人物{人物号}没有出场，表现动作按空操作处理");
         }
 
-        var 动作号 = 数值(命令, 1);
+        var 动作号 = unchecked((byte)原始动作号);
         var 前延迟 = 数值(命令, 2) != 0;
         var 后延迟 = 数值(命令, 3) != 0;
-        if (动作号 is < 0 or > 13)
+        if (动作号 > 12)
         {
-            throw new InvalidDataException($"战场动作号{动作号}超出当前版本0至13的范围。");
+            throw new InvalidDataException($"战场动作号{动作号}超出当前版本0至12的范围。");
         }
 
         var 原单位 = 单位[位置];
