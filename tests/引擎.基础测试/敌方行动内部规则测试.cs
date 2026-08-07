@@ -28,6 +28,26 @@ public sealed class 敌方行动内部规则测试
                 中心分));
     }
 
+    [Theory]
+    [InlineData(10, 5, 10)]
+    [InlineData(10, 6, 0)]
+    [InlineData(20, 5, 20)]
+    [InlineData(20, 6, 0)]
+    [InlineData(20, 7, 0)]
+    public void 详细职业十五和十六只写导航中心不向四邻扩散(
+        int 中心分,
+        int 落点X,
+        int 期望)
+    {
+        Assert.Equal(
+            期望,
+            第一阶段敌方行动选择.计算导航偏好(
+                new 坐标(落点X, 5),
+                new 坐标(5, 5),
+                中心分,
+                禁止向四邻扩散: true));
+    }
+
     [Fact]
     public void 原生移动图同时保留落点顺序和被占格发现顺序()
     {
