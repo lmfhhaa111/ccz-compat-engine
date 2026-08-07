@@ -753,8 +753,9 @@ public sealed class 第一阶段敌方行动选择
             var 无法到达 = false;
             if (运行方针 == 0 && 目标 is not null)
             {
-                var 最大预算 = checked(地图.宽 * 地图.高 * byte.MaxValue);
-                无法到达 = !建立移动图(状态, 全部单位, 行动者, 最大预算)
+                // 0x0043A7C9的第二次0x00438484调用把字面量
+                // 0xFF当作移动预算，它不是“不限制”。
+                无法到达 = !建立移动图(状态, 全部单位, 行动者, byte.MaxValue)
                     .到达代价.ContainsKey(目标);
             }
             return new 导航准备结果(目标, 中心分, 禁止落点, 无法到达);
@@ -762,8 +763,11 @@ public sealed class 第一阶段敌方行动选择
 
         if (运行方针 == 1 && 当前首先发现 is null)
         {
-            var 最大预算 = checked(地图.宽 * 地图.高 * byte.MaxValue);
-            var 全图 = 建立移动图(状态, 全部单位, 行动者, 最大预算);
+            var 全图 = 建立移动图(
+                状态,
+                全部单位,
+                行动者,
+                byte.MaxValue);
             var 远处首先发现 = 取得首先发现的对手(全图, 对手);
             return new 导航准备结果(远处首先发现?.坐标, 10, null, false);
         }
