@@ -9,6 +9,28 @@ namespace 引擎.基础测试;
 
 public sealed class 第一阶段EEX解释器测试
 {
+    [Theory]
+    [InlineData(3, 2, 0, true)]
+    [InlineData(3, 4, 0, false)]
+    [InlineData(3, 4, 1, true)]
+    [InlineData(3, 3, 1, false)]
+    [InlineData(3, 3, 2, true)]
+    [InlineData(3, 4, 2, false)]
+    [InlineData(3, 3, 3, true)]
+    [InlineData(3, 4, 3, false)]
+    [InlineData(3, 3, 65535, true)]
+    [InlineData(257, 1, 2, true)]
+    public void 回合条件仅区分大于等于和小于两个特殊操作码(
+        int 对外回合,
+        int 期望回合,
+        int 操作码,
+        bool 期望)
+    {
+        Assert.Equal(
+            期望,
+            第一阶段EEX解释器.比较原版回合条件(对外回合, 期望回合, 操作码));
+    }
+
     private static readonly Guid 固定本局ID =
         Guid.Parse("71111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset 固定时间 =
