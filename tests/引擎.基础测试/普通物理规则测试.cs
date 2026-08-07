@@ -1,3 +1,4 @@
+using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.战斗;
 
@@ -46,4 +47,272 @@ public sealed class 普通物理规则测试
                 new 坐标(攻击X, 攻击Y),
                 new 坐标(4, 4),
                 目标朝向));
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 屠龙刀把五项能力统一取装备后的最高值()
+    {
+        var 模组 = 打开真实模组包();
+        Assert.Equal(0x36, 模组.物品[39].类型参数);
+        var 规则 = 建立规则(模组);
+        var 单位 = 建立单位(100, 0, new 坐标(2, 2)) with { 武器号 = 39 };
+
+        var 五项 = Enum.GetValues<战斗能力>()
+            .Select(能力 => 规则.计算有效能力(单位, 能力))
+            .ToArray();
+
+        Assert.Single(五项.Distinct());
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 一夫当关先取五项最高再加百分之二十且邻接友军会取消()
+    {
+        var 模组 = 打开真实模组包();
+        var 规则 = 建立规则(模组);
+        var 单位 = 建立单位(34, 0, new 坐标(2, 2)) with { 武器号 = 39 };
+        var 基础五项 = Enum.GetValues<战斗能力>()
+            .Select(能力 => 规则.计算有效能力(单位, 能力))
+            .ToArray();
+        var 单独五项 = Enum.GetValues<战斗能力>()
+            .Select(能力 => 规则.计算有效能力(单位, 能力, [单位]))
+            .ToArray();
+        var 邻接友军 = 建立单位(100, 1, new 坐标(2, 3));
+        var 有邻居五项 = Enum.GetValues<战斗能力>()
+            .Select(能力 => 规则.计算有效能力(单位, 能力, [单位, 邻接友军]))
+            .ToArray();
+
+        Assert.Single(基础五项.Distinct());
+        Assert.All(单独五项, 值 => Assert.Equal(基础五项[0] + 基础五项[0] * 20 / 100, 值));
+        Assert.Equal(基础五项, 有邻居五项);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 众志成城读取附近来源自己的光环并排除目标自身()
+    {
+        var 模组 = 打开真实模组包();
+        var 规则 = 建立规则(模组);
+        var 目标 = 建立单位(100, 0, new 坐标(2, 2));
+        var 光环来源 = 建立单位(101, 1, new 坐标(2, 4)) with { 职业号 = 77 };
+        var 基础 = 规则.计算有效能力(目标, 战斗能力.外功);
+        var 有来源 = 规则.计算有效能力(目标, 战斗能力.外功, [目标, 光环来源]);
+
+        var 自带光环目标 = 目标 with { 职业号 = 77 };
+        var 普通邻居 = 建立单位(102, 2, new 坐标(2, 3));
+        var 自带光环基础 = 规则.计算有效能力(自带光环目标, 战斗能力.外功);
+        var 自身加普通邻居 = 规则.计算有效能力(
+            自带光环目标,
+            战斗能力.外功,
+            [自带光环目标, 普通邻居]);
+
+        Assert.Equal(基础 + 基础 * 5 / 100, 有来源);
+        Assert.Equal(自带光环基础, 自身加普通邻居);
+    }
+
+    [Theory]
+    [InlineData(255, 4, 4)]
+    [InlineData(3, 4, 3)]
+    [InlineData(259, 4, 3)]
+    public void 成长档参数按BYTE读取且FF表示当前职业档(int 参数, int 当前职业档, int 期望) =>
+        Assert.Equal(期望, 第一阶段普通物理规则.解析原版成长档参数(参数, 当前职业档));
+
+    [Theory]
+    [InlineData(101, 1, 2, 106)]
+    [InlineData(101, 1, 5, 101)]
+    [InlineData(101, 1, 0, 101)]
+    [InlineData(101, 2, 2, 101)]
+    public void 只有物理模式一的敌方分类获得顺序百分之五修正(
+        int 数值,
+        int 模式,
+        int 分类,
+        int 期望) =>
+        Assert.Equal(
+            期望,
+            第一阶段普通物理规则.应用原版物理模式敌方修正(数值, 模式, (byte)分类));
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 空人物槽直接返回零且完全不消费随机数()
+    {
+        var 模组 = 打开真实模组包();
+        var 规则 = 建立规则(模组);
+        var 攻击者 = 建立单位(100, 0, new 坐标(1, 1));
+        var 空目标 = 建立单位(byte.MaxValue, 1, new 坐标(1, 2));
+        var 随机 = 建立随机数();
+        var 之前 = 随机.导出();
+
+        var 结果 = 规则.计算(攻击者, 空目标, 随机);
+        var 之后 = 随机.导出();
+
+        Assert.False(结果.命中);
+        Assert.Equal(0, 结果.最终伤害);
+        Assert.Equal(之前.全局随机状态, 之后.全局随机状态);
+        Assert.Equal(之前.我方表位置, 之后.我方表位置);
+        Assert.Equal(之前.敌方表位置, 之后.敌方表位置);
+        Assert.Equal(之前.随机消耗序号, 之后.随机消耗序号);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 必中装备消费一次命中表和一次伤害波动随机数()
+    {
+        var 模组 = 打开真实模组包();
+        Assert.Equal(0x31, 模组.物品[33].类型参数);
+        var 规则 = 建立规则(模组);
+        var 攻击者 = 建立单位(100, 0, new 坐标(1, 1)) with { 武器号 = 33 };
+        var 目标 = 建立单位(101, 1, new 坐标(1, 2), 战场阵营.敌军);
+        var 随机 = 建立随机数(100);
+
+        var 结果 = 规则.计算(攻击者, 目标, 随机);
+        var 之后 = 随机.导出();
+
+        Assert.True(结果.命中);
+        Assert.Equal(100, 结果.命中率);
+        Assert.Equal(1, 之后.我方表位置);
+        Assert.Equal(1, 之后.随机消耗序号);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 远程免疫仍消费命中表但不会消费伤害波动随机数()
+    {
+        var 模组 = 打开真实模组包();
+        Assert.Equal(0x40, 模组.物品[69].类型参数);
+        var 规则 = 建立规则(模组);
+        var 远程攻击者 = 建立单位(100, 0, new 坐标(1, 1)) with { 职业号 = 39 };
+        var 免疫目标 = 建立单位(101, 1, new 坐标(1, 2), 战场阵营.敌军) with { 防具号 = 69 };
+        var 随机 = 建立随机数(1);
+
+        var 结果 = 规则.计算(远程攻击者, 免疫目标, 随机);
+        var 之后 = 随机.导出();
+
+        Assert.False(结果.命中);
+        Assert.Equal(0, 结果.命中率);
+        Assert.Equal(0, 结果.最终伤害);
+        Assert.Equal(1, 之后.我方表位置);
+        Assert.Equal(0, 之后.随机消耗序号);
+    }
+
+    [Theory]
+    [InlineData(7, 12)]
+    [InlineData(9, 11)]
+    [InlineData(10, 11)]
+    [InlineData(13, 12)]
+    public void 黑玫瑰对特殊地形使用原版强制发挥值(int 地形号, int 期望)
+    {
+        var 模组 = 打开真实模组包();
+        Assert.Equal(0x2A, 模组.物品[152].类型);
+        var 规则 = 建立规则(模组, (byte)地形号);
+        var 单位 = 建立单位(100, 0, new 坐标(0, 0)) with { 辅助号 = 152 };
+
+        Assert.Equal(期望, 规则.取得当前地形发挥(单位));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 攻击增伤三十五号效果只读取武器槽()
+    {
+        var 模组 = 打开真实模组包();
+        Assert.Equal(0x35, 模组.物品[37].类型参数);
+        var 规则 = 建立规则(模组);
+        var 攻击者 = 建立单位(100, 0, new 坐标(1, 1));
+        var 目标 = 建立单位(101, 1, new 坐标(1, 2), 战场阵营.敌军);
+        var 基础 = 规则.预览确定性伤害(攻击者, 目标);
+        var 放武器槽 = 规则.预览确定性伤害(攻击者 with { 武器号 = 37 }, 目标);
+        var 放防具槽 = 规则.预览确定性伤害(攻击者 with { 防具号 = 37 }, 目标);
+        var 放辅助槽 = 规则.预览确定性伤害(攻击者 with { 辅助号 = 37 }, 目标);
+        var 武器和防具都有 = 规则.预览确定性伤害(
+            攻击者 with { 武器号 = 37, 防具号 = 37 },
+            目标);
+
+        Assert.True(放武器槽 > 基础);
+        Assert.Equal(基础, 放防具槽);
+        Assert.Equal(基础, 放辅助槽);
+        Assert.Equal(放武器槽, 武器和防具都有);
+    }
+
+    [Theory]
+    [InlineData(250, 10, 2, 255)]
+    [InlineData(250, 10, 258, 255)]
+    [InlineData(250, 10, 256, 250)]
+    [InlineData(25, 255, 99, 25)]
+    public void 装备等级按BYTE读取且能力逐级饱和到二百五十五(
+        int 初始,
+        int 成长,
+        int 等级,
+        int 期望) =>
+        Assert.Equal(
+            期望,
+            第一阶段普通物理规则.计算原版装备基础能力(
+                初始,
+                成长 == byte.MaxValue ? 0 : 成长,
+                等级));
+
+    private static 第一阶段普通物理规则 建立规则(只读模组包 模组, byte 地形号 = 0) =>
+        new(
+            模组,
+            new 第一阶段战场地图(
+                5,
+                5,
+                Enumerable.Repeat(地形号, 25).ToArray()));
+
+    private static 战场单位状态 建立单位(
+        int 静态人物号,
+        int 记录号,
+        坐标 坐标,
+        战场阵营 阵营 = 战场阵营.我军) =>
+        new(
+            记录号,
+            静态人物号,
+            阵营,
+            坐标,
+            朝向: 0,
+            在场: true,
+            HP: 1000,
+            MP: 100,
+            可以行动: true,
+            职业号: 0,
+            等级: 10,
+            武器号: -1,
+            防具号: -1,
+            辅助号: -1,
+            AI方针: "1",
+            AI目标记录号: null,
+            AI目标坐标: null,
+            累计受击次数: 0,
+            SP: 0,
+            经验: 0,
+            临时状态:
+            [
+                new 命名整数状态("长期能力:0", 100),
+                new 命名整数状态("长期能力:1", 80),
+                new 命名整数状态("长期能力:2", 60),
+                new 命名整数状态("长期能力:3", 40),
+                new 命名整数状态("长期能力:4", 20),
+            ]);
+
+    private static 兼容随机数 建立随机数(int 首项 = 50) =>
+        new(new 随机数状态(
+            全局随机状态: 1,
+            当前回合概率表: Enumerable.Repeat(首项, 200).ToArray(),
+            我方表位置: 0,
+            敌方表位置: 0,
+            当前使用方: 战场阵营.我军,
+            随机消耗序号: 0,
+            当前动作: null,
+            攻击轮次: 0,
+            目标位置: null,
+            概率来源阶段: 0));
+
+    private static 只读模组包 打开真实模组包()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径))
+        {
+            throw new InvalidOperationException("未设置E5_TEST_PACKAGE_DIR，真实模组测试没有执行。");
+        }
+
+        return 只读模组包.打开(路径);
+    }
 }
