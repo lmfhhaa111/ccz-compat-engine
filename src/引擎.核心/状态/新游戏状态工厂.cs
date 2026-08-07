@@ -44,6 +44,7 @@ public static class 新游戏状态工厂
             .Select(项 => 建立人物(
                 项,
                 模组.DATA.职业详细[项.职业号],
+                模组.DATA,
                 五维修正.GetValueOrDefault(项.人物号)))
             .ToArray();
         var 状态 = new 游戏状态(
@@ -202,6 +203,7 @@ public static class 新游戏状态工厂
     private static 人物运行状态 建立人物(
         DATA人物 人物,
         DATA职业详细 职业,
+        DATA字段表 数据,
         IReadOnlyList<int>? 五维修正) =>
         new(
             人物.人物号,
@@ -219,9 +221,9 @@ public static class 新游戏状态工厂
             Math.Min(ushort.MaxValue, 人物.初始HP + 人物.初始级别 * 职业.HP成长),
             Math.Min(ushort.MaxValue, 人物.初始MP + 人物.初始级别 * 职业.MP成长),
             [],
-            建立装备(人物.初始武器号),
-            建立装备(人物.初始防具号),
-            建立装备(人物.初始辅助物品号),
+            建立DATA装备(数据, 人物.初始武器号, 人物.初始级别),
+            建立DATA装备(数据, 人物.初始防具号, 人物.初始级别),
+            建立DATA装备(数据, 人物.初始辅助物品号, 人物.初始级别),
             Enumerable.Range(0, 5)
                 .Select(位置 => new 命名整数状态(
                     $"人物属性:{位置}",
@@ -235,8 +237,16 @@ public static class 新游戏状态工厂
                         : 0)))
                 .ToArray());
 
-    private static 装备运行状态 建立装备(byte 物品号) =>
-        new(物品号 == byte.MaxValue ? null : 物品号, 0, 0);
+    private static 装备运行状态 建立DATA装备(
+        DATA字段表 数据,
+        byte 物品号,
+        int 人物等级) =>
+        物品号 == byte.MaxValue
+            ? 当前版本装备生成规则.空槽()
+            : 当前版本装备生成规则.建立指定装备(
+                数据.基础物品[物品号],
+                人物等级,
+                0);
 
     private static IEnumerable<EEX命令> 遍历命令(EEX剧本 剧本)
     {
