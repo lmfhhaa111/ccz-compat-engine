@@ -14,15 +14,32 @@ public static class 第一阶段行动效果规则
         int 输入量,
         bool SP获取加倍 = false)
     {
-        if (输入量 <= 0 || 单位.SP >= byte.MaxValue)
+        return 单位 with { SP = 计算增加后SP(单位.SP, 单位, unchecked((uint)输入量), SP获取加倍) };
+    }
+
+    /// <summary>精确保留0x00410FBE的32位移位、低WORD比较和最终BYTE写回语义。</summary>
+    public static int 计算增加后SP(
+        int 当前SP,
+        战场单位状态 单位,
+        uint 输入量,
+        bool SP获取加倍 = false)
+    {
+        if (输入量 == 0 || unchecked((byte)当前SP) == byte.MaxValue)
         {
-            return 单位;
+            return unchecked((byte)当前SP);
         }
 
-        var 除数 = 战场阵营关系.属于我方(单位.阵营) ? 4 : 2;
-        var 计量基数 = SP获取加倍 ? checked(输入量 * 2) : 输入量;
-        var 增量 = Math.Max(1, 计量基数 / 除数);
-        return 单位 with { SP = Math.Min(byte.MaxValue, 单位.SP + 增量) };
+        var 计量基数 = SP获取加倍 ? unchecked(输入量 << 1) : 输入量;
+        var 增量 = 单位.原版阵营分类 is 0 or 1 ? 计量基数 >> 2 : 计量基数 >> 1;
+        if (增量 == 0)
+        {
+            增量 = 1;
+        }
+
+        var 求和 = unchecked((uint)(byte)当前SP + 增量);
+        return unchecked((ushort)求和) > byte.MaxValue
+            ? byte.MaxValue
+            : unchecked((byte)求和);
     }
 
     public static int 计算人物经验候选(

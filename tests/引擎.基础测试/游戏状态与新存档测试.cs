@@ -276,7 +276,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(2, 读取.头!.格式次版本);
-            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(2048, 读取.状态.全局剧情.布尔变量.Length);
             Assert.True(读取.状态.全局剧情.布尔变量[12]);
             Assert.True(读取.状态.全局剧情.布尔变量[301]);
@@ -326,7 +326,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(4, 读取.头!.格式次版本);
-            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(
                 目标.记录号,
                 读取.状态.战场.单位.Single(项 => 项.记录号 == 行动者.记录号).AI目标记录号);
@@ -371,7 +371,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(5, 读取.头!.格式次版本);
-            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
             Assert.All(读取.状态.队伍与人物.人物, 项 => Assert.Equal([0, 0, 0, 0, 0], 项.五维功勋));
             游戏状态核对器.核对(读取.状态, 模组);
         }
@@ -410,9 +410,68 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(6, 读取.头!.格式次版本);
-            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(byte.MaxValue, 读取.状态.队伍与人物.人物[0].长期MP);
             游戏状态核对器.核对(读取.状态, 模组);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 同一人物的两条战场记录投影同一份SP()
+    {
+        var 模组 = 打开真实模组包();
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        var 单位 = new[]
+        {
+            建立迁移测试单位(41, 0, null),
+            建立迁移测试单位(89, 0, null),
+            建立迁移测试单位(90, 1, null),
+        };
+
+        人物共享SP规则.写入(ref 人物, 单位, 0, 137);
+
+        Assert.Equal(137, 人物[0].SP);
+        Assert.Equal([137, 137], 单位.Where(项 => 项.静态人物号 == 0).Select(项 => 项.SP));
+        Assert.Equal(0, 单位.Single(项 => 项.静态人物号 == 1).SP);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 一点七存档的同人物冲突SP会明确拒绝迁移()
+    {
+        var 模组 = 打开真实模组包();
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 7 },
+            战场 = 当前.战场 with
+            {
+                单位 =
+                [
+                    建立迁移测试单位(41, 0, null) with { SP = 12 },
+                    建立迁移测试单位(89, 0, null) with { SP = 13 },
+                ],
+            },
+        };
+        var 目录 = 新测试目录();
+        try
+        {
+            Directory.CreateDirectory(目录);
+            var 路径 = Path.Combine(目录, $"旧共享SP冲突{新引擎存档协议.扩展名}");
+            File.WriteAllBytes(路径, 组成测试存档(旧状态));
+
+            var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
+
+            Assert.False(读取.成功);
+            Assert.Contains("人物0", 读取.错误!.说明);
+            Assert.Contains("记录41=12", 读取.错误.说明);
+            Assert.Contains("记录89=13", 读取.错误.说明);
         }
         finally
         {

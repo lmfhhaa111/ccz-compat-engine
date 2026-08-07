@@ -110,6 +110,12 @@ public sealed record 人物运行状态(
     IReadOnlyList<命名整数状态> 专属剧情状态)
 {
     /// <summary>
+    /// 原版0x501C00的人物SP BYTE表。SP按静态人物号共享，
+    /// 战场单位上的同名字段只是当前显示投影。
+    /// </summary>
+    public int SP { get; init; }
+
+    /// <summary>
     /// 原版0x508400的五个WORD，依次是武功、体格、心法、身法和霸气功勋。
     /// 使用int承载只是为了JSON友好，规则写回仍严格按无符号16位回绕。
     /// </summary>

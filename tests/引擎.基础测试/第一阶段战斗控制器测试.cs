@@ -200,7 +200,8 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Equal(87, 表现.物品号);
         Assert.Equal(1, 表现.目标.HP);
         Assert.Equal(81, 表现.目标结算后.HP);
-        Assert.Equal(20, 表现.目标结算后.SP);
+        Assert.Equal(0, 表现.目标结算后.SP);
+        Assert.Equal(0, 结果.队伍与人物.人物[单位[主角位置].静态人物号].SP);
         Assert.NotNull(表现.攻击者结算后);
     }
 
@@ -470,10 +471,10 @@ public sealed class 第一阶段战斗控制器测试
     [Fact]
     public void SP按阵营折算正输入且封顶255()
     {
-        var 我方 = 建立SP测试单位(战场阵营.我军);
-        var 友军 = 建立SP测试单位(战场阵营.友军);
-        var 敌军 = 建立SP测试单位(战场阵营.敌军);
-        var 援军 = 建立SP测试单位(战场阵营.援军);
+        var 我方 = 建立SP测试单位(战场阵营.我军) with { 原版阵营分类 = 0 };
+        var 友军 = 建立SP测试单位(战场阵营.友军) with { 原版阵营分类 = 1 };
+        var 敌军 = 建立SP测试单位(战场阵营.敌军) with { 原版阵营分类 = 2 };
+        var 援军 = 建立SP测试单位(战场阵营.援军) with { 原版阵营分类 = 3 };
 
         Assert.Equal(3, 第一阶段行动效果规则.增加SP(我方, 14).SP);
         Assert.Equal(3, 第一阶段行动效果规则.增加SP(友军, 14).SP);
