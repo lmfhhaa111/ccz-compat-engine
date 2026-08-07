@@ -131,6 +131,21 @@ public sealed class 装备等级与EEX生产者测试
         Assert.Equal((9, 255), (宝物.武器等级, 宝物.武器经验));
     }
 
+    [Fact]
+    public void 寒阴箭空武器按零级而不是伪造一级()
+    {
+        var 单位 = 建立单位(0, 1);
+
+        Assert.Equal(
+            0,
+            第一阶段战斗控制器.取得寒阴箭武器等级(
+                单位 with { 武器号 = -1, 武器等级 = 9 }));
+        Assert.Equal(
+            255,
+            第一阶段战斗控制器.取得寒阴箭武器等级(
+                单位 with { 武器号 = 30, 武器等级 = 511 }));
+    }
+
     private static 战场单位状态 建立单位(int 职业号, int 等级) =>
         new(
             0,

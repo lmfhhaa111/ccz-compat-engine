@@ -12,9 +12,20 @@ public static class 第一阶段行动效果规则
     public static 战场单位状态 增加SP(
         战场单位状态 单位,
         int 输入量,
-        bool SP获取加倍 = false)
+        bool SP获取加倍 = false,
+        int 原版规则模式4087 = 0,
+        int 禁用绝技变量4059 = 0)
     {
-        return 单位 with { SP = 计算增加后SP(单位.SP, 单位, unchecked((uint)输入量), SP获取加倍) };
+        return 单位 with
+        {
+            SP = 计算增加后SP(
+                单位.SP,
+                单位,
+                unchecked((uint)输入量),
+                SP获取加倍,
+                原版规则模式4087,
+                禁用绝技变量4059),
+        };
     }
 
     /// <summary>精确保留0x00410FBE的32位移位、低WORD比较和最终BYTE写回语义。</summary>
@@ -22,8 +33,18 @@ public static class 第一阶段行动效果规则
         int 当前SP,
         战场单位状态 单位,
         uint 输入量,
-        bool SP获取加倍 = false)
+        bool SP获取加倍 = false,
+        int 原版规则模式4087 = 0,
+        int 禁用绝技变量4059 = 0)
     {
+        // 0x00410FBE只读取两个DWORD变量的低字节。4087低字节非0时
+        // 禁止增长；4059只有低字节恰好等于1时禁止，值2仍然放行。
+        if (unchecked((byte)原版规则模式4087) != 0
+            || unchecked((byte)禁用绝技变量4059) == 1)
+        {
+            return unchecked((byte)当前SP);
+        }
+
         if (输入量 == 0 || unchecked((byte)当前SP) == byte.MaxValue)
         {
             return unchecked((byte)当前SP);
