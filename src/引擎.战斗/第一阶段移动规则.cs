@@ -106,6 +106,61 @@ public sealed class 第一阶段移动规则
         return 结果;
     }
 
+    public HashSet<坐标> 建立不可经过格(
+        IReadOnlyList<战场单位状态> 全部单位,
+        IReadOnlyList<byte> 地图占用表,
+        int 地图宽,
+        int 地图高,
+        战场单位状态 行动者)
+    {
+        if (特殊效果.取得装备效果值(行动者, 0x5D) != 0)
+        {
+            return [];
+        }
+
+        var 按记录号 = 全部单位
+            .Where(项 => 项.记录号 is >= 0 and <= 114)
+            .ToDictionary(项 => 项.记录号);
+        var 对手坐标 = new List<坐标>();
+        for (var y = 0; y < 地图高; y += 1)
+        {
+            for (var x = 0; x < 地图宽; x += 1)
+            {
+                var 坐标 = new 坐标(x, y);
+                var 记录号 = 原版战场占用表规则.读取(
+                    地图占用表,
+                    地图宽,
+                    地图高,
+                    坐标);
+                if (记录号 == 原版战场占用表规则.空记录
+                    || 记录号 == 行动者.记录号
+                    || !按记录号.TryGetValue(记录号, out var 占用单位)
+                    || 战场阵营关系.同一方(占用单位.阵营, 行动者.阵营))
+                {
+                    continue;
+                }
+
+                对手坐标.Add(坐标);
+            }
+        }
+
+        var 结果 = 对手坐标.ToHashSet();
+        if (特殊效果.取得人物或职业词条值(行动者, 55) != 0
+            || 特殊效果.取得装备效果值(行动者, 0x2A) != 0)
+        {
+            return 结果;
+        }
+        foreach (var 坐标 in 对手坐标)
+        {
+            结果.Add(new 坐标(坐标.X, 坐标.Y - 1));
+            结果.Add(new 坐标(坐标.X + 1, 坐标.Y));
+            结果.Add(new 坐标(坐标.X, 坐标.Y + 1));
+            结果.Add(new 坐标(坐标.X - 1, 坐标.Y));
+        }
+
+        return 结果;
+    }
+
     private static IEnumerable<int> 装备号(战场单位状态 单位)
     {
         yield return 单位.武器号;

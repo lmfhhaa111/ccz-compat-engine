@@ -5,6 +5,7 @@ using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.数据.模组包;
+using 引擎.战斗;
 
 namespace 引擎.基础测试;
 
@@ -181,6 +182,14 @@ public sealed class 游戏状态与新存档测试
             坐标 = new 坐标(7, 14),
             原版阵营分类 = 0,
         };
+        var (地图宽, 地图高) = 模组.取得战场地图尺寸(状态.战场.地图号);
+        var 占用表 = 原版战场占用表规则.写入(
+            原版战场占用表规则.建立空表(),
+            地图宽,
+            地图高,
+            单位.坐标,
+            单位.记录号,
+            单位.原版活动类型);
         状态 = 状态 with
         {
             战场 = 状态.战场 with
@@ -188,6 +197,7 @@ public sealed class 游戏状态与新存档测试
                 进行中 = true,
                 实例ID = Guid.Parse("22222222-2222-2222-2222-222222222260"),
                 单位 = [单位],
+                原版地图占用表 = 占用表,
                 事件扫描中 = true,
                 动作后触发 = new 战场动作后触发状态(
                     单位.记录号,
@@ -317,7 +327,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(2, 读取.头!.格式次版本);
-            Assert.Equal(10, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(新游戏状态工厂.存档格式次版本, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(2048, 读取.状态.全局剧情.布尔变量.Length);
             Assert.True(读取.状态.全局剧情.布尔变量[12]);
             Assert.True(读取.状态.全局剧情.布尔变量[301]);
@@ -335,7 +345,7 @@ public sealed class 游戏状态与新存档测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 一点四存档会把旧AI人物号明确迁移为战场记录号()
+    public void 旧战中存档缺少独立占用表时明确拒绝而不从单位坐标猜测()
     {
         var 模组 = 打开真实模组包();
         if (模组 is null)
@@ -365,12 +375,9 @@ public sealed class 游戏状态与新存档测试
 
             var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
 
-            Assert.True(读取.成功, 读取.错误?.说明);
-            Assert.Equal(4, 读取.头!.格式次版本);
-            Assert.Equal(10, 读取.状态!.身份与版本.存档格式次版本);
-            Assert.Equal(
-                目标.记录号,
-                读取.状态.战场.单位.Single(项 => 项.记录号 == 行动者.记录号).AI目标记录号);
+            Assert.False(读取.成功);
+            Assert.Contains("1600字节地图占用表", 读取.错误!.说明);
+            Assert.Contains("无法", 读取.错误.说明);
         }
         finally
         {
@@ -412,7 +419,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(5, 读取.头!.格式次版本);
-            Assert.Equal(10, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(新游戏状态工厂.存档格式次版本, 读取.状态!.身份与版本.存档格式次版本);
             Assert.All(读取.状态.队伍与人物.人物, 项 => Assert.Equal([0, 0, 0, 0, 0], 项.五维功勋));
             游戏状态核对器.核对(读取.状态, 模组);
         }
@@ -451,7 +458,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(6, 读取.头!.格式次版本);
-            Assert.Equal(10, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(新游戏状态工厂.存档格式次版本, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(byte.MaxValue, 读取.状态.队伍与人物.人物[0].长期MP);
             游戏状态核对器.核对(读取.状态, 模组);
         }
@@ -534,7 +541,7 @@ public sealed class 游戏状态与新存档测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 一点八存档会按原版默认开关重建敌军援军阵营()
+    public void 一点八战中存档即使阵营可迁移也因缺占用写表历史而拒绝()
     {
         var 模组 = 打开真实模组包();
         if (模组 is null)
@@ -575,12 +582,8 @@ public sealed class 游戏状态与新存档测试
 
             var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
 
-            Assert.True(读取.成功, 读取.错误?.说明);
-            Assert.Equal(10, 读取.状态!.身份与版本.存档格式次版本);
-            Assert.Equal(0, 读取.状态.全局剧情.敌军援军互相攻击值);
-            Assert.All(
-                读取.状态.战场.单位,
-                项 => Assert.Equal(战场阵营.敌军, 项.阵营));
+            Assert.False(读取.成功);
+            Assert.Contains("1600字节地图占用表", 读取.错误!.说明);
         }
         finally
         {

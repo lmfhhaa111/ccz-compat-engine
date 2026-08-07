@@ -7,7 +7,7 @@ namespace 引擎.核心.状态;
 public static class 新游戏状态工厂
 {
     public const int 存档格式主版本 = 1;
-    public const int 存档格式次版本 = 10;
+    public const int 存档格式次版本 = 11;
     public const int 布尔变量数 = 2048;
     public const int 局部布尔变量数 = 256;
     public const int 局部整数变量数 = 320;
@@ -235,7 +235,14 @@ public static class 新游戏状态工厂
                     + (五维修正 is not null && 位置 < 五维修正.Count
                         ? 五维修正[位置]
                         : 0)))
-                .ToArray());
+                .ToArray())
+        {
+            // 0x0044EE89只允许人物号0..102读0x508000。
+            // 大于102的常量项只用于还原初始最终值，不是可重建修正。
+            五维剧情修正WORD = 人物.人物号 <= 102 && 五维修正 is not null
+                ? 五维修正.Select(值 => (int)unchecked((ushort)值)).ToArray()
+                : [0, 0, 0, 0, 0],
+        };
 
     private static 装备运行状态 建立DATA装备(
         DATA字段表 数据,

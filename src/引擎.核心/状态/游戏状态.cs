@@ -122,6 +122,12 @@ public sealed record 人物运行状态(
     /// </summary>
     public IReadOnlyList<int> 五维功勋 { get; init; } = [0, 0, 0, 0, 0];
 
+    /// <summary>
+    /// 原版0x508000的五个WORD：剧情直接修改长期五维时保存的修正差额。
+    /// 它不是0x508400五维功勋，也不包含成长药只写最终长期值的那一点。
+    /// </summary>
+    public IReadOnlyList<int> 五维剧情修正WORD { get; init; } = [0, 0, 0, 0, 0];
+
     /// <summary>原版人物运行记录+0x29的BYTE撤退数，达到255后不再增加。</summary>
     public int 撤退数 { get; init; }
 }
@@ -350,6 +356,16 @@ public sealed record 战场状态(
     public 敌方行动调度状态 敌方行动调度 { get; init; } = 敌方行动调度状态.空;
     public 战场动作后触发状态? 动作后触发 { get; init; }
     public 战场动作收尾状态? 动作收尾 { get; init; }
+    /// <summary>
+    /// 原版独立保存的1600字节地图占用表。0xFF为空，其余值是0至114的
+    /// 战场记录号。它与单位坐标不是同一份状态，不能从单位列表反推。
+    /// </summary>
+    public IReadOnlyList<byte> 原版地图占用表 { get; init; } = [];
+    /// <summary>
+    /// 原版当前战场对象首DWORD的人物号。0x400、0x401、0x402在明确
+    /// 支持它们的EEX命令中都解析这同一个对象。
+    /// </summary>
+    public int? 原版当前战场对象人物号 { get; init; }
 }
 
 public sealed record 战场动作后触发状态(

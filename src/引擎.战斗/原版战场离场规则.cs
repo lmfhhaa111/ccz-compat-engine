@@ -12,6 +12,9 @@ public static class 原版战场离场规则
         队伍与人物状态 原队伍与人物,
         IReadOnlyList<战场单位状态> 原单位,
         IReadOnlyList<战斗表现事件状态> 原表现事件,
+        IReadOnlyList<byte> 原地图占用表,
+        int 地图宽,
+        int 地图高,
         int 记录号,
         byte 第二参数,
         byte 第三参数,
@@ -21,6 +24,7 @@ public static class 原版战场离场规则
         ArgumentNullException.ThrowIfNull(原队伍与人物);
         ArgumentNullException.ThrowIfNull(原单位);
         ArgumentNullException.ThrowIfNull(原表现事件);
+        ArgumentNullException.ThrowIfNull(原地图占用表);
         ArgumentNullException.ThrowIfNull(剧本方针转运行方针);
 
         var 位置 = Enumerable.Range(0, 原单位.Count)
@@ -31,6 +35,7 @@ public static class 原版战场离场规则
                 原队伍与人物,
                 原单位,
                 原表现事件,
+                原地图占用表,
                 false);
         }
 
@@ -53,6 +58,11 @@ public static class 原版战场离场规则
             单位,
             记录号,
             剧本方针转运行方针);
+        var 地图占用表 = 原版战场占用表规则.无条件清除(
+            原地图占用表,
+            地图宽,
+            地图高,
+            前.坐标);
 
         var 队伍与人物 = 原队伍与人物;
         if (第二参数 == 0)
@@ -95,7 +105,12 @@ public static class 原版战场离场规则
                 战斗台词: 第二参数 == 0 ? 撤退台词 : null,
                 使用消失退场表现: 第二参数 != 0))
             .ToArray();
-        return new 原版战场离场结果(队伍与人物, 单位, 事件, true);
+        return new 原版战场离场结果(
+            队伍与人物,
+            单位,
+            事件,
+            地图占用表,
+            true);
     }
 
     /// <summary>
@@ -128,4 +143,5 @@ public sealed record 原版战场离场结果(
     队伍与人物状态 队伍与人物,
     IReadOnlyList<战场单位状态> 单位,
     IReadOnlyList<战斗表现事件状态> 表现事件,
+    IReadOnlyList<byte> 地图占用表,
     bool 已执行);
