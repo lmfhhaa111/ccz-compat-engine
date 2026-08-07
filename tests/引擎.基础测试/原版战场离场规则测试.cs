@@ -16,6 +16,7 @@ public sealed class 原版战场离场规则测试
         var 目标 = 建立单位(20, 7, "原脚本方针3") with
         {
             HP = 87,
+            原版行动状态位 = 0x0F,
             临时状态 =
             [
                 new 命名整数状态("异常状态位", 0x1E),
@@ -40,8 +41,9 @@ public sealed class 原版战场离场规则测试
         Assert.Equal(87, 离场.HP);
         Assert.False(离场.在场);
         Assert.Equal(3, 离场.原版活动类型);
+        Assert.Equal(7, 离场.原版行动状态位);
         Assert.Equal(0, 离场.临时状态.Single(项 => 项.名称 == "异常状态位").值);
-        Assert.Equal(7, 离场.临时状态.Single(项 => 项.名称 == "原版行动显示标志").值);
+        Assert.Equal(0x0F, 离场.临时状态.Single(项 => 项.名称 == "原版行动显示标志").值);
         Assert.Equal(9, 结果.队伍与人物.人物.Single().撤退数);
         Assert.Null(结果.单位.Single(项 => 项.记录号 == 21).AI目标记录号);
         Assert.Equal(20, 结果.单位.Single(项 => 项.记录号 == 22).AI目标记录号);

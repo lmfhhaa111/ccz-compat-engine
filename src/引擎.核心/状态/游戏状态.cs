@@ -349,6 +349,7 @@ public sealed record 战场状态(
     public IReadOnlyList<战斗表现事件状态> 表现事件 { get; init; } = [];
     public 敌方行动调度状态 敌方行动调度 { get; init; } = 敌方行动调度状态.空;
     public 战场动作后触发状态? 动作后触发 { get; init; }
+    public 战场动作收尾状态? 动作收尾 { get; init; }
 }
 
 public sealed record 战场动作后触发状态(
@@ -356,6 +357,22 @@ public sealed record 战场动作后触发状态(
     int 静态人物号,
     战场阵营 阵营,
     坐标 坐标);
+
+public enum 战场动作收尾阶段
+{
+    首次S事件扫描,
+    等待自动离场表现,
+    自动离场后S事件扫描,
+    胜负与奖励,
+}
+
+/// <summary>
+/// 战斗动作结束后的规则进度。它属于可保存的核心状态，画面层只能消费
+/// 表现事件，不能用“动画是否播完”代替这条规则链。
+/// </summary>
+public sealed record 战场动作收尾状态(
+    战场动作收尾阶段 阶段,
+    int 自动离场轮次);
 
 public sealed record 敌方行动调度状态(
     bool 已生成,

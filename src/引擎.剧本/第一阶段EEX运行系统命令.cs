@@ -1532,6 +1532,23 @@ public sealed partial class 第一阶段EEX解释器
         var 方向 = 数值(命令, 1);
         var 人物号 = 数值(命令, 2);
         var 字段 = 数值(命令, 3);
+        if (字段 == 33)
+        {
+            if (方向 == 0)
+            {
+                var 位置 = 查找人物第一战场记录位置(状态, 人物号);
+                return 位置 is null
+                    ? 继续(状态, $"人物{人物号}没有战场记录，整数变量{变量号}保持不变")
+                    : 继续(
+                        写整数变量(状态, 变量号, 状态.战场.单位[位置.Value].HP),
+                        $"人物{人物号}第一条战场记录HP已经复制到整数变量{变量号}");
+            }
+
+            return 继续(
+                写人物全字段(状态, 人物号, 字段, 读取整数变量(状态, 变量号)),
+                $"整数变量{变量号}已经原样复制到人物{人物号}第一条战场记录HP");
+        }
+
         检查人物(状态, 人物号);
         return 方向 switch
         {
@@ -1616,7 +1633,7 @@ public sealed partial class 第一阶段EEX解释器
         };
     }
 
-    private 游戏状态 写人物属性(游戏状态 状态, int 人物号, int 属性, int 值)
+    internal 游戏状态 写人物属性(游戏状态 状态, int 人物号, int 属性, int 值)
     {
         var 人物 = 状态.队伍与人物.人物.ToArray();
         var 当前 = 人物[人物号];
@@ -1644,21 +1661,9 @@ public sealed partial class 第一阶段EEX解释器
             };
         }
 
-        var 新状态 = 状态 with { 队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 } };
-        if (属性 is 7 or 8)
-        {
-            var 单位 = 新状态.战场.单位.ToArray();
-            var 位置 = Array.FindIndex(单位, 项 => 项.静态人物号 == 人物号);
-            if (位置 >= 0)
-            {
-                单位[位置] = 属性 == 7
-                    ? 单位[位置] with { HP = Math.Max(0, 值), 在场 = 值 > 0 }
-                    : 单位[位置] with { MP = Math.Max(0, 值) };
-                新状态 = 新状态 with { 战场 = 新状态.战场 with { 单位 = 单位 } };
-            }
-        }
-
-        return 新状态;
+        // 原版0x00406FB0和0x00406ECA的跳转表没有属性7/8写入分支。
+        // 当前HP/MP的战场字段不能在0x38人物属性命令里顺手同步。
+        return 状态 with { 队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 } };
     }
 
     private int 读取人物全字段(游戏状态 状态, int 人物号, int 字段)
@@ -1694,7 +1699,7 @@ public sealed partial class 第一阶段EEX解释器
         };
     }
 
-    private 游戏状态 写人物全字段(游戏状态 状态, int 人物号, int 字段, int 值)
+    internal 游戏状态 写人物全字段(游戏状态 状态, int 人物号, int 字段, int 值)
     {
         if (字段 == 19)
         {
@@ -1710,7 +1715,18 @@ public sealed partial class 第一阶段EEX解释器
 
         if (字段 == 33)
         {
-            return 写人物属性(状态, 人物号, 7, 值);
+            // 原版0x004CF2DA -> 0x004202FA -> 0x00420419按记录号
+            // 0..114命中第一个同人物记录，把完整DWORD原样写入+0x10。
+            // 它不检查活动类型，也不连带修改在场、坐标或地图占用。
+            var 命中 = 查找人物第一战场记录位置(状态, 人物号);
+            if (命中 is null)
+            {
+                return 状态;
+            }
+
+            var 单位 = 状态.战场.单位.ToArray();
+            单位[命中.Value] = 单位[命中.Value] with { HP = 值 };
+            return 状态 with { 战场 = 状态.战场 with { 单位 = 单位 } };
         }
 
         if (字段 == 34)
@@ -1969,6 +1985,15 @@ public sealed partial class 第一阶段EEX解释器
 
     private static 战场单位状态? 查找战场人物(游戏状态 状态, int 人物号) =>
         状态.战场.单位.FirstOrDefault(项 => 项.静态人物号 == 人物号);
+
+    private static int? 查找人物第一战场记录位置(游戏状态 状态, int 人物号) =>
+        状态.战场.单位
+            .Select((单位, 位置) => (单位, 位置))
+            .Where(项 => 项.单位.记录号 is >= 0 and <= 114
+                && 项.单位.静态人物号 == 人物号)
+            .OrderBy(项 => 项.单位.记录号)
+            .Select(项 => (int?)项.位置)
+            .FirstOrDefault();
 
     private static int 取命名值(
         IReadOnlyList<命名整数状态> 列表,
