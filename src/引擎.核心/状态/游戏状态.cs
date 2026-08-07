@@ -120,6 +120,9 @@ public sealed record 人物运行状态(
     /// 使用int承载只是为了JSON友好，规则写回仍严格按无符号16位回绕。
     /// </summary>
     public IReadOnlyList<int> 五维功勋 { get; init; } = [0, 0, 0, 0, 0];
+
+    /// <summary>原版人物运行记录+0x29的BYTE撤退数，达到255后不再增加。</summary>
+    public int 撤退数 { get; init; }
 }
 
 public enum 人物加入状态
@@ -431,7 +434,8 @@ public sealed record 战斗表现事件状态(
     int 招式号 = -1,
     IReadOnlyList<战斗目标效果动画状态>? 招式目标后续动画 = null,
     坐标? 招式表现中心 = null,
-    string? 战斗台词 = null);
+    string? 战斗台词 = null,
+    bool 使用消失退场表现 = false);
 
 public enum 战场阵营
 {
