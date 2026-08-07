@@ -509,12 +509,14 @@ public static class 战场阵营关系
 
     public static int 取得原版动态阵营组(byte 原版阵营分类, byte 敌军援军互相攻击值)
     {
-        if (unchecked((sbyte)原版阵营分类) < 2)
+        // 0x00406710先把分类5改成0，再交给0x004DC690做有符号BYTE分组。
+        var 分类 = 原版阵营分类 == 5 ? (byte)0 : 原版阵营分类;
+        if (unchecked((sbyte)分类) < 2)
         {
             return 1;
         }
 
-        return 敌军援军互相攻击值 != 0 && 原版阵营分类 == 3 ? 2 : 0;
+        return 敌军援军互相攻击值 != 0 && 分类 == 3 ? 2 : 0;
     }
 
     public static 战场阵营 取得规则阵营(byte 原版阵营分类, byte 敌军援军互相攻击值) =>

@@ -34,6 +34,7 @@ public sealed class 动态阵营归并规则测试
     [InlineData(2, 0)]
     [InlineData(3, 2)]
     [InlineData(4, 0)]
+    [InlineData(5, 1)]
     [InlineData(255, 1)]
     public void 动态组保留原版有符号BYTE比较(byte 原版分类, int 期望组)
     {

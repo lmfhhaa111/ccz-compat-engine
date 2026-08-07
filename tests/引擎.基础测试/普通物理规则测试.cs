@@ -36,6 +36,9 @@ public sealed class 普通物理规则测试
     [InlineData(2, 4, 3, 10)]
     [InlineData(3, 3, 4, 0)]
     [InlineData(3, 5, 4, 10)]
+    [InlineData(4, 4, 3, 0)]
+    [InlineData(255, 4, 5, 5)]
+    [InlineData(255, 5, 4, 10)]
     public void 正面零点侧面五点背面十点(
         int 目标朝向,
         int 攻击X,
@@ -118,18 +121,26 @@ public sealed class 普通物理规则测试
         Assert.Equal(期望, 第一阶段普通物理规则.解析原版成长档参数(参数, 当前职业档));
 
     [Theory]
-    [InlineData(101, 1, 2, 106)]
-    [InlineData(101, 1, 5, 101)]
-    [InlineData(101, 1, 0, 101)]
-    [InlineData(101, 2, 2, 101)]
-    public void 只有物理模式一的敌方分类获得顺序百分之五修正(
+    [InlineData(101, 1, 2, 0, 106)]
+    [InlineData(101, 1, 3, 0, 106)]
+    [InlineData(101, 1, 3, 1, 101)]
+    [InlineData(101, 1, 5, 0, 101)]
+    [InlineData(101, 1, 0, 0, 101)]
+    [InlineData(101, 2, 2, 0, 101)]
+    [InlineData(int.MaxValue, 1, 2, 0, -2126008813)]
+    public void 只有物理模式一的动态敌方组获得顺序百分之五修正(
         int 数值,
         int 模式,
         int 分类,
+        int 互攻开关,
         int 期望) =>
         Assert.Equal(
             期望,
-            第一阶段普通物理规则.应用原版物理模式敌方修正(数值, 模式, (byte)分类));
+            第一阶段普通物理规则.应用原版物理模式敌方修正(
+                数值,
+                模式,
+                (byte)分类,
+                (byte)互攻开关));
 
     [Fact]
     [Trait("类别", "真实模组")]
