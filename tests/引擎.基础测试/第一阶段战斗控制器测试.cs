@@ -3601,6 +3601,7 @@ public sealed class 第一阶段战斗控制器测试
             模组,
             Guid.Parse("44444444-4444-4444-4444-444444444444"),
             DateTimeOffset.UnixEpoch);
+        var 地图 = 第一阶段战场地图.读取(模组, 0);
         状态 = 状态 with
         {
             战场 = 状态.战场 with
@@ -3608,11 +3609,10 @@ public sealed class 第一阶段战斗控制器测试
                 进行中 = true,
                 实例ID = Guid.Parse("55555555-5555-5555-5555-555555555555"),
                 单位 = [同伴, 主角, 林平之],
+                原版地图占用表 = 建立正式占用表(地图, [同伴, 主角, 林平之]),
             },
         };
-        var AI = new 第一阶段敌方行动选择(
-            模组,
-            第一阶段战场地图.读取(模组, 0));
+        var AI = new 第一阶段敌方行动选择(模组, 地图);
 
         var 选择 = AI.选择(状态, 林平之);
 
@@ -6908,6 +6908,24 @@ public sealed class 第一阶段战斗控制器测试
             },
             _ => throw new ArgumentOutOfRangeException(nameof(槽位)),
         };
+
+    private static IReadOnlyList<byte> 建立正式占用表(
+        第一阶段战场地图 地图,
+        IReadOnlyList<战场单位状态> 单位)
+    {
+        var 结果 = 原版战场占用表规则.建立空表();
+        foreach (var 当前 in 单位)
+        {
+            结果 = 原版战场占用表规则.写入(
+                结果,
+                地图.宽,
+                地图.高,
+                当前.坐标,
+                当前.记录号,
+                当前.原版活动类型);
+        }
+        return 结果;
+    }
 
     private static (int 等级, int 经验) 读取战场装备成长(
         战场单位状态 单位,
