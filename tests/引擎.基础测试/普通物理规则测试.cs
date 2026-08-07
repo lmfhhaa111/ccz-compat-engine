@@ -142,6 +142,28 @@ public sealed class 普通物理规则测试
                 (byte)分类,
                 (byte)互攻开关));
 
+    [Theory]
+    [InlineData(2, true, 9, 8)]
+    [InlineData(7, true, 2, 3)]
+    [InlineData(2, false, 2, 3)]
+    public void 活动类型七或FFFF候选使用攻击者实际坐标(
+        int 活动类型,
+        bool 有候选坐标,
+        int 期望X,
+        int 期望Y)
+    {
+        var 攻击者 = 建立单位(100, 0, new 坐标(2, 3)) with
+        {
+            原版活动类型 = (byte)活动类型,
+        };
+
+        var 结果 = 第一阶段普通物理规则.选择原版物理方向参考坐标(
+            攻击者,
+            有候选坐标 ? new 坐标(9, 8) : null);
+
+        Assert.Equal(new 坐标(期望X, 期望Y), 结果);
+    }
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void 空人物槽直接返回零且完全不消费随机数()
