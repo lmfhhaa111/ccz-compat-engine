@@ -85,6 +85,13 @@ public sealed record 当前版本战斗常量(
     /// </summary>
     public IReadOnlyList<byte> 内部招式伤害链分类表0x00449BC3 { get; init; } =
         当前版本战斗常量表.内部招式伤害链分类表0x00449BC3;
+
+    /// <summary>
+    /// 当前Ekd5解包映像VA 0x00420ACC的30字节攻击招式地形资格表。
+    /// 0x00420AB6读取对应地形项并与0x0F；非零才允许0..19号招式作用。
+    /// </summary>
+    public IReadOnlyList<byte> 攻击招式地形资格表0x00420ACC { get; init; } =
+        当前版本战斗常量表.攻击招式地形资格表0x00420ACC;
 }
 
 public sealed record 当前版本招式补充常量(
@@ -148,6 +155,14 @@ public static class 当前版本战斗常量表
         3, 3,
         4, 4, 4, 4, 4, 4,
         0,
+    ];
+
+    /// <summary>当前Ekd5解包映像VA 0x00420ACC（文件偏移0x20ACC）。</summary>
+    public static IReadOnlyList<byte> 攻击招式地形资格表0x00420ACC { get; } =
+    [
+        0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x00, 0x00, 0x0F, 0x0F, 0x0F,
+        0x0F, 0x00, 0x00, 0x0F, 0x00, 0x00, 0x0F, 0x00, 0x0F, 0x0F,
+        0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x0F,
     ];
 
     /// <summary>
