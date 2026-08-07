@@ -3732,6 +3732,14 @@ public sealed class 第一阶段战斗控制器测试
         var 战斗 = new 第一阶段战斗控制器(模组);
         var 状态 = 战斗.建立第一场战斗(建立S00战前完成状态(模组));
         var 战前金钱 = 状态.背包和金钱.金钱;
+        var 已加入等级 = 状态.队伍与人物.人物
+            .Where(项 => 项.静态人物号 < 127 && 项.加入状态 == 人物加入状态.已加入)
+            .Select(项 => 项.等级)
+            .ToArray();
+        var 平均等级 = 已加入等级.Length == 0
+            ? 1
+            : Math.Max(1, 已加入等级.Sum() / 已加入等级.Length);
+        var 战利品金钱 = 500 + 700 + 100 * 平均等级;
         var 战前物品 = 状态.背包和金钱.物品
             .ToDictionary(项 => 项.物品号, 项 => 项.数量);
         状态 = 状态 with
@@ -3759,7 +3767,7 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Equal(剧本等待类型.文字, 战利品提示.等待?.类型);
         Assert.Equal("战利品", 战利品提示.等待?.用途);
         Assert.Contains("作战结束", 战利品提示.等待?.文字, StringComparison.Ordinal);
-        Assert.Contains("酬金　500", 战利品提示.等待?.文字, StringComparison.Ordinal);
+        Assert.Contains($"酬金　{战利品金钱}", 战利品提示.等待?.文字, StringComparison.Ordinal);
         Assert.Contains("六阳正气丹 × 1", 战利品提示.等待?.文字, StringComparison.Ordinal);
         Assert.Contains("玉灵散 × 1", 战利品提示.等待?.文字, StringComparison.Ordinal);
 
@@ -3772,7 +3780,7 @@ public sealed class 第一阶段战斗控制器测试
         Assert.True(结果.状态.全局剧情.布尔变量[0]);
         Assert.False(结果.状态.战场.进行中);
         Assert.Empty(结果.状态.战场.单位);
-        Assert.Equal(战前金钱 + 500, 结果.状态.背包和金钱.金钱);
+        Assert.Equal(战前金钱 + 战利品金钱, 结果.状态.背包和金钱.金钱);
         Assert.Contains(
             结果.状态.背包和金钱.物品,
             项 => 项.物品号 == 90
