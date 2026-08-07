@@ -1539,12 +1539,6 @@ public sealed class 第一阶段招式与物品规则
         }
     }
 
-    private static int 计算朝向(坐标 起点, 坐标 目标)
-    {
-        var dx = 目标.X - 起点.X;
-        var dy = 目标.Y - 起点.Y;
-        return Math.Abs(dx) > Math.Abs(dy)
-            ? dx >= 0 ? 1 : 3
-            : dy >= 0 ? 2 : 0;
-    }
+    private static int 计算朝向(坐标 起点, 坐标 目标) =>
+        原版战场方向规则.计算朝向(起点, 目标);
 }

@@ -4388,14 +4388,8 @@ public sealed class 第一阶段战斗控制器
     private static int 取得移动后朝向(IReadOnlyList<坐标> 路径, int 原朝向) =>
         路径.Count < 2 ? 原朝向 : 计算朝向(路径[^2], 路径[^1]);
 
-    private static int 计算朝向(坐标 起点, 坐标 目标)
-    {
-        var dx = 目标.X - 起点.X;
-        var dy = 目标.Y - 起点.Y;
-        return Math.Abs(dx) > Math.Abs(dy)
-            ? dx >= 0 ? 1 : 3
-            : dy >= 0 ? 2 : 0;
-    }
+    private static int 计算朝向(坐标 起点, 坐标 目标) =>
+        原版战场方向规则.计算朝向(起点, 目标);
 
     private int 取得HP上限(战场单位状态 单位)
         => 特殊效果.计算最大HP(单位);
