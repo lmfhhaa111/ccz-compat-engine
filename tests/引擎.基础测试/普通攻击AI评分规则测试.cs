@@ -126,7 +126,7 @@ public sealed class 普通攻击AI评分规则测试
         防具号: -1,
         辅助号: -1,
         AI方针: "1",
-        AI目标人物号: null,
+        AI目标记录号: null,
         AI目标坐标: null,
         累计受击次数: 0,
         SP: 0,

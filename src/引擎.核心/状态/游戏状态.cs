@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace 引擎.核心.状态;
 
 public sealed record 游戏状态(
@@ -467,7 +469,7 @@ public sealed record 战场单位状态(
     int 防具号,
     int 辅助号,
     string AI方针,
-    int? AI目标人物号,
+    [property: JsonPropertyName("AI目标人物号")] int? AI目标记录号,
     坐标? AI目标坐标,
     int 累计受击次数,
     int SP,

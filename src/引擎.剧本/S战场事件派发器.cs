@@ -1,4 +1,5 @@
 using 引擎.核心.状态;
+using 引擎.战斗;
 
 namespace 引擎.剧本;
 
@@ -85,6 +86,7 @@ public sealed class S战场事件派发器
             foreach (var 段 in 战中场景.段)
             {
                 var 条件 = 解释器.测试段条件(状态, 2, 段.段号);
+                状态 = 条件.状态;
                 全部跟踪.AddRange(条件.跟踪);
                 if (条件.成立)
                 {
@@ -266,6 +268,10 @@ public sealed class S战场事件派发器
                     .ToArray(),
             };
             单位[位置] = 后;
+            单位 = 当前版本AI目标规则.清理离场目标引用(
+                单位,
+                后.记录号,
+                解释器.取得剧本方针转运行方针());
             事件.Add(
                 new 战斗表现事件状态(
                     事件.Count,

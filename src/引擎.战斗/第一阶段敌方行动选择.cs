@@ -84,11 +84,11 @@ public sealed class 第一阶段敌方行动选择
             .OrderBy(项 => 项.记录号)
             .ToArray();
         var 运行方针 = 读取运行方针(行动者.AI方针);
-        var 指定人物 = 行动者.AI目标人物号 is int 指定人物号
+        var 指定人物 = 行动者.AI目标记录号 is int 指定记录号
             ? 全部单位.FirstOrDefault(
-                项 => 项.参与战场 && 项.静态人物号 == 指定人物号)
+                项 => 项.参与战场 && 项.记录号 == 指定记录号)
             : null;
-        if (行动者.AI目标人物号 is not null && 指定人物 is null)
+        if (行动者.AI目标记录号 is not null && 指定人物 is null)
         {
             运行方针 = 1;
         }
@@ -918,26 +918,8 @@ public sealed class 第一阶段敌方行动选择
             不可经过 ?? 不可停留);
     }
 
-    private int 读取运行方针(string 方针)
-    {
-        // 0x47敌军出场处理器在0x00412C01把脚本值-1明确
-        // 改成外部方针1；再由0x00412D57的映射落到运行方针1。
-        if (string.Equals(方针, "默认AI", StringComparison.Ordinal))
-        {
-            return 1;
-        }
-
-        const string 前缀 = "原脚本方针";
-        if (!方针.StartsWith(前缀, StringComparison.Ordinal)
-            || !int.TryParse(方针.AsSpan(前缀.Length), out var 剧本方针)
-            || 剧本方针 < 0
-            || 剧本方针 >= 剧本方针转运行方针.Count)
-        {
-            throw new InvalidDataException($"不认识敌方AI方针“{方针}”。");
-        }
-
-        return 剧本方针转运行方针[剧本方针];
-    }
+    private int 读取运行方针(string 方针) =>
+        当前版本AI目标规则.读取运行方针(方针, 剧本方针转运行方针);
 
     private static int 曼哈顿距离(坐标 左, 坐标 右) =>
         Math.Abs(左.X - 右.X) + Math.Abs(左.Y - 右.Y);

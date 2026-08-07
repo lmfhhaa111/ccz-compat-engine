@@ -276,7 +276,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(2, 读取.头!.格式次版本);
-            Assert.Equal(4, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(5, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(2048, 读取.状态.全局剧情.布尔变量.Length);
             Assert.True(读取.状态.全局剧情.布尔变量[12]);
             Assert.True(读取.状态.全局剧情.布尔变量[301]);
@@ -285,6 +285,51 @@ public sealed class 游戏状态与新存档测试
                 读取.状态.全局剧情.全局兼容状态,
                 项 => 项.名称.StartsWith("布尔变量:", StringComparison.Ordinal));
             游戏状态核对器.核对(读取.状态, 模组);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 一点四存档会把旧AI人物号明确迁移为战场记录号()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 目标 = 建立迁移测试单位(41, 900, null) with { 坐标 = new 坐标(2, 1) };
+        var 行动者 = 建立迁移测试单位(77, 901, 900);
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 4 },
+            战场 = 当前.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("33333333-3333-3333-3333-333333333333"),
+                单位 = [行动者, 目标],
+            },
+        };
+        var 目录 = 新测试目录();
+        try
+        {
+            Directory.CreateDirectory(目录);
+            var 路径 = Path.Combine(目录, $"旧AI目标{新引擎存档协议.扩展名}");
+            File.WriteAllBytes(路径, 组成测试存档(旧状态));
+
+            var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
+
+            Assert.True(读取.成功, 读取.错误?.说明);
+            Assert.Equal(4, 读取.头!.格式次版本);
+            Assert.Equal(5, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(
+                目标.记录号,
+                读取.状态.战场.单位.Single(项 => 项.记录号 == 行动者.记录号).AI目标记录号);
         }
         finally
         {
@@ -543,6 +588,32 @@ public sealed class 游戏状态与新存档测试
         流.Write(SHA256.HashData(正文));
         return 流.ToArray();
     }
+
+    private static 战场单位状态 建立迁移测试单位(
+        int 记录号,
+        int 静态人物号,
+        int? 旧AI目标人物号) => new(
+        记录号,
+        静态人物号,
+        战场阵营.敌军,
+        new 坐标(1, 1),
+        0,
+        true,
+        100,
+        0,
+        true,
+        0,
+        1,
+        -1,
+        -1,
+        -1,
+        "原脚本方针3",
+        旧AI目标人物号,
+        null,
+        0,
+        0,
+        0,
+        []);
 
     private static void 安全删除测试目录(string 目录)
     {

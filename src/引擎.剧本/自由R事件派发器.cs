@@ -125,6 +125,7 @@ public sealed class 自由R事件派发器
             foreach (var 段 in 自由R场景.段)
             {
                 var 条件 = 解释器.测试段条件(状态, 事件场景号, 段.段号);
+                状态 = 条件.状态;
                 全部跟踪.AddRange(条件.跟踪);
                 if (条件.成立)
                 {
