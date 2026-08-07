@@ -135,6 +135,19 @@ public sealed class 兼容随机数测试
             Convert.ToHexString(SHA256.HashData(字节)).ToLowerInvariant());
     }
 
+    [Fact]
+    public void 当前版本第一回合内置概率表与原镜像一致()
+    {
+        var 表 = 兼容随机数.读取当前版本内置概率表();
+
+        Assert.Equal(200, 表.Length);
+        Assert.Equal([68, 22, 38, 1, 31, 54, 45, 13], 表.Take(8));
+        Assert.All(表, 值 => Assert.InRange(值, 1, 100));
+        Assert.Equal(
+            "df89ec1909fad5baf102b13618dd664f36012579adafbfff87bab990dd0687b6",
+            Convert.ToHexString(SHA256.HashData(表.Select(值 => (byte)值).ToArray())).ToLowerInvariant());
+    }
+
     private static 随机数状态 建立状态() =>
         new(0, new int[200], 0, 0, 战场阵营.我军, 0, null, 0, null);
 }
