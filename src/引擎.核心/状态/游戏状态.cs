@@ -352,7 +352,8 @@ public sealed record 战场状态(
 public sealed record 敌方行动调度状态(
     bool 已生成,
     int 当前行动序号,
-    bool 请求重排)
+    bool 请求重排,
+    int 扫描遍次 = 0)
 {
     public static 敌方行动调度状态 空 { get; } = new(false, 0, false);
 }
@@ -503,7 +504,9 @@ public sealed record 战场单位状态(
     byte 原版活动类型 = 2,
     byte 原版阵营分类 = 0,
     byte 原版AI分类 = 0,
-    byte 原版行动序号 = byte.MaxValue)
+    byte 原版行动序号 = byte.MaxValue,
+    byte 原版行动状态位 = 0,
+    byte 原版二次行动阶段标记 = 0)
 {
     /// <summary>人物尚未被剧本撤退命令真正移除，画面层仍应绘制。</summary>
     public bool 显示在战场 => 在场 && !隐藏;
