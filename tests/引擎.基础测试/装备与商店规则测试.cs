@@ -1,10 +1,26 @@
 using 引擎.核心.模组;
 using 引擎.核心.状态;
+using 引擎.战斗;
 
 namespace 引擎.基础测试;
 
 public sealed class 装备与商店规则测试
 {
+    [Theory]
+    [InlineData(-1, 40)]
+    [InlineData(0, 0)]
+    [InlineData(59, 19)]
+    [InlineData(60, 20)]
+    [InlineData(79, 39)]
+    [InlineData(80, 40)]
+    [InlineData(255, 40)]
+    [InlineData(256, 0)]
+    public void 详细职业号按原版低字节归并(int 输入, int 期望)
+    {
+        Assert.Equal(期望, 当前版本装备与商店规则.详细职业转兵种系(输入));
+        Assert.Equal(期望, 第一阶段普通物理规则.职业转兵种系(输入));
+    }
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void 仓库换装保留新旧装备等级经验且不改变仓库格数()

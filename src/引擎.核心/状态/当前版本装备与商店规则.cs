@@ -73,12 +73,16 @@ public static class 当前版本装备与商店规则
 
     public static int 详细职业转兵种系(int 职业号)
     {
-        if (职业号 is < 0 or >= 80)
+        // 原版0x40687C/0x4077D0只读取详细职业号的低BYTE。
+        // 0..59每3个职业归并为一系，60..79映射到20..39，
+        // 80..255是原版兼容区，统一归并到40而不是越界错误。
+        var 原版职业号 = unchecked((byte)职业号);
+        return 原版职业号 switch
         {
-            throw new ArgumentOutOfRangeException(nameof(职业号));
-        }
-
-        return 职业号 < 60 ? 职业号 / 3 : 职业号 - 40;
+            <= 59 => 原版职业号 / 3,
+            < 80 => 原版职业号 - 40,
+            _ => 40,
+        };
     }
 
     public static 装备事务结果 装备仓库物品(
