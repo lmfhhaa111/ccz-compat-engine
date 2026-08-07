@@ -60,6 +60,13 @@ public sealed record 剧本段条件结果(
 
 public sealed partial class 第一阶段EEX解释器
 {
+    private const int 人物运行记录表指针原版地址 = 0x004CEA00;
+    private const string 人物运行记录表指针稳定ID = "原版地址:0x004CEA00/人物运行记录表指针";
+    private const string 人物运行记录表基址稳定ID = "人物运行记录表基址";
+    private const string 人物0姓名稳定ID = "人物:0/姓名";
+    private const int 敌军援军互相攻击原版地址 = 0x004DBF80;
+    private const string 敌军援军互相攻击稳定ID = "全局规则:敌军援军互相攻击";
+
     private readonly 只读模组包 模组;
     private readonly 当前版本战斗常量 战斗常量;
     private readonly IMSG文字表 IMSG;
@@ -1521,6 +1528,18 @@ public sealed partial class 第一阶段EEX解释器
         int 右类型,
         int 右原值)
     {
+        if (尝试执行稳定引用别名运算(
+                状态,
+                左类型,
+                左编号,
+                运算,
+                右类型,
+                右原值,
+                out var 别名状态))
+        {
+            return 别名状态;
+        }
+
         // 原版0x004CEB80先解析目标地址，再读取右操作数。这里只允许直接映射到
         // 可序列化状态槽的目标；类型0需要把0x506000槽值再次当作裸地址，不能猜。
         // 操作0至2还会经过0x0043C531；当前镜像的0x505FB0初值为0且没有确认的
@@ -1536,6 +1555,119 @@ public sealed partial class 第一阶段EEX解释器
             2 => 写整数变量(状态, 左编号, 新值位模式),
             _ => throw new InvalidOperationException($"变量运算不认识左类型{左类型}。"),
         };
+    }
+
+    private static bool 尝试执行稳定引用别名运算(
+        游戏状态 状态,
+        int 左类型,
+        int 左编号,
+        int 运算,
+        int 右类型,
+        int 右原值,
+        out 游戏状态 新状态)
+    {
+        新状态 = 状态;
+        if (左类型 == 0)
+        {
+            检查原版变量表索引(左编号, 0x800, "0x506000稳定引用表");
+            var 目标引用 = 取得稳定引用变量(状态, 左编号);
+            if (运算 == 2
+                && 右类型 == 0
+                && 右原值 is 0 or 1
+                && 目标引用?.类型 == 稳定引用类型.游戏对象
+                && string.Equals(
+                    目标引用.稳定ID,
+                    敌军援军互相攻击稳定ID,
+                    StringComparison.Ordinal))
+            {
+                新状态 = 战场阵营关系.写入敌军援军互相攻击值(状态, 右原值);
+                return true;
+            }
+
+            return false;
+        }
+
+        if (左类型 != 1)
+        {
+            return false;
+        }
+
+        检查原版变量表索引(左编号, 0x800, "0x506000稳定引用表");
+
+        // R_00序号72：只有“立即数赋值”才能把这个版本的固定地址
+        // 建立为符号别名。算术恰好得到同一数值时不放行。
+        if (运算 == 2
+            && 右类型 == 0
+            && 右原值 == 人物运行记录表指针原版地址)
+        {
+            新状态 = 写稳定引用别名(
+                状态,
+                左编号,
+                稳定引用类型.游戏对象,
+                右原值,
+                人物运行记录表指针稳定ID);
+            return true;
+        }
+
+        // S_17/S_18把稳定引用槽0绑到0x004DBF80，下一条再用
+        // 左类型0间接写入1或0。只放行当前MOD已证明的这个地址。
+        if (运算 == 2
+            && 右类型 == 0
+            && 右原值 == 敌军援军互相攻击原版地址)
+        {
+            新状态 = 写稳定引用别名(
+                状态,
+                左编号,
+                稳定引用类型.游戏对象,
+                右原值,
+                敌军援军互相攻击稳定ID);
+            return true;
+        }
+
+        // R_00序号73：原版读DWORD[0x004CEA00]取人物表基址。
+        // 新引擎不伪造进程地址，只保存“人物表基址”这个可存档别名。
+        if (运算 == 2 && 右类型 == 1)
+        {
+            检查原版变量表索引(右原值, 0x800, "0x506000稳定引用表");
+            var 源引用 = 取得稳定引用变量(状态, 右原值);
+            if (源引用?.类型 == 稳定引用类型.游戏对象
+                && string.Equals(
+                    源引用.稳定ID,
+                    人物运行记录表指针稳定ID,
+                    StringComparison.Ordinal))
+            {
+                新状态 = 写稳定引用别名(
+                    状态,
+                    左编号,
+                    稳定引用类型.游戏对象,
+                    0,
+                    人物运行记录表基址稳定ID);
+                return true;
+            }
+        }
+
+        // R_00序号74：人物运行记录+8正好是人物0姓名。
+        // 其他偏移或其他运算不保留别名，后续间接访问仍会明确报错。
+        if (运算 == 0 && 右类型 == 0 && 右原值 == 8)
+        {
+            var 左引用 = 取得稳定引用变量(状态, 左编号);
+            if (左引用?.类型 == 稳定引用类型.游戏对象
+                && string.Equals(
+                    左引用.稳定ID,
+                    人物运行记录表基址稳定ID,
+                    StringComparison.Ordinal))
+            {
+                新状态 = 写稳定引用别名(
+                    状态,
+                    左编号,
+                    稳定引用类型.人物,
+                    8,
+                    人物0姓名稳定ID);
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal static uint 计算变量运算DWORD(uint 左, int 运算, uint 右) =>
@@ -1703,6 +1835,9 @@ public sealed partial class 第一阶段EEX解释器
         Guid? 关联实例ID = null)
     {
         var 任务ID = 建立等待任务ID(状态, 命令, 类型);
+        var 显示文字 = 类型 == 剧本等待类型.文字 && 文字 is not null
+            ? 展开稳定引用文字(状态, 文字)
+            : 文字 ?? "";
         var 等待数据 = new 剧本等待数据(
             剩余时间,
             0,
@@ -1711,7 +1846,7 @@ public sealed partial class 第一阶段EEX解释器
             选项,
             0,
             false,
-            文字 ?? "",
+            显示文字,
             false,
             人物号,
             [],
@@ -2235,6 +2370,36 @@ public sealed partial class 第一阶段EEX解释器
             .LastOrDefault(项 => 项.变量号 == 编号)?.原始32位值 ?? 0;
     }
 
+    private static 稳定引用变量? 取得稳定引用变量(游戏状态 状态, int 编号) =>
+        状态.全局剧情.稳定引用变量.LastOrDefault(项 => 项.变量号 == 编号);
+
+    internal static string 展开稳定引用文字(游戏状态 状态, string 文字)
+    {
+        const string 人物0姓名标记 = "[*0]";
+        if (!文字.Contains(人物0姓名标记, StringComparison.Ordinal))
+        {
+            return 文字;
+        }
+
+        var 引用 = 取得稳定引用变量(状态, 0);
+        if (引用?.类型 != 稳定引用类型.人物
+            || !string.Equals(引用.稳定ID, 人物0姓名稳定ID, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "剧本文字需要展开[*0]，但稳定引用槽0不是已确认的人物0姓名别名。");
+        }
+
+        if (状态.队伍与人物.人物.Count == 0)
+        {
+            throw new InvalidOperationException("剧本文字需要人物0姓名，但人物表为空。");
+        }
+
+        return 文字.Replace(
+            人物0姓名标记,
+            状态.队伍与人物.人物[0].姓名,
+            StringComparison.Ordinal);
+    }
+
     private static 游戏状态 写稳定引用(游戏状态 状态, int 编号, int 值)
     {
         if (编号 < 0)
@@ -2245,6 +2410,23 @@ public sealed partial class 第一阶段EEX解释器
         var 引用 = 状态.全局剧情.稳定引用变量
             .Where(项 => 项.变量号 != 编号)
             .Append(new 稳定引用变量(编号, 稳定引用类型.原始整数, 值, null))
+            .ToArray();
+        return 状态 with
+        {
+            全局剧情 = 状态.全局剧情 with { 稳定引用变量 = 引用 },
+        };
+    }
+
+    private static 游戏状态 写稳定引用别名(
+        游戏状态 状态,
+        int 编号,
+        稳定引用类型 类型,
+        int 原始32位值,
+        string 稳定ID)
+    {
+        var 引用 = 状态.全局剧情.稳定引用变量
+            .Where(项 => 项.变量号 != 编号)
+            .Append(new 稳定引用变量(编号, 类型, 原始32位值, 稳定ID))
             .ToArray();
         return 状态 with
         {

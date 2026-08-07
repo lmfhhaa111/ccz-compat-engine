@@ -54,7 +54,8 @@ public sealed record 全局剧情状态(
     int 红蓝条,
     int 章节,
     int 难度,
-    IReadOnlyList<命名整数状态> 全局兼容状态);
+    IReadOnlyList<命名整数状态> 全局兼容状态,
+    byte 敌军援军互相攻击值 = 0);
 
 public sealed record 稳定引用变量(
     int 变量号,
@@ -454,8 +455,49 @@ public static class 战场阵营关系
     public static bool 属于敌方(战场阵营 阵营) =>
         阵营 is 战场阵营.敌军 or 战场阵营.援军;
 
-    public static bool 同一方(战场阵营 左, 战场阵营 右) =>
-        属于我方(左) == 属于我方(右);
+    public static bool 同一方(战场阵营 左, 战场阵营 右)
+    {
+        if (属于我方(左) || 属于我方(右))
+        {
+            return 属于我方(左) && 属于我方(右);
+        }
+
+        // 战场单位已按0x004DC690把原始援军分类归并或拆开。
+        // 开关为0时，原始援军的实际阵营会被写成敌军；为非0时才保留援军。
+        return 左 == 右;
+    }
+
+    public static int 取得原版动态阵营组(byte 原版阵营分类, byte 敌军援军互相攻击值)
+    {
+        if (unchecked((sbyte)原版阵营分类) < 2)
+        {
+            return 1;
+        }
+
+        return 敌军援军互相攻击值 != 0 && 原版阵营分类 == 3 ? 2 : 0;
+    }
+
+    public static 战场阵营 取得规则阵营(byte 原版阵营分类, byte 敌军援军互相攻击值) =>
+        取得原版动态阵营组(原版阵营分类, 敌军援军互相攻击值) switch
+        {
+            1 => 原版阵营分类 == 1 ? 战场阵营.友军 : 战场阵营.我军,
+            2 => 战场阵营.援军,
+            _ => 战场阵营.敌军,
+        };
+
+    public static 游戏状态 写入敌军援军互相攻击值(游戏状态 状态, int 原值)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        var 值 = unchecked((byte)原值);
+        var 单位 = 状态.战场.单位
+            .Select(项 => 项 with { 阵营 = 取得规则阵营(项.原版阵营分类, 值) })
+            .ToArray();
+        return 状态 with
+        {
+            全局剧情 = 状态.全局剧情 with { 敌军援军互相攻击值 = 值 },
+            战场 = 状态.战场 with { 单位 = 单位 },
+        };
+    }
 }
 
 public enum 战斗结果

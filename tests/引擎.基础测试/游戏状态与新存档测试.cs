@@ -276,7 +276,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(2, 读取.头!.格式次版本);
-            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(9, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(2048, 读取.状态.全局剧情.布尔变量.Length);
             Assert.True(读取.状态.全局剧情.布尔变量[12]);
             Assert.True(读取.状态.全局剧情.布尔变量[301]);
@@ -326,7 +326,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(4, 读取.头!.格式次版本);
-            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(9, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(
                 目标.记录号,
                 读取.状态.战场.单位.Single(项 => 项.记录号 == 行动者.记录号).AI目标记录号);
@@ -371,7 +371,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(5, 读取.头!.格式次版本);
-            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(9, 读取.状态!.身份与版本.存档格式次版本);
             Assert.All(读取.状态.队伍与人物.人物, 项 => Assert.Equal([0, 0, 0, 0, 0], 项.五维功勋));
             游戏状态核对器.核对(读取.状态, 模组);
         }
@@ -410,7 +410,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(6, 读取.头!.格式次版本);
-            Assert.Equal(8, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(9, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(byte.MaxValue, 读取.状态.队伍与人物.人物[0].长期MP);
             游戏状态核对器.核对(读取.状态, 模组);
         }
@@ -462,6 +462,8 @@ public sealed class 游戏状态与新存档测试
             身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 7 },
             战场 = 当前.战场 with
             {
+                进行中 = true,
+                实例ID = Guid.Parse("39999999-9999-9999-9999-999999999999"),
                 单位 =
                 [
                     建立迁移测试单位(41, 0, null) with { SP = 12 },
@@ -482,6 +484,62 @@ public sealed class 游戏状态与新存档测试
             Assert.Contains("人物0", 读取.错误!.说明);
             Assert.Contains("记录41=12", 读取.错误.说明);
             Assert.Contains("记录89=13", 读取.错误.说明);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 一点八存档会按原版默认开关重建敌军援军阵营()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 8 },
+            全局剧情 = 当前.全局剧情 with { 敌军援军互相攻击值 = 0 },
+            战场 = 当前.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("39888888-8888-8888-8888-888888888888"),
+                单位 =
+                [
+                    建立迁移测试单位(60, 0, null) with
+                    {
+                        阵营 = 战场阵营.敌军,
+                        原版阵营分类 = 2,
+                    },
+                    建立迁移测试单位(61, 1, null) with
+                    {
+                        阵营 = 战场阵营.援军,
+                        原版阵营分类 = 3,
+                    },
+                ],
+            },
+        };
+        var 目录 = 新测试目录();
+        try
+        {
+            Directory.CreateDirectory(目录);
+            var 路径 = Path.Combine(目录, $"旧动态阵营{新引擎存档协议.扩展名}");
+            File.WriteAllBytes(路径, 组成测试存档(旧状态));
+
+            var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
+
+            Assert.True(读取.成功, 读取.错误?.说明);
+            Assert.Equal(9, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(0, 读取.状态.全局剧情.敌军援军互相攻击值);
+            Assert.All(
+                读取.状态.战场.单位,
+                项 => Assert.Equal(战场阵营.敌军, 项.阵营));
         }
         finally
         {
