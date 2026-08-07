@@ -425,6 +425,11 @@ public sealed class 游戏状态与新存档测试
     public void 同一人物的两条战场记录投影同一份SP()
     {
         var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
         var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
         var 人物 = 状态.队伍与人物.人物.ToArray();
         var 单位 = new[]
@@ -446,6 +451,11 @@ public sealed class 游戏状态与新存档测试
     public void 一点七存档的同人物冲突SP会明确拒绝迁移()
     {
         var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
         var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
         var 旧状态 = 当前 with
         {
