@@ -43,14 +43,18 @@ public sealed class 兼容随机数测试
         Assert.Equal(1, 我方后.我方表位置);
         Assert.Equal(0, 我方后.敌方表位置);
 
-        随机 = new 兼容随机数(我方后 with { 当前使用方 = 战场阵营.敌军 });
+        随机 = new 兼容随机数(我方后 with
+        {
+            当前使用方 = 战场阵营.敌军,
+            概率来源阶段 = 1,
+        });
         Assert.True(随机.概率判断(1));
         Assert.Equal(1, 随机.导出().我方表位置);
         Assert.Equal(1, 随机.导出().敌方表位置);
     }
 
     [Fact]
-    public void 生成回合表恰好消耗两百次并重置读表位置()
+    public void 生成回合表恰好消耗两百次且保留两个读表位置()
     {
         var 随机 = new 兼容随机数(
             建立状态() with { 我方表位置 = 9, 敌方表位置 = 13 });
@@ -59,9 +63,57 @@ public sealed class 兼容随机数测试
 
         var 状态 = 随机.导出();
         Assert.Equal(200, 状态.随机消耗序号);
-        Assert.Equal(0, 状态.我方表位置);
-        Assert.Equal(0, 状态.敌方表位置);
+        Assert.Equal(9, 状态.我方表位置);
+        Assert.Equal(13, 状态.敌方表位置);
         Assert.All(状态.当前回合概率表, 值 => Assert.InRange(值, 1, 100));
+    }
+
+    [Fact]
+    public void 概率来源二和比较模式二都直接消耗全局随机而不动表游标()
+    {
+        var 来源二 = new 兼容随机数(
+            建立状态() with { 全局随机状态 = 1, 我方表位置 = 9, 敌方表位置 = 13, 概率来源阶段 = 2 });
+        _ = 来源二.概率判断(0, 模式: 1);
+        var 来源二后 = 来源二.导出();
+        Assert.Equal(1, 来源二后.随机消耗序号);
+        Assert.Equal(9, 来源二后.我方表位置);
+        Assert.Equal(13, 来源二后.敌方表位置);
+
+        var 模式二 = new 兼容随机数(
+            建立状态() with { 全局随机状态 = 1, 我方表位置 = 7, 敌方表位置 = 11 });
+        _ = 模式二.概率判断(100, 模式: 2);
+        var 模式二后 = 模式二.导出();
+        Assert.Equal(1, 模式二后.随机消耗序号);
+        Assert.Equal(7, 模式二后.我方表位置);
+        Assert.Equal(11, 模式二后.敌方表位置);
+    }
+
+    [Fact]
+    public void 表判定保留反向零概率的一百分之一边界和原版字节截断()
+    {
+        var 表 = Enumerable.Repeat(50, 200).ToArray();
+        表[0] = 100;
+        表[1] = 99;
+        表[2] = 1;
+        var 随机 = new 兼容随机数(建立状态() with { 当前回合概率表 = 表 });
+
+        Assert.True(随机.概率判断(0, 模式: 1));
+        Assert.False(随机.概率判断(0, 模式: 1));
+        Assert.False(随机.概率判断(256));
+        Assert.True(随机.概率判断(-1));
+        Assert.Equal(4, 随机.导出().我方表位置);
+        Assert.Equal(0, 随机.导出().随机消耗序号);
+    }
+
+    [Fact]
+    public void 除模式一和二外其他模式都按普通表比较()
+    {
+        var 表 = Enumerable.Repeat(50, 200).ToArray();
+        var 随机 = new 兼容随机数(建立状态() with { 当前回合概率表 = 表 });
+
+        Assert.True(随机.概率判断(50, 模式: -1));
+        Assert.False(随机.概率判断(49, 模式: 3));
+        Assert.Equal(2, 随机.导出().我方表位置);
     }
 
     [Fact]

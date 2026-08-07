@@ -126,7 +126,12 @@ public sealed partial class 第一阶段EEX解释器
             throw new InvalidOperationException("找不到需要显示的隐藏战场人物。");
         }
 
-        单位[位置] = 单位[位置] with { 在场 = true, 隐藏 = false };
+        单位[位置] = 单位[位置] with
+        {
+            在场 = true,
+            隐藏 = false,
+            原版活动类型 = 2,
+        };
         return 继续(
             状态 with { 战场 = 状态.战场 with { 单位 = 单位 } },
             $"战场人物记录{单位[位置].记录号}已经显示");
@@ -153,7 +158,12 @@ public sealed partial class 第一阶段EEX解释器
             throw new InvalidOperationException("找不到需要隐藏的战场人物。");
         }
 
-        单位[位置] = 单位[位置] with { 隐藏 = true, 可以行动 = false };
+        单位[位置] = 单位[位置] with
+        {
+            隐藏 = true,
+            可以行动 = false,
+            原版活动类型 = 1,
+        };
         return 继续(
             状态 with { 战场 = 状态.战场 with { 单位 = 单位 } },
             $"战场人物记录{单位[位置].记录号}已经隐藏");
@@ -257,6 +267,7 @@ public sealed partial class 第一阶段EEX解释器
         {
             在场 = true,
             隐藏 = false,
+            原版活动类型 = 2,
             HP = Math.Max(1, 单位[位置].HP),
             坐标 = new 坐标(数值(命令, 3), 数值(命令, 4)),
             朝向 = 数值(命令, 5),
@@ -400,6 +411,7 @@ public sealed partial class 第一阶段EEX解释器
         {
             在场 = 数值(命令, 7) != 0 || 单位[位置].在场,
             隐藏 = 数值(命令, 7) != 0 ? false : 单位[位置].隐藏,
+            原版活动类型 = 数值(命令, 7) != 0 ? (byte)2 : 单位[位置].原版活动类型,
             HP = 数值(命令, 7) != 0 ? Math.Max(1, 单位[位置].HP) : 单位[位置].HP,
             坐标 = new 坐标(
                 checked(目标.坐标.X + 数值(命令, 4)),
@@ -980,6 +992,7 @@ public sealed partial class 第一阶段EEX解释器
             var 后 = 前 with
             {
                 在场 = false,
+                原版活动类型 = 3,
                 HP = 死亡 ? 0 : 前.HP,
                 可以行动 = false,
                 临时状态 = 前.临时状态
@@ -1496,7 +1509,26 @@ public sealed partial class 第一阶段EEX解释器
             默认装备 is null ? 人物.辅助.等级 : 1,
             默认装备 is null ? 人物.辅助.经验 : 0,
             隐藏,
-            人物.已学招式.Select(项 => 项.招式号).Distinct().ToArray());
+            人物.已学招式.Select(项 => 项.招式号).Distinct().ToArray(),
+            原版活动类型: (byte)(隐藏 ? 1 : 2),
+            原版阵营分类: (byte)(阵营 switch
+            {
+                战场阵营.我军 => 0,
+                战场阵营.友军 => 1,
+                战场阵营.敌军 => 2,
+                _ => 3,
+            }),
+            原版AI分类: (byte)(阵营 == 战场阵营.我军
+                ? 7
+                : 方针 switch
+                {
+                    0 => 3,
+                    1 => 1,
+                    2 => 2,
+                    3 or 4 => 0,
+                    5 or 6 => 4,
+                    _ => 0,
+                }));
     }
 
     private static void 加入或替换单位(

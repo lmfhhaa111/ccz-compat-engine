@@ -258,6 +258,7 @@ public sealed class S战场事件派发器
             var 后 = 前 with
             {
                 在场 = false,
+                原版活动类型 = 3,
                 可以行动 = false,
                 临时状态 = 前.临时状态
                     .Where(项 => 项.名称 != "离场方式")

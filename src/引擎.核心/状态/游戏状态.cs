@@ -471,7 +471,10 @@ public sealed record 战场单位状态(
     int 辅助等级 = 1,
     int 辅助经验 = 0,
     bool 隐藏 = false,
-    IReadOnlyList<int>? 剧情已学招式号 = null)
+    IReadOnlyList<int>? 剧情已学招式号 = null,
+    byte 原版活动类型 = 2,
+    byte 原版阵营分类 = 0,
+    byte 原版AI分类 = 0)
 {
     /// <summary>人物尚未被剧本撤退命令真正移除，画面层仍应绘制。</summary>
     public bool 显示在战场 => 在场 && !隐藏;
@@ -489,7 +492,8 @@ public sealed record 随机数状态(
     long 随机消耗序号,
     string? 当前动作,
     int 攻击轮次,
-    坐标? 目标位置);
+    坐标? 目标位置,
+    byte 概率来源阶段 = 0);
 
 public sealed record 错误与诊断状态(
     bool 可以继续运行,
