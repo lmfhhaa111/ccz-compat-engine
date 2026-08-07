@@ -612,7 +612,7 @@ public sealed class 第一阶段普通物理规则
     /// </summary>
     internal static bool 判定原版主目标重击(
         int 目标当前HP,
-        bool 强制重击,
+        bool 绝技直接重击,
         bool 跳过概率判定,
         int 重击率,
         兼容随机数 随机)
@@ -623,7 +623,7 @@ public sealed class 第一阶段普通物理规则
             return false;
         }
 
-        if (强制重击)
+        if (绝技直接重击)
         {
             return true;
         }
