@@ -1576,8 +1576,10 @@ public sealed partial class 第一阶段EEX解释器
         }
 
         var 动作号 = unchecked((byte)原始动作号);
-        var 前延迟 = 数值(命令, 2) != 0;
-        var 后延迟 = 数值(命令, 3) != 0;
+        // 0x004161FA至0x00416247：FFFF先规范成1，其余值只有恰好等于1
+        // 才为真。不能用“非0即真”，否则值2会比原版多一次延迟。
+        var 前延迟 = 解释原版战场动作延迟(数值(命令, 2));
+        var 后延迟 = 解释原版战场动作延迟(数值(命令, 3));
         if (动作号 > 12)
         {
             throw new InvalidDataException($"战场动作号{动作号}超出当前版本0至12的范围。");
@@ -1622,6 +1624,12 @@ public sealed partial class 第一阶段EEX解释器
             0,
             null,
             []);
+    }
+
+    internal static bool 解释原版战场动作延迟(int 原始值)
+    {
+        var 值 = unchecked((ushort)原始值);
+        return (值 == ushort.MaxValue ? 1 : 值) == 1;
     }
 
     private 单步结果 执行战场撤退(游戏状态 状态, EEX命令 命令)
