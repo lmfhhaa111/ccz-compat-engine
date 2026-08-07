@@ -276,7 +276,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(2, 读取.头!.格式次版本);
-            Assert.Equal(6, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(2048, 读取.状态.全局剧情.布尔变量.Length);
             Assert.True(读取.状态.全局剧情.布尔变量[12]);
             Assert.True(读取.状态.全局剧情.布尔变量[301]);
@@ -326,7 +326,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(4, 读取.头!.格式次版本);
-            Assert.Equal(6, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(
                 目标.记录号,
                 读取.状态.战场.单位.Single(项 => 项.记录号 == 行动者.记录号).AI目标记录号);
@@ -371,8 +371,47 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(5, 读取.头!.格式次版本);
-            Assert.Equal(6, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
             Assert.All(读取.状态.队伍与人物.人物, 项 => Assert.Equal([0, 0, 0, 0, 0], 项.五维功勋));
+            游戏状态核对器.核对(读取.状态, 模组);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 一点六存档会把旧长期MP迁移为低BYTE()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 人物 = 当前.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with { 长期MP = 0x1FF };
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 6 },
+            队伍与人物 = 当前.队伍与人物 with { 人物 = 人物 },
+        };
+        var 目录 = 新测试目录();
+        try
+        {
+            Directory.CreateDirectory(目录);
+            var 路径 = Path.Combine(目录, $"旧长期MP{新引擎存档协议.扩展名}");
+            File.WriteAllBytes(路径, 组成测试存档(旧状态));
+
+            var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
+
+            Assert.True(读取.成功, 读取.错误?.说明);
+            Assert.Equal(6, 读取.头!.格式次版本);
+            Assert.Equal(7, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(byte.MaxValue, 读取.状态.队伍与人物.人物[0].长期MP);
             游戏状态核对器.核对(读取.状态, 模组);
         }
         finally

@@ -1136,8 +1136,8 @@ public sealed class 第一阶段EEX解释器测试
         Assert.Equal(战场阵营.我军, 复活后.阵营);
         Assert.Equal(2, 复活后.原版活动类型);
         Assert.True(复活后.可以行动);
-        Assert.Equal(特殊效果.计算最大HP(原单位), 复活后.HP);
-        Assert.Equal(特殊效果.计算最大MP(原单位), 复活后.MP);
+        Assert.Equal(特殊效果.计算最大HP(原单位, 结果.状态.队伍与人物.人物[原单位.静态人物号]), 复活后.HP);
+        Assert.Equal(特殊效果.计算最大MP(原单位, 结果.状态.队伍与人物.人物[原单位.静态人物号]), 复活后.MP);
         Assert.Equal(
             new 坐标(命令.参数[3].数值!.Value, 命令.参数[4].数值!.Value),
             复活后.坐标);
@@ -1189,8 +1189,8 @@ public sealed class 第一阶段EEX解释器测试
 
         var 相对结果 = 解释器.推进(相对状态, 最大命令数: 1);
         var 相对复活后 = 相对结果.状态.战场.单位.Single(项 => 项.记录号 == 2);
-        Assert.Equal(特殊效果.计算最大HP(相对目标), 相对复活后.HP);
-        Assert.Equal(特殊效果.计算最大MP(相对目标), 相对复活后.MP);
+        Assert.Equal(特殊效果.计算最大HP(相对目标, 相对结果.状态.队伍与人物.人物[相对目标.静态人物号]), 相对复活后.HP);
+        Assert.Equal(特殊效果.计算最大MP(相对目标, 相对结果.状态.队伍与人物.人物[相对目标.静态人物号]), 相对复活后.MP);
         Assert.True(相对复活后.可以行动);
         Assert.Equal(
             new 坐标(

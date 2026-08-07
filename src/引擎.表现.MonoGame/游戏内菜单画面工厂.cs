@@ -907,7 +907,7 @@ public static class 游戏内菜单画面工厂
             .ToArray();
     }
 
-    private static void 画数值徽章(Graphics 画笔, string 标签, int 值, int x, int y, Font 字体)
+    private static void 画数值徽章(Graphics 画笔, string 标签, long 值, int x, int y, Font 字体)
     {
         画圆角面板(画笔, new DrawingRectangle(x, y, 64, 34), 4, DrawingColor.FromArgb(255, 14, 23, 38), DrawingColor.FromArgb(255, 45, 60, 80));
         TextRenderer.DrawText(画笔, 标签, 字体, new DrawingRectangle(x + 5, y + 2, 23, 28), 存档次级色, TextFormatFlags.VerticalCenter);

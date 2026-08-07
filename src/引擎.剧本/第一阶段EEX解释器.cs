@@ -1042,8 +1042,8 @@ public sealed partial class 第一阶段EEX解释器
             智力 = 静态人物.智力,
             敏捷 = 静态人物.敏捷,
             士气 = 静态人物.士气,
-            长期HP = Math.Min(ushort.MaxValue, 静态人物.初始HP + 等级 * 职业.HP成长),
-            长期MP = Math.Min(ushort.MaxValue, 静态人物.初始MP + 等级 * 职业.MP成长),
+            长期HP = unchecked((uint)(静态人物.初始HP + 等级 * 职业.HP成长)),
+            长期MP = unchecked((byte)(静态人物.初始MP + 等级 * 职业.MP成长)),
             已学招式 = [],
             武器 = 建立装备(静态人物.初始武器号 == byte.MaxValue ? -1 : 静态人物.初始武器号, 0),
             防具 = 建立装备(静态人物.初始防具号 == byte.MaxValue ? -1 : 静态人物.初始防具号, 0),
@@ -1081,8 +1081,8 @@ public sealed partial class 第一阶段EEX解释器
         {
             等级 = 目标等级,
             经验 = 0,
-            长期HP = Math.Min(ushort.MaxValue, 人物.长期HP + 相差 * 职业.HP成长),
-            长期MP = Math.Min(ushort.MaxValue, 人物.长期MP + 相差 * 职业.MP成长),
+            长期HP = unchecked((uint)(人物.长期HP + 相差 * 职业.HP成长)),
+            长期MP = unchecked((byte)(人物.长期MP + 相差 * 职业.MP成长)),
             专属剧情状态 = 剧情状态,
         };
     }

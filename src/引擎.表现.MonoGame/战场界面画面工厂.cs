@@ -499,8 +499,9 @@ public static class 战场界面画面工厂
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         var 特殊效果 = new 当前版本特殊效果规则(资源库.模组包);
-        var 最大HP = Math.Max(1, 特殊效果.计算最大HP(目标));
-        var 最大MP = Math.Max(1, 特殊效果.计算最大MP(目标));
+        var 人物 = 当前版本特殊效果规则.取得人物运行状态(状态, 目标);
+        var 最大HP = Math.Max(1, 特殊效果.计算最大HP(目标, 人物));
+        var 最大MP = Math.Max(1, 特殊效果.计算最大MP(目标, 人物));
         绘制资料数值行(画笔, 数值字体, 框X, 框Y + 28, 框宽, "命", 目标.HP, 最大HP, DrawingColor.LimeGreen);
         绘制资料数值行(画笔, 数值字体, 框X, 框Y + 48, 框宽, "内", 目标.MP, 最大MP, DrawingColor.DeepSkyBlue);
         绘制资料数值行(画笔, 数值字体, 框X, 框Y + 68, 框宽, "气", 目标.SP, 255, DrawingColor.HotPink);
@@ -877,12 +878,16 @@ public static class 战场界面画面工厂
             var 当前条Y = 状态条Y;
             if (设置.显示HP)
             {
-                var 最大HP = 特殊效果.计算最大HP(单位);
+                var 最大HP = 特殊效果.计算最大HP(
+                    单位,
+                    当前版本特殊效果规则.取得人物运行状态(状态, 单位));
                 绘制细状态条(单位.HP / (float)Math.Max(1, 最大HP), 空血, 血);
             }
             if (设置.显示MP)
             {
-                var 最大MP = 特殊效果.计算最大MP(单位);
+                var 最大MP = 特殊效果.计算最大MP(
+                    单位,
+                    当前版本特殊效果规则.取得人物运行状态(状态, 单位));
                 绘制细状态条(单位.MP / (float)Math.Max(1, 最大MP), 空法力, 法力);
             }
             if (设置.显示SP)
@@ -1190,7 +1195,7 @@ public static class 战场界面画面工厂
         TextRenderer.DrawText(
             画笔,
             $"{状态.队伍与人物.人物[单位.静态人物号].姓名}　等级 {单位.等级}\n"
-            + $"HP {单位.HP}/{取得HP上限(单位, 资源库)}　MP {单位.MP}　SP {单位.SP}\n"
+            + $"HP {单位.HP}/{取得HP上限(状态, 单位, 资源库)}　MP {单位.MP}　SP {单位.SP}\n"
             + $"{单位.阵营}　{(单位.可以行动 ? "可以行动" : "已经行动")}",
             字体,
             框,
@@ -1225,8 +1230,13 @@ public static class 战场界面画面工厂
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
     }
 
-    private static int 取得HP上限(战场单位状态 单位, 模组表现资源库 资源库)
-        => new 当前版本特殊效果规则(资源库.模组包).计算最大HP(单位);
+    private static int 取得HP上限(
+        游戏状态 状态,
+        战场单位状态 单位,
+        模组表现资源库 资源库)
+        => new 当前版本特殊效果规则(资源库.模组包).计算最大HP(
+            单位,
+            当前版本特殊效果规则.取得人物运行状态(状态, 单位));
 
     private static Bitmap 转为位图(已解码画面 画面)
     {

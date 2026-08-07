@@ -110,8 +110,8 @@ public static class 游戏状态核对器
                 模组.DATA.人物.Count - 1);
             要求范围($"队伍与人物.人物[{当前.静态人物号}].等级", 当前.等级, 0, 255);
             要求范围($"队伍与人物.人物[{当前.静态人物号}].经验", 当前.经验, 0, int.MaxValue);
-            要求范围($"队伍与人物.人物[{当前.静态人物号}].长期HP", 当前.长期HP, 0, 65535);
-            要求范围($"队伍与人物.人物[{当前.静态人物号}].长期MP", 当前.长期MP, 0, 65535);
+            要求范围($"队伍与人物.人物[{当前.静态人物号}].长期HP", 当前.长期HP, 0, uint.MaxValue);
+            要求范围($"队伍与人物.人物[{当前.静态人物号}].长期MP", 当前.长期MP, 0, byte.MaxValue);
             要求(
                 当前.五维功勋 is { Count: 5 },
                 $"队伍与人物.人物[{当前.静态人物号}].五维功勋",
@@ -477,6 +477,13 @@ public static class 游戏状态核对器
     }
 
     private static void 要求范围(string 路径, int 值, int 最小, int 最大) =>
+        要求(
+            值 >= 最小 && 值 <= 最大,
+            路径,
+            $"{最小}至{最大}",
+            值.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    private static void 要求范围(string 路径, long 值, long 最小, long 最大) =>
         要求(
             值 >= 最小 && 值 <= 最大,
             路径,

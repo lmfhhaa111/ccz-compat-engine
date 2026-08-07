@@ -373,10 +373,10 @@ public sealed class 第一阶段招式与物品规则
                     目标后续动画.Add(new 战斗目标效果动画状态(目标.记录号, 后续动画值));
                     break;
                 case 13:
-                    单位[位置] = 恢复HP(目标, 施法者, 招式号, 招式.MP消耗, 单位, 随机);
+                    单位[位置] = 恢复HP(状态, 目标, 施法者, 招式号, 招式.MP消耗, 单位, 随机);
                     break;
                 case 14:
-                    单位[位置] = 恢复MP(目标, 招式号, 招式.MP消耗, 随机);
+                    单位[位置] = 恢复MP(状态, 目标, 招式号, 招式.MP消耗, 随机);
                     break;
                 case 15:
                     单位[位置] = 清除异常状态(目标);
@@ -410,7 +410,7 @@ public sealed class 第一阶段招式与物品规则
                     单位[位置] = 目标 with
                     {
                         HP = 目标.HP - 消耗HP,
-                        MP = Math.Min(取得MP上限(目标), 目标.MP + 消耗HP / 2),
+                        MP = Math.Min(取得MP上限(状态, 目标), 目标.MP + 消耗HP / 2),
                     };
                     break;
                 }
@@ -422,10 +422,11 @@ public sealed class 第一阶段招式与物品规则
                     单位[位置] = 扣除HP并记录受击(目标, 本次伤害);
                     break;
                 case 28:
-                    单位[位置] = 执行玄武随机分支(目标, 随机);
+                    单位[位置] = 执行玄武随机分支(状态, 目标, 随机);
                     break;
                 case 29:
                     单位[位置] = 恢复HP(
+                        状态,
                         清除异常状态(目标),
                         施法者,
                         0x43,
@@ -451,7 +452,7 @@ public sealed class 第一阶段招式与物品规则
                         HP = Math.Clamp(
                             目标.HP - 差值,
                             1,
-                            取得HP上限(目标)),
+                            取得HP上限(状态, 目标)),
                     };
                     吸收HP += 差值;
                     break;
@@ -469,7 +470,11 @@ public sealed class 第一阶段招式与物品规则
                     var 当前 = 目标;
                     for (var 轮 = 0; 轮 < 次数 && 当前.参与战场; 轮 += 1)
                     {
-                        var 规则 = 普通物理.计算(施法者, 当前, 随机);
+                        var 规则 = 普通物理.计算(
+                            施法者,
+                            当前,
+                            随机,
+                            目标人物: 当前版本特殊效果规则.取得人物运行状态(状态, 当前));
                         本次伤害 += 规则.最终伤害;
                         当前 = 扣除HP并记录受击(当前, 规则.最终伤害);
                     }
@@ -490,7 +495,7 @@ public sealed class 第一阶段招式与物品规则
                         1,
                         计算招式防具经验(目标, 施法者));
                 }
-                单位[位置] = 受伤后自动使用玉真散(单位[位置], 自动用药背包);
+                单位[位置] = 受伤后自动使用玉真散(状态, 单位[位置], 自动用药背包);
                 最高人物经验候选 = Math.Max(
                     最高人物经验候选,
                     第一阶段行动效果规则.计算人物经验候选(
@@ -508,14 +513,14 @@ public sealed class 第一阶段招式与物品规则
         {
             最终施法者 = 最终施法者 with
             {
-                HP = Math.Clamp(最终施法者.HP + 吸收HP, 1, 取得HP上限(最终施法者)),
+                HP = Math.Clamp(最终施法者.HP + 吸收HP, 1, 取得HP上限(状态, 最终施法者)),
             };
         }
         if (吸收MP > 0)
         {
             最终施法者 = 最终施法者 with
             {
-                MP = Math.Min(取得MP上限(最终施法者), 最终施法者.MP + 吸收MP),
+                MP = Math.Min(取得MP上限(状态, 最终施法者), 最终施法者.MP + 吸收MP),
             };
         }
         单位[施法位置] = 最终施法者;
@@ -683,7 +688,7 @@ public sealed class 第一阶段招式与物品规则
         switch (物品.类型)
         {
             case 71:
-                实际恢复HP = Math.Min(物品.初始能力, Math.Max(0, 取得HP上限(目标) - 目标.HP));
+                实际恢复HP = Math.Min(物品.初始能力, Math.Max(0, 取得HP上限(状态, 目标) - 目标.HP));
                 目标 = 第一阶段行动效果规则.增加SP(
                     目标 with { HP = 目标.HP + 实际恢复HP },
                     实际恢复HP,
@@ -691,7 +696,7 @@ public sealed class 第一阶段招式与物品规则
                 效果说明 = $"恢复HP {实际恢复HP}";
                 break;
             case 72:
-                实际恢复MP = Math.Min(物品.初始能力, Math.Max(0, 取得MP上限(目标) - 目标.MP));
+                实际恢复MP = Math.Min(物品.初始能力, Math.Max(0, 取得MP上限(状态, 目标) - 目标.MP));
                 目标 = 目标 with { MP = 目标.MP + 实际恢复MP };
                 效果说明 = $"恢复MP {实际恢复MP}";
                 break;
@@ -726,7 +731,7 @@ public sealed class 第一阶段招式与物品规则
                     目标,
                     物品.初始能力,
                     特殊效果.取得装备效果值(目标, 0x27));
-                目标 = 目标 with { HP = 取得HP上限(目标), MP = 取得MP上限(目标) };
+                目标 = 目标 with { HP = 取得HP上限(状态, 目标), MP = 取得MP上限(状态, 目标) };
                 实际恢复HP = Math.Max(0, 目标.HP - 原目标.HP);
                 实际恢复MP = Math.Max(0, 目标.MP - 原目标.MP);
                 效果说明 = $"增加{物品.初始能力}经验并补满HP、MP";
@@ -736,8 +741,8 @@ public sealed class 第一阶段招式与物品规则
                 目标 = 目标 with
                 {
                     职业号 = 目标.职业号 + 1,
-                    HP = Math.Min(ushort.MaxValue, 取得HP上限(目标) + 2 * 旧职业.HP成长),
-                    MP = Math.Min(byte.MaxValue, 取得MP上限(目标) + 2 * 旧职业.MP成长),
+                    HP = Math.Min(ushort.MaxValue, 取得HP上限(状态, 目标) + 2 * 旧职业.HP成长),
+                    MP = Math.Min(byte.MaxValue, 取得MP上限(状态, 目标) + 2 * 旧职业.MP成长),
                 };
                 实际恢复HP = Math.Max(0, 目标.HP - 原目标.HP);
                 实际恢复MP = Math.Max(0, 目标.MP - 原目标.MP);
@@ -1001,6 +1006,7 @@ public sealed class 第一阶段招式与物品规则
     }
 
     private 战场单位状态 受伤后自动使用玉真散(
+        游戏状态 状态,
         战场单位状态 目标,
         List<物品数量状态> 背包)
     {
@@ -1009,7 +1015,7 @@ public sealed class 第一阶段招式与物品规则
             return 目标;
         }
 
-        var 最大HP = 取得HP上限(目标);
+        var 最大HP = 取得HP上限(状态, 目标);
         if (!战场阵营关系.属于我方(目标.阵营))
         {
             return 目标 with { HP = Math.Min(最大HP, 目标.HP + 80) };
@@ -1247,6 +1253,7 @@ public sealed class 第一阶段招式与物品规则
         || 特殊效果.取得装备效果值(单位, 0x24) != 0;
 
     private 战场单位状态 恢复HP(
+        游戏状态 状态,
         战场单位状态 目标,
         战场单位状态 施法者,
         int 原版效果码,
@@ -1259,7 +1266,7 @@ public sealed class 第一阶段招式与物品规则
             checked((uint)普通物理.计算有效能力(施法者, 战斗能力.内功, 全部单位)),
             checked((uint)普通物理.计算有效能力(目标, 战斗能力.重击, 全部单位)),
             checked((uint)目标.HP),
-            checked((uint)取得HP上限(目标)),
+            checked((uint)取得HP上限(状态, 目标)),
             checked((byte)固定恢复参数),
             跳过随机额外恢复: false,
             随机);
@@ -1267,6 +1274,7 @@ public sealed class 第一阶段招式与物品规则
     }
 
     private 战场单位状态 恢复MP(
+        游戏状态 状态,
         战场单位状态 目标,
         int 原版效果码,
         int 固定恢复参数,
@@ -1277,7 +1285,7 @@ public sealed class 第一阶段招式与物品规则
             0,
             0,
             checked((uint)目标.MP),
-            checked((uint)取得MP上限(目标)),
+            checked((uint)取得MP上限(状态, 目标)),
             checked((byte)固定恢复参数),
             跳过随机额外恢复: false,
             随机);
@@ -1370,11 +1378,11 @@ public sealed class 第一阶段招式与物品规则
                 return 改变全部战斗能力档(目标, true);
             default:
                 后续动画值 = 17;
-                return 目标 with { HP = 取得HP上限(目标) };
+                return 目标 with { HP = 取得HP上限(状态, 目标) };
         }
     }
 
-    private 战场单位状态 执行玄武随机分支(战场单位状态 目标, 兼容随机数 随机) =>
+    private 战场单位状态 执行玄武随机分支(游戏状态 状态, 战场单位状态 目标, 兼容随机数 随机) =>
         随机.小于(7) switch
         {
             0 => 写异常状态(目标, 0x08),
@@ -1383,7 +1391,7 @@ public sealed class 第一阶段招式与物品规则
             3 => 写异常状态(目标, 0x10),
             4 => 改变全部战斗能力档(目标, false),
             5 => 改变全部战斗能力档(目标, true),
-            _ => 目标 with { HP = 取得HP上限(目标) },
+            _ => 目标 with { HP = 取得HP上限(状态, 目标) },
         };
 
     private static 战场单位状态 写异常状态(战场单位状态 目标, int 位)
@@ -1622,11 +1630,15 @@ public sealed class 第一阶段招式与物品规则
         return 目标 with { 临时状态 = 临时 };
     }
 
-    private int 取得HP上限(战场单位状态 单位)
-        => 特殊效果.计算最大HP(单位);
+    private int 取得HP上限(游戏状态 状态, 战场单位状态 单位)
+        => 特殊效果.计算最大HP(
+            单位,
+            当前版本特殊效果规则.取得人物运行状态(状态, 单位));
 
-    private int 取得MP上限(战场单位状态 单位)
-        => 特殊效果.计算最大MP(单位);
+    private int 取得MP上限(游戏状态 状态, 战场单位状态 单位)
+        => 特殊效果.计算最大MP(
+            单位,
+            当前版本特殊效果规则.取得人物运行状态(状态, 单位));
 
     private static void 写命名值(List<命名整数状态> 状态, string 名称, int 值)
     {

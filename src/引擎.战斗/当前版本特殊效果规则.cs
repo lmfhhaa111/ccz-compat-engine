@@ -57,24 +57,44 @@ public sealed class 当前版本特殊效果规则
         return checked((int)结果);
     }
 
-    public int 计算最大HP(战场单位状态 单位)
+    public int 计算最大HP(战场单位状态 单位, 人物运行状态 人物)
+        => 计算最大HP(单位, 人物.长期HP);
+
+    public int 计算最大HP(战场单位状态 单位, long 长期HP)
     {
-        var 人物 = 模组.DATA.人物[单位.静态人物号];
-        var 职业 = 模组.DATA.职业详细[单位.职业号];
-        var 基础 = Math.Max(1, 人物.初始HP + 单位.等级 * 职业.HP成长);
+        // 0x0042B8E7只读长期HP的低WORD作为最终基值；
+        // 但百分比装备的0x00452815会读完整DWORD。两个宽度不能合并。
+        var 完整长期值 = unchecked((uint)长期HP);
+        var 基础 = unchecked((ushort)长期HP);
         var 加成 = 取得各槽装备效果值(单位, 0x25)
-            .Sum(百分比 => 基础 * 百分比 / 100);
-        return Math.Min(ushort.MaxValue, 基础 + 加成);
+            .Aggregate(0U, (结果, 百分比) => unchecked(
+                结果 + 完整长期值 * (uint)百分比 / 100U));
+        return (int)Math.Min(ushort.MaxValue, unchecked((uint)基础 + 加成));
     }
 
-    public int 计算最大MP(战场单位状态 单位)
+    public int 计算最大MP(战场单位状态 单位, 人物运行状态 人物)
+        => 计算最大MP(单位, 人物.长期MP);
+
+    public int 计算最大MP(战场单位状态 单位, int 长期MP)
     {
-        var 人物 = 模组.DATA.人物[单位.静态人物号];
-        var 职业 = 模组.DATA.职业详细[单位.职业号];
-        var 基础 = Math.Max(0, 人物.初始MP + 单位.等级 * 职业.MP成长);
+        // 0x0042B93F从人物长期MP的BYTE字段取值，最终也按BYTE封顶。
+        var 基础 = unchecked((byte)长期MP);
         var 加成 = 取得各槽装备效果值(单位, 0x26)
             .Sum(百分比 => 基础 * 百分比 / 100);
         return Math.Min(byte.MaxValue, 基础 + 加成);
+    }
+
+    public static 人物运行状态 取得人物运行状态(
+        游戏状态 状态,
+        战场单位状态 单位)
+    {
+        if (单位.静态人物号 < 0 || 单位.静态人物号 >= 状态.队伍与人物.人物.Count)
+        {
+            throw new InvalidDataException(
+                $"战场记录{单位.记录号}的静态人物号{单位.静态人物号}越界，无法读取长期HP/MP。");
+        }
+
+        return 状态.队伍与人物.人物[单位.静态人物号];
     }
 
     private IEnumerable<int> 取得各槽装备效果值(战场单位状态 单位, int 装备效果号) =>
@@ -115,16 +135,75 @@ public sealed class 当前版本特殊效果规则
                 var 原效果值 = 是专用宝物
                     ? (int)物品.初始能力
                     : 物品.特效效果值;
-                var 效果值 = 原效果值 == 0
-                    ? 1
-                    : !是专用宝物 && 装备效果号 == 0x1F
-                        ? 原效果值 * Math.Max(1, 等级)
-                    : !是专用宝物 && 等级 >= 7
-                        ? 原效果值 * 3 / 2
-                        : 原效果值;
+                var 效果值 = 是专用宝物
+                    ? 原效果值 == 0 ? 1 : 原效果值
+                    : 按原版装备等级缩放(
+                        装备效果号,
+                        原效果值,
+                        等级,
+                        常量.装备效果满10级覆盖表);
                 yield return (槽位号, 效果值);
             }
         }
+    }
+
+    /// <summary>
+    /// 逐条翻译0x00420119。输入和原版一样先截成BYTE；
+    /// 返回值保留该函数内部算出的32位整数，只有表覆盖值是BYTE。
+    /// </summary>
+    internal static int 按原版装备等级缩放(
+        int 效果号,
+        int 原效果值,
+        int 装备等级,
+        IReadOnlyList<byte> 满10级覆盖表)
+    {
+        var 号 = unchecked((byte)效果号);
+        var 值 = (uint)unchecked((byte)原效果值);
+        var 等级 = (uint)unchecked((byte)装备等级);
+
+        if (号 is not 0x66 and not 0x6C)
+        {
+            if (号 == 0x1F)
+            {
+                等级 = unchecked(等级 + 1);
+                值 = unchecked(值 * 等级);
+                if (等级 < 11)
+                {
+                    return unchecked((int)值);
+                }
+            }
+            else
+            {
+                if (等级 < 7)
+                {
+                    return unchecked((int)值);
+                }
+
+                值 = 号 switch
+                {
+                    0x33 when unchecked((byte)值) == 4 => unchecked(值 + 3),
+                    0x33 => 值,
+                    0x32 => unchecked(值 * 2),
+                    0x36 or 0x42 or 0x46 => unchecked(值 + 1),
+                    _ => unchecked(值 * 3) >> 1,
+                };
+            }
+        }
+
+        if (等级 < 10)
+        {
+            return unchecked((int)值);
+        }
+
+        var 索引 = 号 < 0x59 ? 号 - 0x1A : 号 - 0x2C;
+        if (索引 < 0 || 索引 >= 满10级覆盖表.Count)
+        {
+            throw new InvalidDataException(
+                $"装备效果号0x{号:X2}无法索引0x00462364的满10级覆盖表。");
+        }
+
+        var 覆盖值 = 满10级覆盖表[索引];
+        return 覆盖值 == 0xFE ? unchecked((int)值) : 覆盖值;
     }
 
     public int 取得合并效果值(战场单位状态 单位, int 人物词条号, int 装备效果号) =>

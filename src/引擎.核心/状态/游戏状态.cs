@@ -101,7 +101,7 @@ public sealed record 人物运行状态(
     int 智力,
     int 敏捷,
     int 士气,
-    int 长期HP,
+    long 长期HP,
     int 长期MP,
     IReadOnlyList<已学招式状态> 已学招式,
     装备运行状态 武器,

@@ -284,6 +284,7 @@ public sealed partial class 第一阶段EEX解释器
 
         单位[位置] = 重建复活战场人物(
             单位[位置],
+            当前版本特殊效果规则.取得人物运行状态(状态, 单位[位置]),
             new 坐标(数值(命令, 3), 数值(命令, 4)),
             数值(命令, 5));
         return 继续(
@@ -425,7 +426,11 @@ public sealed partial class 第一阶段EEX解释器
             checked(目标.坐标.X + 数值(命令, 4)),
             checked(目标.坐标.Y + 数值(命令, 5)));
         单位[位置] = 数值(命令, 7) != 0
-            ? 重建复活战场人物(单位[位置], 新坐标, 数值(命令, 6))
+            ? 重建复活战场人物(
+                单位[位置],
+                当前版本特殊效果规则.取得人物运行状态(状态, 单位[位置]),
+                新坐标,
+                数值(命令, 6))
             : 单位[位置] with
         {
             坐标 = 新坐标,
@@ -726,6 +731,7 @@ public sealed partial class 第一阶段EEX解释器
         }
 
         var 单位 = 状态.战场.单位.ToList();
+        var 人物 = 状态.队伍与人物.人物.ToArray();
         for (var i = 0; i < 命令.参数.Count; i += 每项参数)
         {
             var 人物号 = 数值(命令, i);
@@ -739,23 +745,35 @@ public sealed partial class 第一阶段EEX解释器
             }
 
             var 阵营 = 数值(命令, i + 1) == 1 ? 战场阵营.援军 : 战场阵营.敌军;
-            加入或替换单位(
+            var 新单位 = 建立战场单位(
                 状态,
-                单位,
-                建立战场单位(
-                    状态,
-                    60 + i / 每项参数,
-                    人物号,
-                    阵营,
-                    x,
-                    y,
-                    数值(命令, i + 5),
-                    数值(命令, i + 6),
-                    数值(命令, i + 8),
-                    数值(命令, i + 9),
-                    数值(命令, i + 10),
-                    数值(命令, i + 11),
-                    数值(命令, i + 2) == 1));
+                60 + i / 每项参数,
+                人物号,
+                阵营,
+                x,
+                y,
+                数值(命令, i + 5),
+                数值(命令, i + 6),
+                数值(命令, i + 8),
+                数值(命令, i + 9),
+                数值(命令, i + 10),
+                数值(命令, i + 11),
+                数值(命令, i + 2) == 1);
+            加入或替换单位(状态, 单位, 新单位);
+
+            // 原版动态配级会在部署时重建全局人物的长期值。
+            // 战场单位只保存当前HP/MP，因此必须同步回唯一的人物状态，
+            // 不能在后续查上限时再用当前职业和等级临时倒算。
+            var 静态人物 = 模组.DATA.人物[人物号];
+            var 职业 = 模组.DATA.职业详细[新单位.职业号];
+            人物[人物号] = 人物[人物号] with
+            {
+                等级 = 新单位.等级,
+                长期HP = unchecked((uint)(
+                    静态人物.初始HP + 新单位.等级 * 职业.HP成长)),
+                长期MP = unchecked((byte)(
+                    静态人物.初始MP + 新单位.等级 * 职业.MP成长)),
+            };
         }
 
         var 新战场 = 状态.战场 with { 单位 = 单位 };
@@ -768,7 +786,13 @@ public sealed partial class 第一阶段EEX解释器
             新战场 = 新战场 with { 临时全局值 = 临时 };
         }
 
-        return 继续(状态 with { 战场 = 新战场 }, $"敌军出场记录已处理{命令.参数.Count / 每项参数}项");
+        return 继续(
+            状态 with
+            {
+                战场 = 新战场,
+                队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            },
+            $"敌军出场记录已处理{命令.参数.Count / 每项参数}项");
     }
 
     private 单步结果 设置敌方装备(游戏状态 状态, EEX命令 命令)
@@ -1142,6 +1166,7 @@ public sealed partial class 第一阶段EEX解释器
 
     private 战场单位状态 重建复活战场人物(
         战场单位状态 原单位,
+        人物运行状态 人物,
         坐标 坐标,
         int 朝向)
     {
@@ -1164,8 +1189,8 @@ public sealed partial class 第一阶段EEX解释器
             在场 = true,
             隐藏 = false,
             原版活动类型 = 2,
-            HP = 特殊效果.计算最大HP(原单位),
-            MP = 特殊效果.计算最大MP(原单位),
+            HP = 特殊效果.计算最大HP(原单位, 人物),
+            MP = 特殊效果.计算最大MP(原单位, 人物),
             可以行动 = true,
             坐标 = 坐标,
             朝向 = 朝向,
@@ -1348,9 +1373,9 @@ public sealed partial class 第一阶段EEX解释器
         return 属性 switch
         {
             0 or 1 or 2 or 3 or 4 => 取命名值(人物.专属剧情状态, $"人物属性:{属性}", 0),
-            5 => 人物.长期HP,
+            5 => unchecked((int)(uint)人物.长期HP),
             6 => 人物.长期MP,
-            7 => 战场人物?.HP ?? 人物.长期HP,
+            7 => 战场人物?.HP ?? unchecked((int)(uint)人物.长期HP),
             8 => 战场人物?.MP ?? 人物.长期MP,
             9 => 人物.等级,
             10 => 人物.武力,
@@ -1378,8 +1403,8 @@ public sealed partial class 第一阶段EEX解释器
         {
             人物[人物号] = 属性 switch
             {
-                5 => 当前 with { 长期HP = Math.Clamp(值, 0, ushort.MaxValue) },
-                6 => 当前 with { 长期MP = Math.Clamp(值, 0, ushort.MaxValue) },
+                5 => 当前 with { 长期HP = unchecked((uint)值) },
+                6 => 当前 with { 长期MP = unchecked((byte)值) },
                 7 or 8 => 当前,
                 9 => 当前 with { 等级 = Math.Clamp(值, 0, byte.MaxValue) },
                 10 => 当前 with { 武力 = Math.Clamp(值, 0, byte.MaxValue) },
@@ -1435,7 +1460,7 @@ public sealed partial class 第一阶段EEX解释器
             30 => 战场?.坐标.X ?? -1,
             31 => 战场?.可以行动 == true ? 1 : 0,
             32 => 战场?.朝向 ?? 0,
-            33 => 战场?.HP ?? 人物.长期HP,
+            33 => 战场?.HP ?? unchecked((int)(uint)人物.长期HP),
             34 => 战场?.MP ?? 人物.长期MP,
             _ => 取命名值(人物.专属剧情状态, $"人物全字段:{字段}", 0),
         };
@@ -1515,15 +1540,13 @@ public sealed partial class 第一阶段EEX解释器
         var 等级 = Math.Clamp(等级基准 + 等级修正, 1, 99);
         var 职业 = 模组.DATA.职业详细[人物.职业号];
         var 当前HP = 属于敌对方
-            ? Math.Min(
-                ushort.MaxValue,
-                模组.DATA.人物[人物号].初始HP + 等级 * 职业.HP成长)
-            : Math.Max(1, 人物.长期HP);
+            ? unchecked((ushort)(
+                模组.DATA.人物[人物号].初始HP + 等级 * 职业.HP成长))
+            : unchecked((ushort)人物.长期HP);
         var 当前MP = 属于敌对方
-            ? Math.Min(
-                byte.MaxValue,
-                模组.DATA.人物[人物号].初始MP + 等级 * 职业.MP成长)
-            : Math.Max(0, 人物.长期MP);
+            ? unchecked((byte)(
+                模组.DATA.人物[人物号].初始MP + 等级 * 职业.MP成长))
+            : unchecked((byte)人物.长期MP);
         var 静态人物 = 模组.DATA.人物[人物号];
         var 初始人物职业 = 模组.DATA.职业详细[静态人物.职业号];
         var 长期能力 = Enumerable.Range(0, 5)

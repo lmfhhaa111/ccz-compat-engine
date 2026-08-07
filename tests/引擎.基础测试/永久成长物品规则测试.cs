@@ -65,7 +65,7 @@ public sealed class 永久成长物品规则测试
             坐标: new 坐标(1, 1),
             朝向: 0,
             在场: true,
-            HP: 人物.长期HP,
+            HP: (int)unchecked((ushort)人物.长期HP),
             MP: 人物.长期MP,
             可以行动: true,
             职业号: 人物.职业号,
