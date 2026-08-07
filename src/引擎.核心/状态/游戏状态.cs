@@ -348,7 +348,14 @@ public sealed record 战场状态(
 {
     public IReadOnlyList<战斗表现事件状态> 表现事件 { get; init; } = [];
     public 敌方行动调度状态 敌方行动调度 { get; init; } = 敌方行动调度状态.空;
+    public 战场动作后触发状态? 动作后触发 { get; init; }
 }
+
+public sealed record 战场动作后触发状态(
+    int 记录号,
+    int 静态人物号,
+    战场阵营 阵营,
+    坐标 坐标);
 
 public sealed record 敌方行动调度状态(
     bool 已生成,
