@@ -6,6 +6,11 @@ namespace 引擎.剧本;
 
 #pragma warning disable CA1822 // 命令执行器保持统一实例接口，后续系统会继续接入模组和规则服务。
 
+internal sealed record 原版回合上限修改结果(
+    byte 新上限,
+    int 返回码,
+    bool 刷新显示);
+
 public sealed partial class 第一阶段EEX解释器
 {
     private 单步结果 执行询问测试(游戏状态 状态, EEX命令 命令)
@@ -314,10 +319,72 @@ public sealed partial class 第一阶段EEX解释器
         要求参数数(命令, 2);
         var 临时 = 状态.战场.临时全局值.ToList();
         var 原值 = 取命名值(临时, "最大回合数", 0);
-        写命名值(临时, "最大回合数", 计算(原值, 数值(命令, 0), 数值(命令, 1)));
+        var 结果 = 计算原版回合上限修改(
+            状态.战场.进行中,
+            状态.战场.回合,
+            原值,
+            数值(命令, 0),
+            数值(命令, 1));
+        if (结果.返回码 == 5)
+        {
+            throw new InvalidDataException("修改回合上限命令包含原版读参失败哨兵。");
+        }
+        if (结果.返回码 == 0)
+        {
+            return 继续(状态, "修改回合上限未满足原版写入条件");
+        }
+
+        写命名值(临时, "最大回合数", 结果.新上限);
         return 继续(
             状态 with { 战场 = 状态.战场 with { 临时全局值 = 临时 } },
             "战场回合上限已经更新");
+    }
+
+    internal static 原版回合上限修改结果 计算原版回合上限修改(
+        bool 战斗中,
+        int 当前显示回合,
+        int 原上限,
+        int 操作原值,
+        int 数值原值)
+    {
+        var 操作 = unchecked((ushort)操作原值);
+        if (操作 == 0x8000 || unchecked((uint)数值原值) == 0x80000000U)
+        {
+            return new 原版回合上限修改结果(unchecked((byte)原上限), 5, false);
+        }
+
+        if (!战斗中 || 操作 is 0xFFFF or 2)
+        {
+            return new 原版回合上限修改结果(unchecked((byte)原上限), 0, false);
+        }
+
+        var 旧值 = unchecked((byte)原上限);
+        var 右值 = unchecked((byte)数值原值);
+        if (操作 == 0)
+        {
+            // 原版内部回合是0基BYTE，界面显示时再加1。新状态保存显示用1基回合；
+            // 战前的0按原版第一回合门槛1处理。
+            var 当前门槛 = 当前显示回合 <= 0
+                ? 1
+                : unchecked((byte)(当前显示回合 - 1)) + 1;
+            if (当前门槛 >= 右值)
+            {
+                return new 原版回合上限修改结果(旧值, 0, false);
+            }
+
+            return new 原版回合上限修改结果(右值, 1, true);
+        }
+
+        if (操作 == 1)
+        {
+            return new 原版回合上限修改结果(
+                unchecked((byte)(旧值 + 右值)),
+                1,
+                true);
+        }
+
+        // 3及以上未知操作码不改内存，但原版仍刷新显示并返回1。
+        return new 原版回合上限修改结果(旧值, 1, true);
     }
 
     private 单步结果 结束脚本单挑(游戏状态 状态) =>
