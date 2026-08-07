@@ -69,6 +69,13 @@ public sealed class 兼容随机数
         return 上界 < 2 ? 0 : 下一个十五位() % 上界;
     }
 
+    /// <summary>
+    /// 对应原版0x0047FB32：概率先按BYTE截断，再直接消耗全局LCG的rand(100)。
+    /// 这条路径不读、也不推进每回合的两张概率表。
+    /// </summary>
+    public bool 原版全局百分比判断(int 百分比) =>
+        小于(100) < unchecked((byte)百分比);
+
     public void 生成回合概率表()
     {
         var 表 = new int[200];
