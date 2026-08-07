@@ -276,7 +276,7 @@ public sealed class 游戏状态与新存档测试
 
             Assert.True(读取.成功, 读取.错误?.说明);
             Assert.Equal(2, 读取.头!.格式次版本);
-            Assert.Equal(3, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal(4, 读取.状态!.身份与版本.存档格式次版本);
             Assert.Equal(2048, 读取.状态.全局剧情.布尔变量.Length);
             Assert.True(读取.状态.全局剧情.布尔变量[12]);
             Assert.True(读取.状态.全局剧情.布尔变量[301]);

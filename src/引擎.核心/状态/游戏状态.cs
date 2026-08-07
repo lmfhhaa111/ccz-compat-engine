@@ -328,6 +328,15 @@ public sealed record 战场状态(
     IReadOnlyList<命名整数状态> 临时全局值)
 {
     public IReadOnlyList<战斗表现事件状态> 表现事件 { get; init; } = [];
+    public 敌方行动调度状态 敌方行动调度 { get; init; } = 敌方行动调度状态.空;
+}
+
+public sealed record 敌方行动调度状态(
+    bool 已生成,
+    int 当前行动序号,
+    bool 请求重排)
+{
+    public static 敌方行动调度状态 空 { get; } = new(false, 0, false);
 }
 
 public enum 普通攻击表现类别
@@ -474,7 +483,8 @@ public sealed record 战场单位状态(
     IReadOnlyList<int>? 剧情已学招式号 = null,
     byte 原版活动类型 = 2,
     byte 原版阵营分类 = 0,
-    byte 原版AI分类 = 0)
+    byte 原版AI分类 = 0,
+    byte 原版行动序号 = byte.MaxValue)
 {
     /// <summary>人物尚未被剧本撤退命令真正移除，画面层仍应绘制。</summary>
     public bool 显示在战场 => 在场 && !隐藏;

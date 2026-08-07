@@ -17,6 +17,38 @@ public sealed record 当前版本战斗常量(
 
     /// <summary>0x004D2200的40项兵种系职业绝技原始编号表。</summary>
     public IReadOnlyList<byte> 职业绝技号表 { get; init; } = [];
+
+    /// <summary>0x0044DCCC的40项模式2行动分组表。</summary>
+    public IReadOnlyList<byte> AI模式2行动分组表 { get; init; } =
+    [
+        3, 0, 2, 0, 2, 2, 3, 3, 1, 4, 1, 1, 3, 0, 2, 2,
+        1, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1,
+        0, 0, 0, 0, 1, 1, 1, 1,
+    ];
+
+    /// <summary>0x004D2188的40项普通攻击类型表。</summary>
+    public IReadOnlyList<byte> AI攻击类型表 { get; init; } =
+    [
+        0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 2, 0, 2,
+        2, 2, 0, 2, 0, 0, 0, 0, 0, 1, 2, 2, 2, 0, 2, 0,
+        2, 2, 1, 0, 2, 1, 2, 0,
+    ];
+
+    /// <summary>0x004D2138的40项远程职业标志表。</summary>
+    public IReadOnlyList<byte> AI远程标志表 { get; init; } =
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+        1, 0, 0, 0, 0, 0, 1, 0,
+    ];
+
+    /// <summary>0x004D20E8的40项移动显示速度表；0在排序第6轮优先。</summary>
+    public IReadOnlyList<byte> AI移动显示速度表 { get; init; } =
+    [
+        1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 0,
+        0, 1, 1, 0, 0, 1, 1, 0,
+    ];
 }
 
 public sealed record 当前版本招式补充常量(
@@ -50,7 +82,7 @@ public sealed record 当前版本人物词条分配(
 
 public static class 当前版本战斗常量表
 {
-    public const string 协议 = "当前版本战斗常量/5";
+    public const string 协议 = "当前版本战斗常量/6";
 
     public static IReadOnlyList<byte> 职业绝技号表 { get; } =
     [
