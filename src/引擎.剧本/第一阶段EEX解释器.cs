@@ -82,6 +82,8 @@ public sealed partial class 第一阶段EEX解释器
     public EEX剧本 取得当前剧本(游戏状态 状态) =>
         模组.取得剧本(状态.剧本解释器.剧本文件);
 
+    internal 只读模组包 取得模组包() => 模组;
+
     internal IReadOnlyList<int> 取得剧本方针转运行方针() =>
         战斗常量.剧本方针转运行方针;
 

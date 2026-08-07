@@ -107,7 +107,14 @@ public sealed record 人物运行状态(
     装备运行状态 武器,
     装备运行状态 防具,
     装备运行状态 辅助,
-    IReadOnlyList<命名整数状态> 专属剧情状态);
+    IReadOnlyList<命名整数状态> 专属剧情状态)
+{
+    /// <summary>
+    /// 原版0x508400的五个WORD，依次是武功、体格、心法、身法和霸气功勋。
+    /// 使用int承载只是为了JSON友好，规则写回仍严格按无符号16位回绕。
+    /// </summary>
+    public IReadOnlyList<int> 五维功勋 { get; init; } = [0, 0, 0, 0, 0];
+}
 
 public enum 人物加入状态
 {
