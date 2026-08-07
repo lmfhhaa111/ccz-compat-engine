@@ -344,7 +344,10 @@ public sealed class 第一阶段敌方行动选择
             var 范围目标 = 招式规则.预览招式目标记录号(全部单位, 施法者, 招式号, 目标)
                 .Select(记录号 => 全部单位.First(项 => 项.记录号 == 记录号))
                 .ToArray();
-            foreach (var 副目标 in 范围目标.Where(项 => 项.记录号 != 目标.记录号))
+            var 副目标列表 = 范围目标
+                .Where(项 => 项.记录号 != 目标.记录号)
+                .ToArray();
+            foreach (var 副目标 in 副目标列表)
             {
                 var 副伤害 = 招式号 == 70
                     ? Math.Max(0, 副目标.HP - 施法者.HP)
@@ -356,7 +359,7 @@ public sealed class 第一阶段敌方行动选择
                     分数 += 3;
                 }
             }
-            if (范围目标.Length == 0)
+            if (副目标列表.Length == 0)
             {
                 分数 = Math.Max(0, 分数 - 4);
             }
@@ -422,6 +425,7 @@ public sealed class 第一阶段敌方行动选择
         var 分数 = 50;
         foreach (var 记录号 in 招式规则.预览招式目标记录号(全部单位, 施法者, 招式号, 目标))
         {
+            if (记录号 == 目标.记录号) continue;
             var 当前 = 全部单位.First(项 => 项.记录号 == 记录号);
             if (当前.HP * 5 < 计算最大HP(当前) * 3) 分数 += 5;
         }
@@ -452,13 +456,14 @@ public sealed class 第一阶段敌方行动选择
     {
         var 分数 = 5 + 异常位 switch
         {
-            0x02 => 25,
-            0x04 when 取得职业AI类别(目标) != 0 => 30,
+            0x02 when 读取运行方针(目标.AI方针) is not (2 or 3) => 25,
+            0x04 when 取得攻击类型(目标) != 2 => 30,
             0x08 => 35,
             _ => 0,
         };
         foreach (var 记录号 in 招式规则.预览招式目标记录号(全部单位, 施法者, 招式号, 目标))
         {
+            if (记录号 == 目标.记录号) continue;
             var 当前 = 全部单位.First(项 => 项.记录号 == 记录号);
             if (取临时状态(当前, "异常状态位") != 0) 分数 += 3;
         }
