@@ -506,7 +506,8 @@ public sealed record 战场单位状态(
     byte 原版AI分类 = 0,
     byte 原版行动序号 = byte.MaxValue,
     byte 原版行动状态位 = 0,
-    byte 原版二次行动阶段标记 = 0)
+    byte 原版二次行动阶段标记 = 0,
+    byte 装备交换禁止值 = 0)
 {
     /// <summary>人物尚未被剧本撤退命令真正移除，画面层仍应绘制。</summary>
     public bool 显示在战场 => 在场 && !隐藏;
