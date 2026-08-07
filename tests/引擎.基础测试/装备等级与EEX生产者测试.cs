@@ -176,6 +176,36 @@ public sealed class 装备等级与EEX生产者测试
                 单位 with { 武器号 = 30, 武器等级 = 511 }));
     }
 
+    [Fact]
+    public void 寒阴箭四异常固定消费四次全局随机且不推进回合概率表()
+    {
+        var 初始 = new 随机数状态(
+            86,
+            Enumerable.Range(1, 200).ToArray(),
+            7,
+            9,
+            战场阵营.我军,
+            0,
+            null,
+            0,
+            null);
+        var 随机 = new 兼容随机数(初始);
+
+        var 结果 = 第一阶段战斗控制器.应用寒阴箭四异常(
+            建立单位(0, 1),
+            10,
+            随机);
+
+        Assert.Equal(
+            0x1E,
+            结果.临时状态.Single(项 => 项.名称 == "异常状态位").值 & 0x1E);
+        var 最终 = 随机.导出();
+        Assert.Equal(4, 最终.随机消耗序号);
+        Assert.Equal(7, 最终.我方表位置);
+        Assert.Equal(9, 最终.敌方表位置);
+        Assert.Equal(初始.当前回合概率表, 最终.当前回合概率表);
+    }
+
     private static 战场单位状态 建立单位(int 职业号, int 等级) =>
         new(
             0,
