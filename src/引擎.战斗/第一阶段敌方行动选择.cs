@@ -503,9 +503,16 @@ public sealed class 第一阶段敌方行动选择
     };
 
     // 0=外功型，1=内功型，2=混合型。来自当前镜像40项兵种系表。
-    private static int 取得攻击类型(战场单位状态 单位)
+    private static int 取得攻击类型(战场单位状态 单位) =>
+        取得职业攻击类型(单位.职业号);
+
+    internal static int 取得职业攻击类型(int 职业号)
     {
-        var 系 = 第一阶段普通物理规则.职业转兵种系(单位.职业号);
+        var 系 = 第一阶段普通物理规则.职业转兵种系(职业号);
+        if (系 == 当前版本职业系40边界规则.哨兵兵种系)
+        {
+            return 当前版本职业系40边界规则.读取哨兵AI攻击类型();
+        }
         return 系 switch
         {
             0 or 1 or 14 or 18 or 20 or 21 or 22 or 23 or 24 or 29 or 31 or 35 or 39 => 2,

@@ -39,6 +39,12 @@ public sealed class 第一阶段移动规则
     public IReadOnlyList<byte> 取得地形移动消耗(战场单位状态 单位)
     {
         var 职业系 = 第一阶段普通物理规则.职业转兵种系(单位.职业号);
+        if (职业系 == 当前版本职业系40边界规则.哨兵兵种系)
+        {
+            // 0x43F7C3在进入地形表和装备修正前就返回AL=0xFF。
+            // 因此三十种地形全部不可通行，黑玫瑰和汗血宝马也不能改写。
+            return 当前版本职业系40边界规则.建立哨兵地形移动消耗();
+        }
         if (职业系 < 0 || 职业系 >= 模组.DATA.职业地形.Count)
         {
             throw new InvalidDataException(

@@ -21,6 +21,11 @@ internal static class 当前版本绝技基础规则
         IReadOnlyList<byte> 职业绝技号表)
     {
         ArgumentNullException.ThrowIfNull(职业绝技号表);
+        if (兵种系 == 当前版本职业系40边界规则.哨兵兵种系)
+        {
+            var 越界原始号 = 当前版本职业系40边界规则.读取哨兵职业绝技原始号();
+            return 越界原始号 == 0 ? null : 越界原始号;
+        }
         if ((uint)兵种系 >= (uint)职业绝技号表.Count)
         {
             throw new InvalidDataException($"兵种系{兵种系}超出职业绝技号表。");
