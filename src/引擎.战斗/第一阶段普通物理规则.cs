@@ -606,6 +606,31 @@ public sealed class 第一阶段普通物理规则
         return 1;
     }
 
+    /// <summary>
+    /// 对应0x00405DE1的主目标重击分支。原版只用目标当前HP做门禁，
+    /// 不用本次是否命中做门禁；概率为0时也仍会消费一次概率表。
+    /// </summary>
+    internal static bool 判定原版主目标重击(
+        int 目标当前HP,
+        bool 强制重击,
+        bool 跳过概率判定,
+        int 重击率,
+        兼容随机数 随机)
+    {
+        ArgumentNullException.ThrowIfNull(随机);
+        if (目标当前HP <= 0)
+        {
+            return false;
+        }
+
+        if (强制重击)
+        {
+            return true;
+        }
+
+        return !跳过概率判定 && 随机.概率判断(重击率);
+    }
+
     internal static int 解析原版成长档参数(int 效果参数, int 当前职业成长档)
     {
         var 原版参数 = unchecked((byte)效果参数);
