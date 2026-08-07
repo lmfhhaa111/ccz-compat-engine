@@ -54,18 +54,21 @@ public sealed class 职业系40边界规则测试
     }
 
     [Fact]
-    public void 哨兵职业系不会因为移动显示表进入敌方排序第六轮()
+    public void 敌方排序第六轮只读取移动显示速度表()
     {
-        var 原版四十项表 = Enumerable.Repeat((byte)0, 40).ToArray();
+        var 全部非零 = Enumerable.Repeat((byte)1, 40).ToArray();
+        var 首项为零 = 全部非零.ToArray();
+        首项为零[0] = 0;
 
         Assert.False(第一阶段战斗控制器.符合敌方排序第六轮(
             40,
-            [1, 1, 1, 1, 1],
-            原版四十项表));
+            首项为零));
+        Assert.False(第一阶段战斗控制器.符合敌方排序第六轮(
+            0,
+            全部非零));
         Assert.True(第一阶段战斗控制器.符合敌方排序第六轮(
-            40,
-            [1, 1, 4, 1, 1],
-            原版四十项表));
+            0,
+            首项为零));
     }
 
     [Fact]
