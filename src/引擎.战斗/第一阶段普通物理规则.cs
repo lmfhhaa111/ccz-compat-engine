@@ -114,6 +114,23 @@ public sealed class 第一阶段普通物理规则
         IReadOnlyList<战场单位状态>? 全部单位 = null,
         原版战场能力环境? 战场环境 = null)
     {
+        if (全部单位 is not null && 战场环境 is null)
+        {
+            throw new InvalidOperationException(
+                "完整战场能力计算已提供单位表，但缺少原版行动环境。");
+        }
+
+        if (全部单位 is null
+            && 战场环境 is { } 显式环境
+            && (显式环境.当前行动方 != 0
+                || 显式环境.敌军援军互相攻击值 != 0
+                || 显式环境.AI候选坐标 is not null
+                || 显式环境.原版地图占用表 is not null))
+        {
+            throw new InvalidOperationException(
+                "完整战场能力计算已提供原版行动环境，但缺少战场单位表。");
+        }
+
         var 环境 = 战场环境 ?? 原版战场能力环境.非行动();
         var 取五项最高值 = 特殊效果.取得合并效果值(
             单位,

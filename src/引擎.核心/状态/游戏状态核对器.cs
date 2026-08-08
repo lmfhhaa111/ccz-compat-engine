@@ -402,6 +402,16 @@ public static class 游戏状态核对器
             "每格是记录号0至114或0xFF",
             "存在非法记录号");
 
+        foreach (var 单位 in 状态.战场.单位)
+        {
+            要求(
+                单位.坐标.X is >= byte.MinValue and <= byte.MaxValue
+                && 单位.坐标.Y is >= byte.MinValue and <= byte.MaxValue,
+                $"战场.单位[{ 单位.记录号 }].坐标",
+                "X和Y都可以由原版BYTE坐标表示",
+                单位.坐标.ToString());
+        }
+
         if (状态.战场.动作收尾 is { } 动作收尾)
         {
             要求(
