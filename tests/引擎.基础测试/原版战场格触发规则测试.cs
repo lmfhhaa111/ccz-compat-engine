@@ -99,4 +99,19 @@ public sealed class 原版战场格触发规则测试
         Assert.Equal(new 坐标(0, 1), 格.坐标);
         Assert.Equal(112, 格.雷具物品号);
     }
+
+    [Fact]
+    public void 移除也按原版线性索引清除别名格()
+    {
+        IReadOnlyList<原版战场格触发状态> 原表 =
+        [
+            new(3, new 坐标(3, 0), 111, 0),
+            new(4, new 坐标(1, 1), 112, 0),
+        ];
+
+        var 新表 = 原版战场格触发规则.移除(原表, 4, new 坐标(0, 1));
+
+        var 剩余 = Assert.Single(新表);
+        Assert.Equal(4, 剩余.原版线性格索引);
+    }
 }

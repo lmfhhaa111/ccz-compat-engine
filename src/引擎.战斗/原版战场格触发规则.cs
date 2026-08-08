@@ -52,6 +52,16 @@ public static class 原版战场格触发规则
         return 表.LastOrDefault(项 => 项.原版线性格索引 == 索引);
     }
 
+    public static IReadOnlyList<原版战场格触发状态> 移除(
+        IReadOnlyList<原版战场格触发状态> 原表,
+        int 地图宽字段,
+        坐标 坐标)
+    {
+        ArgumentNullException.ThrowIfNull(原表);
+        var 索引 = 计算原版线性格索引(地图宽字段, 坐标);
+        return 原表.Where(项 => 项.原版线性格索引 != 索引).ToArray();
+    }
+
     public static bool 判断规划阻挡(
         原版战场格触发状态? 格,
         byte 雷具触发方式,
