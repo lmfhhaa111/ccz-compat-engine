@@ -376,6 +376,11 @@ public sealed record 战场状态(
     /// </summary>
     public IReadOnlyList<原版战场格触发状态> 原版战场格触发 { get; init; } = [];
     /// <summary>
+    /// 雷具规则已经结清后留下的可保存表现步骤。玩家模式按FIFO顺序播放，
+    /// MCP快速模式只清空队列；两种模式都不得重新计算伤害。
+    /// </summary>
+    public IReadOnlyList<雷具爆炸表现状态> 雷具表现事件 { get; init; } = [];
+    /// <summary>
     /// 原版当前战场对象首DWORD的人物号。0x400、0x401、0x402在明确
     /// 支持它们的EEX命令中都解析这同一个对象。
     /// </summary>
@@ -568,6 +573,22 @@ public sealed record 动态地图覆盖状态(
     int 地形号,
     int 图片号,
     bool 生效);
+
+public sealed record 雷具目标表现状态(
+    坐标 坐标,
+    战场单位状态 结算前,
+    战场单位状态 结算后,
+    int 计算伤害,
+    int 实际伤害);
+
+public sealed record 雷具爆炸表现状态(
+    long 序号,
+    int 物品号,
+    坐标 中心,
+    IReadOnlyList<坐标> 有序爆炸格,
+    IReadOnlyList<雷具目标表现状态> 目标,
+    int 原版效果等待格数,
+    动态地图覆盖状态? 爆炸前地图覆盖);
 
 public sealed record 原版战场格触发状态(
     int 原版线性格索引,

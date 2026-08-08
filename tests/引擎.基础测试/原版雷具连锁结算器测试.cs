@@ -1,5 +1,6 @@
 using 引擎.核心.模组;
 using 引擎.核心.状态;
+using 引擎.数据.模组包;
 using 引擎.战斗;
 
 namespace 引擎.基础测试;
@@ -29,6 +30,28 @@ public sealed class 原版雷具连锁结算器测试
         Assert.Equal(原随机, 结果.状态.随机数);
         Assert.Empty(结果.状态.战场.原版战场格触发);
         Assert.Empty(结果.状态.战场.动态地图覆盖);
+        var 表现 = Assert.Single(结果.状态.战场.雷具表现事件);
+        Assert.Equal(111, 表现.物品号);
+        Assert.Equal(坐标, 表现.中心);
+        Assert.Single(表现.目标);
+        Assert.NotNull(表现.爆炸前地图覆盖);
+        var 存档文本 = 模组包Json.序列化(结果.状态);
+        var 回读 = 模组包Json.反序列化<游戏状态>(存档文本);
+        var 回读表现 = Assert.Single(回读.战场.雷具表现事件);
+        Assert.Equal(表现.序号, 回读表现.序号);
+        Assert.Equal(表现.物品号, 回读表现.物品号);
+        Assert.Equal(表现.中心, 回读表现.中心);
+        Assert.Equal(表现.有序爆炸格, 回读表现.有序爆炸格);
+        var 回读目标 = Assert.Single(回读表现.目标);
+        Assert.Equal(表现.目标[0].坐标, 回读目标.坐标);
+        Assert.Equal(表现.目标[0].计算伤害, 回读目标.计算伤害);
+        Assert.Equal(表现.目标[0].实际伤害, 回读目标.实际伤害);
+        Assert.Equal(表现.目标[0].结算前.HP, 回读目标.结算前.HP);
+        Assert.Equal(表现.目标[0].结算后.HP, 回读目标.结算后.HP);
+        Assert.Equal(表现.目标[0].结算后.SP, 回读目标.结算后.SP);
+        Assert.Equal(表现.原版效果等待格数, 回读表现.原版效果等待格数);
+        Assert.Equal(表现.爆炸前地图覆盖, 回读表现.爆炸前地图覆盖);
+        Assert.Equal(存档文本, 模组包Json.序列化(回读));
     }
 
     [Fact]
@@ -49,6 +72,8 @@ public sealed class 原版雷具连锁结算器测试
         Assert.All(结果.雷具, 项 => Assert.Empty(项.目标));
         Assert.Empty(结果.状态.战场.原版战场格触发);
         Assert.Empty(结果.状态.战场.动态地图覆盖);
+        Assert.Equal([112, 111, 111], 结果.状态.战场.雷具表现事件.Select(项 => 项.物品号));
+        Assert.All(结果.状态.战场.雷具表现事件, 项 => Assert.NotNull(项.爆炸前地图覆盖));
     }
 
     [Theory]
