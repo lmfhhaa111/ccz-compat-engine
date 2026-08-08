@@ -220,6 +220,12 @@ public sealed record 剧本等待数据(
     Guid? 关联实例ID)
 {
     public int? 战场记录号 { get; init; }
+
+    /// <summary>
+    /// 当前路径格内已经显示的像素数，范围0至47。它只保存玩家版表现恢复点；
+    /// 路线、最终坐标和战斗结果仍由规则层决定，高速模式不会另算一套结果。
+    /// </summary>
+    public int 路径子格像素 { get; init; }
 }
 
 public sealed record R剧情场景状态(
