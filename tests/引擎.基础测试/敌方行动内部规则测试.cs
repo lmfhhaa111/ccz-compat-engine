@@ -7,6 +7,33 @@ namespace 引擎.基础测试;
 public sealed class 敌方行动内部规则测试
 {
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(255, 255)]
+    [InlineData(256, 0)]
+    [InlineData(257, 1)]
+    [InlineData(511, 255)]
+    [InlineData(-1, 255)]
+    public void 招式评分在比较动作前按原版低字节截断(int 原始分, int 期望) =>
+        Assert.Equal(期望, 第一阶段敌方行动选择.截断原版招式分(原始分));
+
+    [Theory]
+    [InlineData(72, 9, 7, 7)]
+    [InlineData(72, 9, null, null)]
+    [InlineData(71, 9, 7, 9)]
+    [InlineData(71, null, 7, null)]
+    public void 七十二号招式写回普通攻击最佳目标(
+        int 招式号,
+        int? 招式评分目标,
+        int? 普通攻击目标,
+        int? 期望) =>
+        Assert.Equal(
+            期望,
+            第一阶段敌方行动选择.选择原版招式执行目标(
+                招式号,
+                招式评分目标,
+                普通攻击目标));
+
+    [Theory]
     [InlineData(false, 0, 0, false)]
     [InlineData(true, 0, 0, true)]
     [InlineData(false, 1, 0, true)]
@@ -365,6 +392,71 @@ public sealed class 敌方行动内部规则测试
         Assert.True(第一阶段战斗控制器.应禁止敌方移动后动作(
             选择,
             单位 with { 原版行动状态位 = 0x80 }));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 原版行动位八十跳过攻击招式地形和原地评分()
+    {
+        var 模组 = 打开真实模组包();
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针3", 2) with
+        {
+            原版行动状态位 = 0x80,
+            HP = 1,
+            MP = 100,
+            剧情已学招式号 = [9],
+        };
+        var 目标 = 建立单位(
+            0, 0, 战场阵营.我军, new 坐标(1, 0), "原脚本方针1", 0);
+        var 地图 = new 第一阶段战场地图(2, 1, [0x12, 0x12]);
+        var 状态 = 建立主动规划状态(模组, 地图, [目标, 行动者], 扫描遍次: 0);
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 行动者);
+
+        Assert.Equal(玩家战斗动作类型.待命, 结果.动作类型);
+        Assert.Null(结果.目标记录号);
+        Assert.Null(结果.招式号);
+        var 诊断 = Assert.IsType<敌方行动诊断>(结果.诊断);
+        Assert.All(诊断.落点评分, 项 =>
+        {
+            Assert.Equal(0, 项.动作分);
+            Assert.Equal(0, 项.地形分);
+            Assert.Equal(0, 项.原地分);
+            Assert.Equal(50, 项.低血据点分);
+        });
+        Assert.Equal(
+            状态.随机数.随机消耗序号,
+            Assert.IsType<随机数状态>(结果.评分后随机数).随机消耗序号);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 禁咒单位不进入敌方招式评分也不消费招式随机数()
+    {
+        var 模组 = 打开真实模组包();
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针3", 2) with
+        {
+            MP = 100,
+            剧情已学招式号 = [9],
+            临时状态 = [new 命名整数状态("异常状态位", 0x04)],
+        };
+        var 目标 = 建立单位(
+            0, 0, 战场阵营.我军, new 坐标(1, 0), "原脚本方针1", 0);
+        var 地图 = 建立全一点地形地图(模组, 行动者, 2);
+        var 状态 = 建立主动规划状态(模组, 地图, [目标, 行动者], 扫描遍次: 0);
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 行动者);
+
+        Assert.NotEqual(玩家战斗动作类型.招式, 结果.动作类型);
+        Assert.Null(结果.招式号);
+        Assert.DoesNotContain(
+            Assert.IsType<敌方行动诊断>(结果.诊断).动作候选,
+            项 => 项.动作类型 == 玩家战斗动作类型.招式);
+        Assert.Equal(
+            状态.随机数.随机消耗序号,
+            Assert.IsType<随机数状态>(结果.评分后随机数).随机消耗序号);
     }
 
     [Fact]
