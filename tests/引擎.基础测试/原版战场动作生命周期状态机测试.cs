@@ -1,0 +1,847 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using 引擎.核心.存档;
+using 引擎.核心.模组;
+using 引擎.核心.状态;
+using 引擎.剧本;
+using 引擎.战斗;
+using 引擎.数据.模组包;
+
+namespace 引擎.基础测试;
+
+/// <summary>
+/// 0x45B5FE不能只用“最终稳定”验收：这里直接记录正式派发器每次调用
+/// 实际经过的阶段、S扫描/零HP确认次数和随机快照。故意把第二次扫描前新造的
+/// 零HP记录留在场上，以击穿旧版“最多115轮重扫直到稳定”的实现。
+/// </summary>
+public sealed class 原版战场动作生命周期状态机测试
+{
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 玩家普通动作严格经过首次扫描零HP离场二次行动协同逆序和第二扫描()
+    {
+        var (模组, 解释器, 状态) = 建立生命周期状态(敌方HP: 10000);
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 单位 = 状态.战场.单位.Select(项 => 项.记录号 switch
+        {
+            0 => 项 with { 坐标 = new 坐标(7, 4) },
+            7 => 项 with { 坐标 = new 坐标(6, 3), 可以行动 = true, 原版行动状态位 = 0 },
+            9 => 项 with { 坐标 = new 坐标(8, 3), 可以行动 = true, 原版行动状态位 = 0 },
+            _ => 项,
+        }).ToArray();
+        var 初始零HP = 建立单位(10, 12, 战场阵营.敌军, 2, 0, new 坐标(9, 3));
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                单位 = 单位.Append(初始零HP).ToArray(),
+                原版地图占用表 = 建立正式占用表(
+                    模组,
+                    状态.战场.地图号,
+                    单位.Append(初始零HP).ToArray()),
+            },
+        };
+        var 主角 = 状态.战场.单位.Single(项 => 项.记录号 == 0);
+        状态 = 控制器.执行玩家动作(
+            状态,
+            new 玩家战斗动作(主角.记录号, 主角.坐标, 玩家战斗动作类型.围攻, 8));
+        // 正式围攻链按原版收集为9、7；收尾游标从末项开始，实际二次行动顺序为7、9。
+        Assert.Equal([9, 7], 状态.战场.动作收尾?.协同参加记录号);
+
+        var 派发器 = new S战场事件派发器(解释器);
+        var 首次 = 派发器.推进动作收尾(状态);
+
+        断言推进(
+            首次,
+            [战场动作收尾阶段.首次S事件扫描, 战场动作收尾阶段.确认零HP],
+            S扫描次数: 1,
+            零HP确认次数: 1,
+            "玩家首次扫描到离场表现");
+        Assert.Equal(战场动作收尾阶段.等待离场表现, 首次.状态.战场.动作收尾?.阶段);
+
+        // 这名单位模拟第一次S正文或离场表现以外的正式状态变化。
+        // 它只能留给第二次S扫描看见，绝不能回到0x43BC2A再确认一次。
+        var 第二扫描新零HP = 建立单位(11, 13, 战场阵营.敌军, 2, 0, new 坐标(9, 3));
+        var 继续状态 = 追加单位到正式占用表(首次.状态, 模组, 第二扫描新零HP);
+        var 继续 = 派发器.推进动作收尾(继续状态);
+
+        断言推进(
+            继续,
+            [
+                战场动作收尾阶段.等待离场表现,
+                战场动作收尾阶段.主行动者二次行动,
+                战场动作收尾阶段.协同参加者二次行动,
+                战场动作收尾阶段.第二次S事件扫描,
+                战场动作收尾阶段.胜负与奖励,
+            ],
+            S扫描次数: 1,
+            零HP确认次数: 0,
+            "玩家离场后续阶段");
+        Assert.Contains(继续.状态.战场.单位, 项 => 项.记录号 == 第二扫描新零HP.记录号
+            && 项.原版活动类型 == 2 && 项.HP == 0);
+        Assert.True(继续.状态.战场.单位.Single(项 => 项.记录号 == 主角.记录号).可以行动);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 敌方动作只在第二次扫描以后消费重排()
+    {
+        var (模组, 解释器, 状态) = 建立生命周期状态(敌方HP: 100);
+        var 单位 = 状态.战场.单位.Select(项 => 项.记录号 switch
+        {
+            // 让AI有相邻且高血量的合法普攻对象，避免测试误落入
+            // “没有写0x02动作位”的原地/失败分支。
+            0 => 项 with { 坐标 = new 坐标(7, 4), HP = 5000, 可以行动 = false },
+            8 => 项 with
+            {
+                记录号 = 35,
+                可以行动 = true,
+                原版行动序号 = 0,
+                AI方针 = "原脚本方针2",
+                原版阵营分类 = 2,
+            },
+            _ => 项,
+        }).ToArray();
+        var 敌人 = 单位.Single(项 => 项.记录号 == 35);
+        状态 = 状态 with
+        {
+            随机数 = 状态.随机数 with
+            {
+                当前使用方 = 战场阵营.敌军,
+                当前回合概率表 = Enumerable.Repeat(99, 200).ToArray(),
+            },
+            战场 = 状态.战场 with
+            {
+                当前阵营 = 战场阵营.敌军,
+                单位 = 单位,
+                原版地图占用表 = 建立正式占用表(模组, 状态.战场.地图号, 单位),
+                敌方行动调度 = new 敌方行动调度状态(true, 0, false),
+            },
+        };
+
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        状态 = 控制器.执行下一名敌方行动(状态);
+        Assert.True(
+            状态.战场.动作收尾?.入口 == 战场动作收尾入口.敌方普通动作,
+            $"敌方阶段={状态.战场.阶段};阵营={状态.战场.当前阵营};"
+            + $"调度={状态.战场.敌方行动调度};单位="
+            + string.Join(',', 状态.战场.单位.Select(项 =>
+                $"{项.记录号}/{项.原版行动序号}/{项.可以行动}/{项.原版活动类型}/{项.HP}")));
+        Assert.Equal(0, 状态.战场.敌方行动调度.当前行动序号);
+
+        var 推进 = new S战场事件派发器(解释器).推进动作收尾(状态);
+        断言推进(
+            推进,
+            [
+                战场动作收尾阶段.首次S事件扫描,
+                战场动作收尾阶段.确认零HP,
+                战场动作收尾阶段.主行动者二次行动,
+                战场动作收尾阶段.第二次S事件扫描,
+                战场动作收尾阶段.消费敌方重排,
+                战场动作收尾阶段.胜负与奖励,
+            ],
+            S扫描次数: 2,
+            零HP确认次数: 1,
+            "敌方动作到重排");
+        Assert.False(推进.状态.战场.敌方行动调度.请求重排);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 第二次扫描新造零HP绝不回环确认()
+    {
+        var (模组, 解释器, 状态) = 建立生命周期状态(敌方HP: 0);
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 主角 = 状态.战场.单位.Single(项 => 项.记录号 == 0);
+        状态 = 控制器.执行玩家动作(
+            状态,
+            new 玩家战斗动作(主角.记录号, 主角.坐标, 玩家战斗动作类型.待命));
+        var 派发器 = new S战场事件派发器(解释器);
+        var 首次 = 派发器.推进动作收尾(状态);
+        var 新零HP = 建立单位(11, 13, 战场阵营.敌军, 2, 0, new 坐标(10, 3));
+        var 第二次 = 派发器.推进动作收尾(追加单位到正式占用表(首次.状态, 模组, 新零HP));
+
+        Assert.Equal(1, 首次.本次零HP确认次数);
+        Assert.Equal(0, 第二次.本次零HP确认次数);
+        Assert.DoesNotContain(战场动作收尾阶段.确认零HP, 第二次.阶段轨迹);
+        Assert.Contains(第二次.状态.战场.单位, 项 => 项.记录号 == 新零HP.记录号 && 项.在场);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 最外层取消只扫描一次并保留行动权()
+    {
+        var (模组, 解释器, 状态) = 建立生命周期状态(敌方HP: 0);
+        var 主角 = 状态.战场.单位.Single(项 => 项.记录号 == 0);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                当前选择记录号 = 主角.记录号,
+                菜单层级 = 0,
+                当前移动路径 = [],
+            },
+        };
+
+        var 取消后 = new 第一阶段战斗控制器(模组).取消选择(状态);
+        Assert.Equal(战场动作收尾入口.玩家最外层取消, 取消后.战场.动作收尾?.入口);
+        var 推进 = new S战场事件派发器(解释器).推进动作收尾(取消后);
+
+        断言推进(
+            推进,
+            [战场动作收尾阶段.首次S事件扫描, 战场动作收尾阶段.胜负与奖励],
+            S扫描次数: 1,
+            零HP确认次数: 0,
+            "玩家最外层取消");
+        Assert.True(推进.状态.战场.单位.Single(项 => 项.记录号 == 主角.记录号).可以行动);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 内层目标凌波和移动撤销不发布收尾而第二次根取消才发布()
+    {
+        var (模组, _, 状态) = 建立生命周期状态(敌方HP: 100);
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 主角 = 状态.战场.单位.Single(项 => 项.记录号 == 0);
+
+        var 目标取消 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                当前选择记录号 = 主角.记录号,
+                菜单层级 = 2,
+                玩家待执行动作 = "普通攻击",
+            },
+        };
+        Assert.Null(控制器.取消选择(目标取消).战场.动作收尾);
+
+        var 凌波取消 = 目标取消 with
+        {
+            战场 = 目标取消.战场 with { 玩家待执行动作 = "凌波微步额外移动" },
+        };
+        Assert.Null(控制器.取消选择(凌波取消).战场.动作收尾);
+
+        var 移动后 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                当前选择记录号 = 主角.记录号,
+                菜单层级 = 1,
+                当前移动路径 = [主角.坐标, 主角.坐标],
+            },
+        };
+        var 撤销后 = 控制器.取消选择(移动后);
+        Assert.Null(撤销后.战场.动作收尾);
+        Assert.Equal(主角.记录号, 撤销后.战场.当前选择记录号);
+        Assert.NotNull(控制器.取消选择(撤销后).战场.动作收尾);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 离场表现屏障存档恢复只继续剩余阶段且随机快照不重复()
+    {
+        var (模组, 解释器, 状态) = 建立生命周期状态(敌方HP: 0);
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 主角 = 状态.战场.单位.Single(项 => 项.记录号 == 0);
+        状态 = 控制器.执行玩家动作(
+            状态,
+            new 玩家战斗动作(主角.记录号, 主角.坐标, 玩家战斗动作类型.待命));
+        var 派发器 = new S战场事件派发器(解释器);
+        var 到屏障 = 派发器.推进动作收尾(状态);
+        var 随机屏障 = 随机快照(到屏障.状态);
+        var 屏障收尾 = Assert.IsType<战场动作收尾状态>(到屏障.状态.战场.动作收尾);
+        var 回读 = 存档回归工具.写出销毁并读回(
+            到屏障.状态,
+            模组,
+            "战场动作生命周期离场表现屏障");
+        var 回读收尾 = Assert.IsType<战场动作收尾状态>(回读.战场.动作收尾);
+
+        var 继续 = 派发器.推进动作收尾(回读);
+
+        Assert.Equal(随机屏障, 随机快照(回读));
+        Assert.Equal(屏障收尾.入口, 回读收尾.入口);
+        Assert.Equal(屏障收尾.阶段, 回读收尾.阶段);
+        Assert.Equal(屏障收尾.主行动者记录号, 回读收尾.主行动者记录号);
+        Assert.Equal(屏障收尾.协同参加记录号, 回读收尾.协同参加记录号);
+        Assert.Equal(屏障收尾.协同倒序下一位置, 回读收尾.协同倒序下一位置);
+        Assert.Equal(屏障收尾.动作后触发, 回读收尾.动作后触发);
+        Assert.Equal(0, 继续.本次零HP确认次数);
+        Assert.DoesNotContain(战场动作收尾阶段.首次S事件扫描, 继续.阶段轨迹);
+        Assert.Contains(战场动作收尾阶段.第二次S事件扫描, 继续.阶段轨迹);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 未确认生产者的特殊包装入口明确拒绝而不伪造野球拳状态()
+    {
+        var (_, 解释器, 状态) = 建立生命周期状态(敌方HP: 100);
+        var 派发器 = new S战场事件派发器(解释器);
+
+        Assert.Throws<NotSupportedException>(() => 派发器.开始特殊包装四零六五D九(状态));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 非零地图离场屏障恢复后玩家调度按当前地图恢复敌军并生成下一行动者()
+    {
+        var (模组, 解释器, 状态) = 建立生命周期状态(敌方HP: 100);
+        var 地图差异 = 查找非零地图恢复地形差异(模组);
+        var 可用坐标 = Enumerable.Range(0, 地图差异.地图.宽 * 地图差异.地图.高)
+            .Select(索引 => new 坐标(索引 % 地图差异.地图.宽, 索引 / 地图差异.地图.宽))
+            .Where(坐标 => 坐标 != 地图差异.恢复坐标)
+            .Take(2)
+            .ToArray();
+        Assert.Equal(2, 可用坐标.Length);
+
+        var 玩家 = 状态.战场.单位.Single(项 => 项.记录号 == 0) with
+        {
+            坐标 = 可用坐标[0],
+            辅助号 = -1,
+            可以行动 = true,
+        };
+        var 待恢复敌人 = 状态.战场.单位.Single(项 => 项.记录号 == 8) with
+        {
+            记录号 = 35,
+            坐标 = 地图差异.恢复坐标,
+            HP = 1,
+            可以行动 = false,
+            原版行动序号 = byte.MaxValue,
+            原版阵营分类 = 2,
+        };
+        var 待离场敌人 = 建立单位(
+            36,
+            12,
+            战场阵营.敌军,
+            2,
+            0,
+            可用坐标[1]);
+        战场单位状态[] 单位 = [玩家, 待恢复敌人, 待离场敌人];
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                地图号 = 地图差异.地图号,
+                单位 = 单位,
+                当前阵营 = 战场阵营.我军,
+                原版地图占用表 = 建立正式占用表(
+                    模组,
+                    地图差异.地图号,
+                    单位),
+            },
+            界面与输入 = 状态.界面与输入 with { 战场光标 = 玩家.坐标 },
+        };
+        var 控制器 = new 第一阶段战斗控制器(模组, 地图差异.地图号);
+        状态 = 控制器.执行玩家动作(
+            状态,
+            new 玩家战斗动作(玩家.记录号, 玩家.坐标, 玩家战斗动作类型.待命));
+        var 派发器 = new S战场事件派发器(解释器);
+        var 屏障 = 派发器.推进动作收尾(状态);
+        Assert.Equal(战场动作收尾阶段.等待离场表现, 屏障.状态.战场.动作收尾?.阶段);
+        var 回读 = 存档回归工具.写出销毁并读回(
+            屏障.状态,
+            模组,
+            "非零地图动作生命周期屏障");
+        Assert.Equal(地图差异.地图号, 回读.战场.地图号);
+
+        var 完成 = 派发器.推进动作收尾(回读);
+        var 恢复后敌人 = 完成.状态.战场.单位.Single(项 => 项.记录号 == 35);
+
+        Assert.Equal(战场阵营.敌军, 完成.状态.战场.当前阵营);
+        Assert.True(
+            恢复后敌人.HP > 1,
+            $"地图{地图差异.地图号}地形{地图差异.地图.取得地形(地图差异.恢复坐标)}"
+            + $"应在敌方阶段恢复HP；地图0同格地形为{地图差异.地图零.取得地形(地图差异.恢复坐标)}。");
+        Assert.Equal(0, 恢复后敌人.原版行动序号);
+        Assert.True(恢复后敌人.可以行动);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 真实一一版字段顺序容器先核对原字节再迁移且篡改SHA和摘要均拒绝()
+    {
+        var 模组 = 打开真实模组包();
+        var 当前 = 新游戏状态工厂.建立(
+            模组,
+            Guid.Parse("ee333333-3333-3333-3333-333333333333"),
+            new DateTimeOffset(2026, 8, 8, 16, 0, 0, TimeSpan.Zero));
+        var 旧状态字节 = 建立真实一一版状态字节(当前);
+        var 旧状态 = 模组包Json.反序列化<游戏状态>(旧状态字节);
+        var 当前模型重序列化 = 模组包Json.序列化(旧状态);
+        using var 旧文档 = JsonDocument.Parse(旧状态字节);
+        var 战场字段 = 旧文档.RootElement
+            .GetProperty("战场")
+            .EnumerateObject()
+            .ToArray();
+        var 动作后位置 = Array.FindIndex(战场字段, 项 => 项.NameEquals("动作后触发"));
+        var 动作收尾位置 = Array.FindIndex(战场字段, 项 => 项.NameEquals("动作收尾"));
+        var 动作后触发 = 战场字段[动作后位置].Value;
+
+        Assert.Equal(11, 旧状态.身份与版本.存档格式次版本);
+        Assert.NotNull(旧状态.战场.旧版动作后触发);
+        Assert.InRange(动作后位置, 0, 动作收尾位置 - 1);
+        Assert.Equal(
+            ["记录号", "静态人物号", "阵营", "坐标"],
+            动作后触发.EnumerateObject().Select(项 => 项.Name).ToArray());
+        Assert.Equal(7, 动作后触发.GetProperty("记录号").GetInt32());
+        Assert.Equal(9, 动作后触发.GetProperty("静态人物号").GetInt32());
+        Assert.Equal(0, 动作后触发.GetProperty("阵营").GetInt32());
+        Assert.Equal(3, 动作后触发.GetProperty("坐标").GetProperty("X").GetInt32());
+        Assert.Equal(4, 动作后触发.GetProperty("坐标").GetProperty("Y").GetInt32());
+        Assert.Equal(JsonValueKind.Null, 战场字段[动作收尾位置].Value.ValueKind);
+        Assert.False(旧状态字节.AsSpan().SequenceEqual(当前模型重序列化));
+
+        var 正确头 = 建立一一版测试头(旧状态, 旧状态字节);
+        var 正确容器 = 组成测试容器(正确头, 旧状态字节);
+        断言容器原始长度与摘要(正确容器, 正确头, 旧状态字节);
+        var 读取 = 尝试读取测试容器(正确容器, 模组, "正确一一版");
+
+        Assert.True(读取.成功, 读取.错误?.说明);
+        Assert.NotNull(读取.状态);
+        Assert.Equal(12, 读取.状态!.身份与版本.存档格式次版本);
+        Assert.Null(读取.状态.战场.旧版动作后触发);
+        Assert.Null(读取.状态.战场.动作收尾);
+
+        var 坏容器SHA = 正确容器.ToArray();
+        坏容器SHA[坏容器SHA.Length - 新引擎存档协议.完整性摘要字节数 - 1] ^= 0x5A;
+        var 坏容器结果 = 尝试读取测试容器(坏容器SHA, 模组, "坏容器SHA");
+        Assert.False(坏容器结果.成功);
+        Assert.Equal("容器", 坏容器结果.错误?.阶段);
+        Assert.Equal("整个存档SHA256", 坏容器结果.错误?.字段路径);
+
+        var 坏运行SHA头 = 正确头 with { 运行状态SHA256 = new string('0', 64) };
+        var 坏运行SHA结果 = 尝试读取测试容器(
+            组成测试容器(坏运行SHA头, 旧状态字节),
+            模组,
+            "坏运行状态SHA");
+        Assert.False(坏运行SHA结果.成功);
+        Assert.Equal("完整性", 坏运行SHA结果.错误?.阶段);
+        Assert.Equal("头部.运行状态SHA256", 坏运行SHA结果.错误?.字段路径);
+
+        var 坏摘要头 = 正确头 with
+        {
+            状态摘要 = 正确头.状态摘要 with { 状态字节数 = 旧状态字节.LongLength + 1 },
+        };
+        var 坏摘要结果 = 尝试读取测试容器(
+            组成测试容器(坏摘要头, 旧状态字节),
+            模组,
+            "坏旧摘要");
+        Assert.False(坏摘要结果.成功);
+        Assert.Equal("状态摘要", 坏摘要结果.错误?.阶段);
+        Assert.Equal("头部.状态摘要.状态字节数", 坏摘要结果.错误?.字段路径);
+
+        var 迁移目录 = Path.Combine(Path.GetTempPath(), $"生命周期一一版迁移-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                读取.状态,
+                模组,
+                迁移目录,
+                null,
+                "一一版迁移到一二版",
+                "",
+                new DateTimeOffset(2026, 8, 8, 17, 0, 0, TimeSpan.Zero),
+                Guid.Parse("ee444444-4444-4444-4444-444444444444"));
+            var 新头 = 新引擎存档读取器.读取头部(写出.文件路径);
+            Assert.Equal(12, 新头.格式次版本);
+            Assert.True(写出.文件字节数 > 旧状态字节.LongLength);
+        }
+        finally
+        {
+            if (Directory.Exists(迁移目录))
+            {
+                Directory.Delete(迁移目录, recursive: true);
+            }
+        }
+    }
+
+    private static (int 地图号, 第一阶段战场地图 地图, 第一阶段战场地图 地图零, 坐标 恢复坐标)
+        查找非零地图恢复地形差异(只读模组包 模组)
+    {
+        var 地图零 = 第一阶段战场地图.读取(模组, 0);
+        var 索引 = 模组.读取已核对Json<E5资源索引>("数据/E5资源索引.json");
+        var 地图号 = 索引.资源
+            .Where(项 => string.Equals(项.来源文件, "Hexzmap.e5", StringComparison.OrdinalIgnoreCase))
+            .Select(项 => 项.条目号)
+            .Where(编号 => 编号 is > 0)
+            .Select(编号 => 编号!.Value)
+            .Order()
+            .FirstOrDefault(编号 =>
+            {
+                var 地图 = 第一阶段战场地图.读取(模组, 编号);
+                var 宽 = Math.Min(地图零.宽, 地图.宽);
+                var 高 = Math.Min(地图零.高, 地图.高);
+                return Enumerable.Range(0, 宽 * 高).Any(索引值 =>
+                {
+                    var 坐标 = new 坐标(索引值 % 宽, 索引值 / 宽);
+                    return 是恢复地形(地图.取得地形(坐标))
+                        && !是恢复地形(地图零.取得地形(坐标));
+                });
+            });
+        Assert.True(地图号 > 0, "真实模组没有找到可与地图0区分的非0恢复地形地图。");
+        var 非零地图 = 第一阶段战场地图.读取(模组, 地图号);
+        var 重叠宽 = Math.Min(地图零.宽, 非零地图.宽);
+        var 重叠高 = Math.Min(地图零.高, 非零地图.高);
+        var 恢复坐标 = Enumerable.Range(0, 重叠宽 * 重叠高)
+            .Select(索引值 => new 坐标(索引值 % 重叠宽, 索引值 / 重叠宽))
+            .First(坐标 => 是恢复地形(非零地图.取得地形(坐标))
+                && !是恢复地形(地图零.取得地形(坐标)));
+        return (地图号, 非零地图, 地图零, 恢复坐标);
+    }
+
+    private static bool 是恢复地形(byte 地形) => 地形 is 18 or 19 or 20 or 21 or 22;
+
+    private static byte[] 建立真实一一版状态字节(游戏状态 当前)
+    {
+        using var 当前文档 = JsonDocument.Parse(模组包Json.序列化(当前));
+        using var 流 = new MemoryStream();
+        using (var 写入器 = new Utf8JsonWriter(流))
+        {
+            写入器.WriteStartObject();
+            foreach (var 属性 in 当前文档.RootElement.EnumerateObject())
+            {
+                写入器.WritePropertyName(属性.Name);
+                if (属性.NameEquals("身份与版本"))
+                {
+                    写入器.WriteStartObject();
+                    foreach (var 身份字段 in 属性.Value.EnumerateObject())
+                    {
+                        写入器.WritePropertyName(身份字段.Name);
+                        if (身份字段.NameEquals("存档格式次版本"))
+                        {
+                            写入器.WriteNumberValue(11);
+                        }
+                        else
+                        {
+                            身份字段.Value.WriteTo(写入器);
+                        }
+                    }
+                    写入器.WriteEndObject();
+                }
+                else if (属性.NameEquals("战场"))
+                {
+                    写入一一版战场(写入器, 属性.Value);
+                }
+                else
+                {
+                    属性.Value.WriteTo(写入器);
+                }
+            }
+            写入器.WriteEndObject();
+        }
+        return 流.ToArray();
+    }
+
+    private static void 写入一一版战场(Utf8JsonWriter 写入器, JsonElement 当前战场)
+    {
+        写入器.WriteStartObject();
+        foreach (var 属性 in 当前战场.EnumerateObject())
+        {
+            if (属性.NameEquals("动作后触发"))
+            {
+                continue;
+            }
+            if (属性.NameEquals("动作收尾"))
+            {
+                写入器.WritePropertyName("动作后触发");
+                写入器.WriteStartObject();
+                写入器.WriteNumber("记录号", 7);
+                写入器.WriteNumber("静态人物号", 9);
+                写入器.WriteNumber("阵营", (int)战场阵营.我军);
+                写入器.WritePropertyName("坐标");
+                写入器.WriteStartObject();
+                写入器.WriteNumber("X", 3);
+                写入器.WriteNumber("Y", 4);
+                写入器.WriteEndObject();
+                写入器.WriteEndObject();
+            }
+            写入器.WritePropertyName(属性.Name);
+            属性.Value.WriteTo(写入器);
+        }
+        写入器.WriteEndObject();
+    }
+
+    private static 新引擎存档头 建立一一版测试头(游戏状态 状态, byte[] 原始状态字节)
+    {
+        var SHA = Convert.ToHexStringLower(SHA256.HashData(原始状态字节));
+        var 摘要 = new 游戏状态摘要(
+            SHA,
+            原始状态字节.LongLength,
+            状态.身份与版本.本局ID,
+            状态.身份与版本.状态代次,
+            状态.游戏时钟.累计兼容时间格,
+            状态.剧本解释器.剧本文件,
+            状态.剧本解释器.场景号,
+            状态.剧本解释器.段号,
+            状态.剧本解释器.当前命令全局序号,
+            状态.R剧情场景.自由R取得控制权,
+            状态.战场.进行中,
+            状态.战场.回合,
+            状态.战场.当前选择记录号);
+        return new 新引擎存档头(
+            新引擎存档协议.协议,
+            状态.身份与版本.存档格式主版本,
+            11,
+            状态.身份与版本.引擎版本,
+            状态.身份与版本.MOD包摘要,
+            状态.身份与版本.原始文件清单摘要,
+            状态.身份与版本.兼容规则版本,
+            状态.身份与版本.本局ID,
+            Guid.Parse("ee555555-5555-5555-5555-555555555555"),
+            null,
+            new DateTimeOffset(2026, 8, 8, 16, 30, 0, TimeSpan.Zero),
+            状态.游戏时钟.累计兼容时间格,
+            "真实一一版顺序迁移测试",
+            "",
+            原始状态字节.LongLength,
+            SHA,
+            摘要);
+    }
+
+    private static byte[] 组成测试容器(新引擎存档头 头, byte[] 状态字节)
+    {
+        var 头字节 = 模组包Json.序列化(头);
+        using var 流 = new MemoryStream();
+        流.Write(新引擎存档协议.文件头);
+        Span<byte> 整数 = stackalloc byte[sizeof(long)];
+        BinaryPrimitives.WriteInt32LittleEndian(整数[..sizeof(int)], 头字节.Length);
+        流.Write(整数[..sizeof(int)]);
+        流.Write(头字节);
+        BinaryPrimitives.WriteInt64LittleEndian(整数, 状态字节.LongLength);
+        流.Write(整数);
+        流.Write(状态字节);
+        var 正文 = 流.ToArray();
+        流.Write(SHA256.HashData(正文));
+        return 流.ToArray();
+    }
+
+    private static void 断言容器原始长度与摘要(
+        byte[] 容器,
+        新引擎存档头 头,
+        byte[] 状态字节)
+    {
+        var 头长度 = BinaryPrimitives.ReadInt32LittleEndian(
+            容器.AsSpan(新引擎存档协议.文件头.Length, sizeof(int)));
+        var 状态长度位置 = 新引擎存档协议.文件头.Length + sizeof(int) + 头长度;
+        var 状态长度 = BinaryPrimitives.ReadInt64LittleEndian(
+            容器.AsSpan(状态长度位置, sizeof(long)));
+        var 期望长度 = 新引擎存档协议.文件头.Length
+            + sizeof(int)
+            + 头长度
+            + sizeof(long)
+            + 状态字节.Length
+            + 新引擎存档协议.完整性摘要字节数;
+        var 正文长度 = 容器.Length - 新引擎存档协议.完整性摘要字节数;
+
+        Assert.Equal(状态字节.LongLength, 状态长度);
+        Assert.Equal(期望长度, 容器.Length);
+        Assert.Equal(
+            SHA256.HashData(容器.AsSpan(0, 正文长度)),
+            容器.AsSpan(正文长度).ToArray());
+        Assert.Equal(
+            Convert.ToHexStringLower(SHA256.HashData(状态字节)),
+            头.运行状态SHA256);
+        Assert.Equal(头.运行状态SHA256, 头.状态摘要.状态SHA256);
+        Assert.Equal(状态字节.LongLength, 头.状态摘要.状态字节数);
+    }
+
+    private static 存档读取结果 尝试读取测试容器(
+        byte[] 容器,
+        只读模组包 模组,
+        string 名称)
+    {
+        var 路径 = Path.Combine(Path.GetTempPath(), $"生命周期-{名称}-{Guid.NewGuid():N}.cczsave");
+        try
+        {
+            File.WriteAllBytes(路径, 容器);
+            return 新引擎存档读取器.尝试读取(路径, 模组);
+        }
+        finally
+        {
+            if (File.Exists(路径))
+            {
+                File.Delete(路径);
+            }
+        }
+    }
+
+    private static void 断言推进(
+        战场动作收尾公开推进结果 结果,
+        IReadOnlyList<战场动作收尾阶段> 期望轨迹,
+        int S扫描次数,
+        int 零HP确认次数,
+        string 场景)
+    {
+        var 诊断 = $"{场景};阶段={string.Join('>', 结果.阶段轨迹)};S={结果.本次S事件扫描次数};"
+            + $"HP0={结果.本次零HP确认次数};随机={随机快照(结果.状态)}";
+        Assert.Equal(期望轨迹, 结果.阶段轨迹);
+        Assert.Equal(S扫描次数, 结果.本次S事件扫描次数);
+        Assert.Equal(零HP确认次数, 结果.本次零HP确认次数);
+        Assert.True(结果.状态.随机数.随机消耗序号 >= 0, 诊断);
+    }
+
+    private static string 随机快照(游戏状态 状态) =>
+        $"{状态.随机数.全局随机状态:X8}/{状态.随机数.我方表位置}/"
+        + $"{状态.随机数.敌方表位置}/{状态.随机数.随机消耗序号}";
+
+    private static (只读模组包 模组, 第一阶段EEX解释器 解释器, 游戏状态 状态)
+        建立生命周期状态(int 敌方HP)
+    {
+        var 模组 = 打开真实模组包();
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(
+            模组,
+            Guid.Parse("ee111111-1111-1111-1111-111111111111"),
+            new DateTimeOffset(2026, 8, 8, 12, 0, 0, TimeSpan.Zero));
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.S战场, 0),
+            "动作生命周期正式链测试");
+
+        var 主角 = 建立单位(0, 0, 战场阵营.我军, 0, 100, new 坐标(7, 14)) with
+        {
+            辅助号 = 84,
+            辅助等级 = 1,
+        };
+        var 敌人 = 建立单位(8, 8, 战场阵营.敌军, 2, 敌方HP, new 坐标(7, 3));
+        var 协同甲 = 建立单位(7, 7, 战场阵营.我军, 0, 100, new 坐标(6, 14)) with
+        {
+            辅助号 = 84,
+            辅助等级 = 1,
+            可以行动 = false,
+            原版行动状态位 = 0x06,
+        };
+        var 协同乙 = 建立单位(9, 9, 战场阵营.我军, 0, 100, new 坐标(8, 14)) with
+        {
+            辅助号 = 84,
+            辅助等级 = 1,
+            可以行动 = false,
+            原版行动状态位 = 0x06,
+        };
+        var 占用表 = 原版战场占用表规则.建立空表();
+        foreach (var 单位 in new[] { 主角, 敌人, 协同甲, 协同乙 })
+        {
+            占用表 = 写入占用(占用表, 模组, 0, 单位);
+        }
+
+        var 布尔变量 = 状态.全局剧情.布尔变量.ToArray();
+        foreach (var 编号 in new[] { 20, 21, 22, 23, 30, 32, 33 })
+        {
+            布尔变量[编号] = true;
+        }
+        布尔变量[0] = false;
+        布尔变量[1] = false;
+        布尔变量[31] = false;
+
+        return (模组, 解释器, 状态 with
+        {
+            全局剧情 = 状态.全局剧情 with { 布尔变量 = 布尔变量 },
+            剧本解释器 = 状态.剧本解释器 with
+            {
+                正在执行 = false,
+                场景号 = 2,
+                段号 = 1,
+                事件路径 = [],
+                栈 = [],
+                等待类型 = 剧本等待类型.无,
+                等待任务ID = null,
+                等待数据 = null,
+                本轮命令保护计数 = 0,
+            },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("ee222222-2222-2222-2222-222222222222"),
+                地图号 = 0,
+                回合 = 1,
+                当前阵营 = 战场阵营.我军,
+                阶段 = "生命周期测试待命",
+                结果 = 战斗结果.未结束,
+                单位 = [主角, 敌人, 协同甲, 协同乙],
+                原版地图占用表 = 占用表,
+                临时全局值 =
+                [
+                    new 命名整数状态("绝技SP费用", 100),
+                    new 命名整数状态("原版AI行动排序模式", 0),
+                    new 命名整数状态("天气类别", 0),
+                    new 命名整数状态("最大回合数", 20),
+                    new 命名整数状态("敌方主将人物号", 3),
+                    new 命名整数状态("敌方主将条件有效", 0),
+                    new 命名整数状态("我方主将人物号", 0),
+                    new 命名整数状态("我方主将条件有效", 1),
+                ],
+            },
+            界面与输入 = 状态.界面与输入 with { 战场光标 = 主角.坐标 },
+        });
+    }
+
+    private static 游戏状态 追加单位到正式占用表(
+        游戏状态 状态,
+        只读模组包 模组,
+        战场单位状态 单位) =>
+        状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                单位 = 状态.战场.单位.Append(单位).ToArray(),
+                原版地图占用表 = 写入占用(
+                    状态.战场.原版地图占用表,
+                    模组,
+                    状态.战场.地图号,
+                    单位),
+            },
+        };
+
+    private static IReadOnlyList<byte> 写入占用(
+        IReadOnlyList<byte> 原表,
+        只读模组包 模组,
+        int 地图号,
+        战场单位状态 单位)
+    {
+        var (宽, 高) = 模组.取得战场地图尺寸(地图号);
+        return 原版战场占用表规则.写入(
+            原表,
+            宽,
+            高,
+            单位.坐标,
+            单位.记录号,
+            单位.原版活动类型);
+    }
+
+    private static IReadOnlyList<byte> 建立正式占用表(
+        只读模组包 模组,
+        int 地图号,
+        IReadOnlyList<战场单位状态> 单位)
+    {
+        var 占用表 = 原版战场占用表规则.建立空表();
+        foreach (var 当前 in 单位)
+        {
+            占用表 = 写入占用(占用表, 模组, 地图号, 当前);
+        }
+        return 占用表;
+    }
+
+    private static 战场单位状态 建立单位(
+        int 记录号,
+        int 人物号,
+        战场阵营 阵营,
+        byte 阵营分类,
+        int HP,
+        坐标 坐标) =>
+        new(
+            记录号, 人物号, 阵营, 坐标, 0, true, HP, 100, HP > 0,
+            0, 1, -1, -1, -1, "", null, null, 0, 0, 0, [],
+            原版活动类型: 2,
+            原版阵营分类: 阵营分类);
+
+    private static 只读模组包 打开真实模组包()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径))
+        {
+            throw new InvalidOperationException("未设置E5_TEST_PACKAGE_DIR，真实模组测试没有执行。");
+        }
+        return 只读模组包.打开(路径);
+    }
+}

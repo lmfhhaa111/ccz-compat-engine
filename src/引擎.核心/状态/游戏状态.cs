@@ -368,8 +368,24 @@ public sealed record 战场状态(
     public byte 原版攻击前移动格数 { get; init; }
     public IReadOnlyList<战斗表现事件状态> 表现事件 { get; init; } = [];
     public 敌方行动调度状态 敌方行动调度 { get; init; } = 敌方行动调度状态.空;
-    public 战场动作后触发状态? 动作后触发 { get; init; }
     public 战场动作收尾状态? 动作收尾 { get; init; }
+    /// <summary>
+    /// 仅用于读取1.11及以前的旧JSON字段。1.12正式运行状态必须始终为空，
+    /// 动作人物与坐标只保存在<see cref="动作收尾"/>里。
+    /// </summary>
+    [JsonPropertyName("动作后触发")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public 战场动作后触发状态? 旧版动作后触发 { get; init; }
+    /// <summary>
+    /// 仅为旧源码提供编译期别名。当前状态读取时投影正式收尾快照；旧式init
+    /// 只写迁移槽，状态核对会拒绝把它当成1.12正式运行状态。
+    /// </summary>
+    [JsonIgnore]
+    public 战场动作后触发状态? 动作后触发
+    {
+        get => 动作收尾?.动作后触发 ?? 旧版动作后触发;
+        init => 旧版动作后触发 = value;
+    }
     /// <summary>
     /// 原版独立保存的1600字节地图占用表。0xFF为空，其余值是0至114的
     /// 战场记录号。它与单位坐标不是同一份状态，不能从单位列表反推。
@@ -398,12 +414,26 @@ public sealed record 战场动作后触发状态(
     战场阵营 阵营,
     坐标 坐标);
 
+public enum 战场动作收尾入口
+{
+    玩家动作完成,
+    玩家最外层取消,
+    敌方普通动作,
+    特殊包装四零六五D九,
+}
+
 public enum 战场动作收尾阶段
 {
     首次S事件扫描,
-    等待自动离场表现,
-    自动离场后S事件扫描,
+    确认零HP,
+    等待离场表现,
+    主行动者二次行动,
+    协同参加者二次行动,
+    第二次S事件扫描,
+    消费敌方重排,
     胜负与奖励,
+    等待自动离场表现 = 等待离场表现,
+    自动离场后S事件扫描 = 第二次S事件扫描,
 }
 
 /// <summary>
@@ -411,8 +441,16 @@ public enum 战场动作收尾阶段
 /// 表现事件，不能用“动画是否播完”代替这条规则链。
 /// </summary>
 public sealed record 战场动作收尾状态(
+    战场动作收尾入口 入口,
     战场动作收尾阶段 阶段,
-    int 自动离场轮次);
+    int 主行动者记录号,
+    战场动作后触发状态? 动作后触发,
+    IReadOnlyList<int> 协同参加记录号,
+    int 协同倒序下一位置,
+    int? 敌方本次行动序号,
+    bool 请求敌方重排,
+    bool 主行动者二次行动已触发,
+    bool 后续调度已完成);
 
 public sealed record 敌方行动调度状态(
     bool 已生成,

@@ -1165,7 +1165,7 @@ public sealed partial class 第一阶段EEX解释器
         要求参数数(命令, 3);
         var 人物 = 数值(命令, 0);
         var 目标 = new 坐标(数值(命令, 1), 数值(命令, 2));
-        var 触发 = 状态.战场.动作后触发;
+        var 触发 = 状态.战场.动作收尾?.动作后触发;
         var 结果 = 触发 is not null
             && 触发.坐标 == 目标
             && 人物 switch
