@@ -82,6 +82,20 @@ public sealed class 第一阶段EEX解释器测试
 
         var 解释器 = new 第一阶段EEX解释器(模组);
         var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 出战人物 = Enumerable.Range(0, 13).ToArray();
+        var 人物 = 状态.队伍与人物.人物
+            .Select(项 => 出战人物.Contains(项.静态人物号)
+                ? 项 with { 加入状态 = 人物加入状态.已加入 }
+                : 项)
+            .ToArray();
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with
+            {
+                当前队伍人物号 = 出战人物,
+                人物 = 人物,
+            },
+        };
         状态 = 解释器.装入剧本(
             状态,
             new 剧本请求(剧本类别.S战场, 19),
@@ -192,7 +206,17 @@ public sealed class 第一阶段EEX解释器测试
         Assert.DoesNotContain(结果.状态.战场.单位, 项 => 项.静态人物号 == 19);
         var 胡青牛 = Assert.Single(结果.状态.战场.单位, 项 => 项.静态人物号 == 18);
         Assert.Equal(new 坐标(9, 18), 胡青牛.坐标);
-        Assert.True(胡青牛.隐藏);
+        Assert.False(胡青牛.在场);
+        Assert.Equal((byte)3, 胡青牛.原版活动类型);
+        Assert.False(胡青牛.隐藏);
+        var 地图 = 第一阶段战场地图.读取(模组, 结果.状态.战场.地图号);
+        Assert.Equal(
+            原版战场占用表规则.空记录,
+            原版战场占用表规则.读取(
+                结果.状态.战场.原版地图占用表,
+                地图.宽,
+                地图.高,
+                胡青牛.坐标));
 
         var 场景完成 = 跑完当前场景(解释器, 结果.状态);
         Assert.Equal(剧本推进结果类型.场景结束, 场景完成.类型);
@@ -364,6 +388,20 @@ public sealed class 第一阶段EEX解释器测试
 
         var 解释器 = new 第一阶段EEX解释器(模组);
         var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 出战人物 = Enumerable.Range(0, 13).ToArray();
+        var 人物 = 状态.队伍与人物.人物
+            .Select(项 => 出战人物.Contains(项.静态人物号)
+                ? 项 with { 加入状态 = 人物加入状态.已加入 }
+                : 项)
+            .ToArray();
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with
+            {
+                当前队伍人物号 = 出战人物,
+                人物 = 人物,
+            },
+        };
         状态 = 解释器.装入剧本(
             状态,
             new 剧本请求(剧本类别.S战场, 12),
@@ -422,6 +460,20 @@ public sealed class 第一阶段EEX解释器测试
 
         var 解释器 = new 第一阶段EEX解释器(模组);
         var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 出战人物 = Enumerable.Range(0, 13).ToArray();
+        var 人物 = 状态.队伍与人物.人物
+            .Select(项 => 出战人物.Contains(项.静态人物号)
+                ? 项 with { 加入状态 = 人物加入状态.已加入 }
+                : 项)
+            .ToArray();
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with
+            {
+                当前队伍人物号 = 出战人物,
+                人物 = 人物,
+            },
+        };
         状态 = 解释器.装入剧本(
             状态,
             new 剧本请求(剧本类别.S战场, 12),
@@ -1076,7 +1128,7 @@ public sealed class 第一阶段EEX解释器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void S00战前剧本直接建立真实九名敌军和全局规则()
+    public void S00战前剧本直接建立九名活动敌军和五名隐藏敌军及全局规则()
     {
         var 模组 = 打开真实模组包();
         if (模组 is null)
@@ -1112,9 +1164,14 @@ public sealed class 第一阶段EEX解释器测试
         var 敌军 = 结果.状态.战场.单位
             .Where(项 => 项.阵营 is 战场阵营.敌军 or 战场阵营.援军)
             .ToArray();
-        Assert.Equal(9, 敌军.Length);
-        Assert.Contains(敌军, 项 => 项.静态人物号 == 3 && 项.坐标 == new 坐标(7, 3));
-        Assert.Contains(敌军, 项 => 项.静态人物号 == 209 && 项.坐标 == new 坐标(8, 11));
+        var 活动敌军 = 敌军.Where(项 => 项.原版活动类型 == 2).ToArray();
+        var 隐藏敌军 = 敌军.Where(项 => 项.原版活动类型 == 1 && 项.隐藏).ToArray();
+        Assert.Equal(14, 敌军.Length);
+        Assert.Equal(9, 活动敌军.Length);
+        Assert.All(活动敌军, 项 => Assert.False(项.隐藏));
+        Assert.Equal(5, 隐藏敌军.Length);
+        Assert.Contains(活动敌军, 项 => 项.静态人物号 == 3 && 项.坐标 == new 坐标(7, 3));
+        Assert.Contains(活动敌军, 项 => 项.静态人物号 == 209 && 项.坐标 == new 坐标(8, 11));
         Assert.Contains(
             结果.状态.战场.临时全局值,
             项 => 项.名称 == "最大回合数" && 项.值 == 20);
@@ -1470,6 +1527,24 @@ public sealed class 第一阶段EEX解释器测试
             原坐标,
             8,
             2);
+        var 正式记录0来源 = new 原版战场部署暂存记录(
+            暂存槽号: 0,
+            静态人物号: 1,
+            原版阵营分类: 0,
+            隐藏: true,
+            坐标: new 坐标(0, 0),
+            朝向: 0,
+            等级修正: 0,
+            原版兵种级别: 2,
+            原版AI活动类型: 1,
+            AI目标静态人物号: null,
+            AI目标坐标: null);
+        var 正式记录1来源 = 正式记录0来源 with
+        {
+            暂存槽号 = 1,
+            静态人物号 = 0,
+            坐标 = 原坐标,
+        };
         var 期望落点 = new 原版最近可用格规则(模组).查找(
             地图,
             初始占用表,
@@ -1481,6 +1556,7 @@ public sealed class 第一阶段EEX解释器测试
             {
                 单位 = [隐藏单位],
                 原版地图占用表 = 初始占用表,
+                原版部署暂存表 = [正式记录0来源, 正式记录1来源],
             },
         };
         状态 = 定位到命令(状态, 场景号, 段号, 命令);

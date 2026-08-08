@@ -4,6 +4,7 @@
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="引擎.基础测试" />
     <PackageReference Include="MonoGame.Framework.WindowsDX" />
     <ProjectReference Include="../引擎.核心/引擎.核心.csproj" />
     <ProjectReference Include="../引擎.剧本/引擎.剧本.csproj" />

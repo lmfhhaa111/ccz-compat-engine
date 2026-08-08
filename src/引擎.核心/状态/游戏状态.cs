@@ -506,6 +506,16 @@ public sealed record 战斗目标效果动画状态(
     int 目标记录号,
     int 动画值);
 
+/// <summary>
+/// 职业绝技实际受效目标的原版效果代码。列表顺序就是原版显示顺序；
+/// 它不包含只为事件结构保留的零目标施术者锚点。
+/// </summary>
+public sealed record 职业绝技目标效果状态(
+    int 目标记录号,
+    int 效果码,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    战场单位状态? 效果结算后 = null);
+
 public sealed record 战斗表现事件状态(
     long 序号,
     普通攻击表现类别 类别,
@@ -536,6 +546,14 @@ public sealed record 战斗表现事件状态(
     int 绝技施术格数 = 0,
     int 绝技效果第一段格数 = 0,
     int 绝技效果第二段格数 = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<职业绝技目标效果状态>? 职业绝技目标效果 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    战场单位状态? 职业绝技施术者资料结算后 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? 职业绝技应显示施术者资料 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? 职业绝技应播放SE6 = null,
     int 战场动作号 = -1,
     bool 动作前延迟 = false,
     bool 动作后延迟 = false,
