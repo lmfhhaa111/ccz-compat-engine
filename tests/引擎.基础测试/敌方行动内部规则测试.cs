@@ -606,7 +606,7 @@ public sealed class 敌方行动内部规则测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 第二遍正式评分从第一遍推进后的随机状态继续消费()
+    public void 首遍最佳落点离开原地时扫描遍次一不会重复消费随机数()
     {
         var 模组 = 打开真实模组包();
         var 行动者 = 建立单位(
@@ -642,8 +642,8 @@ public sealed class 敌方行动内部规则测试
         var 首次消耗 = Assert.IsType<随机数状态>(首次.评分后随机数).随机消耗序号;
         var 第二次消耗 = Assert.IsType<随机数状态>(第二次.评分后随机数).随机消耗序号;
         Assert.True(首次消耗 > 0);
-        Assert.Equal(首次消耗 * 2, 第二次消耗);
-        Assert.Equal(2, Assert.IsType<敌方行动诊断>(第二次.诊断).评分遍数);
+        Assert.Equal(首次消耗, 第二次消耗);
+        Assert.Equal(1, Assert.IsType<敌方行动诊断>(第二次.诊断).评分遍数);
     }
 
     [Fact]
@@ -934,8 +934,37 @@ public sealed class 敌方行动内部规则测试
             模组,
             Guid.Parse("87777777-7777-7777-7777-777777777777"),
             new DateTimeOffset(2026, 8, 8, 17, 0, 0, TimeSpan.Zero));
+        var 同步后人物 = 状态.队伍与人物.人物
+            .Select(人物 =>
+            {
+                var 对应单位 = 单位.FirstOrDefault(项 => 项.静态人物号 == 人物.静态人物号);
+                if (对应单位 is null)
+                {
+                    return 人物;
+                }
+
+                var 专属 = 人物.专属剧情状态
+                    .Select(项 =>
+                    {
+                        if (!项.名称.StartsWith(人物长期能力计算器.状态名称前缀, StringComparison.Ordinal)
+                            || !int.TryParse(
+                                项.名称.AsSpan(人物长期能力计算器.状态名称前缀.Length),
+                                out var 位置))
+                        {
+                            return 项;
+                        }
+
+                        var 长期值 = 对应单位.临时状态.FirstOrDefault(
+                            候选 => 候选.名称 == $"{人物长期能力计算器.状态名称前缀}{位置}")?.值;
+                        return 长期值 is int 值 ? 项 with { 值 = 值 } : 项;
+                    })
+                    .ToArray();
+                return 人物 with { 专属剧情状态 = 专属 };
+            })
+            .ToArray();
         return 状态 with
         {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 同步后人物 },
             战场 = 状态.战场 with
             {
                 进行中 = true,
