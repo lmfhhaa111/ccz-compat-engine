@@ -10,6 +10,39 @@ namespace 引擎.基础测试;
 
 public sealed class 第一阶段EEX解释器测试
 {
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 战场恢复行动权只清活动二人物的零六并保留其他位()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        static 战场单位状态 建立(int 记录号, byte 活动类型, byte 行动位) =>
+            new(
+                记录号, 记录号, 战场阵营.我军, new 坐标(记录号, 0), 0,
+                true, 100, 10, false, 0, 1, -1, -1, -1, "0", null, null,
+                0, 0, 0, [], 原版活动类型: 活动类型, 原版行动状态位: 行动位);
+        var 活动二 = 建立(0, 2, 0x0E);
+        var 活动一 = 建立(1, 1, 0x0E);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                单位 = [活动二, 活动一],
+                动作阶段 = "剧本动作中",
+            },
+        };
+
+        var 结果 = 第一阶段EEX解释器.应用战场恢复行动权(状态);
+
+        Assert.Equal("无", 结果.战场.动作阶段);
+        var 新活动二 = 结果.战场.单位.Single(项 => 项.记录号 == 0);
+        var 新活动一 = 结果.战场.单位.Single(项 => 项.记录号 == 1);
+        Assert.Equal(0x08, 新活动二.原版行动状态位);
+        Assert.False(新活动二.可以行动);
+        Assert.Equal(0x0E, 新活动一.原版行动状态位);
+        Assert.False(新活动一.可以行动);
+    }
+
     [Theory]
     [InlineData(3, 2, 0, true)]
     [InlineData(3, 4, 0, false)]

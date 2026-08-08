@@ -574,7 +574,7 @@ public sealed class 第一阶段招式与物品规则
                     单位[位置] = 改变单项能力档(目标, 1, true);
                     break;
                 case 21:
-                    单位[位置] = 目标 with { 可以行动 = true };
+                    单位[位置] = 原版行动状态位规则.清除(目标, 0x06);
                     break;
                 case 22:
                     break;
