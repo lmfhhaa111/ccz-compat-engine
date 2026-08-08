@@ -866,6 +866,56 @@ public sealed class 敌方行动内部规则测试
         Assert.Equal(2, 现场.普通攻击门平面[1]);
     }
 
+    [Theory]
+    [InlineData(1, true, false)]
+    [InlineData(1, true, true)]
+    [InlineData(0, false, false)]
+    [Trait("类别", "真实模组")]
+    public void 敌军与援军是否互攻只看原版动态阵营组(
+        int 拆分开关,
+        bool 应攻击,
+        bool 援军行动)
+    {
+        var 模组 = 打开真实模组包();
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针2", 2) with
+        {
+            原版AI分类 = 2,
+            MP = 0,
+            SP = 0,
+        };
+        var 援军 = 建立单位(
+            84, 31, 战场阵营.援军, new 坐标(1, 0), "原脚本方针2", 3) with
+        {
+            原版AI分类 = 2,
+            MP = 0,
+            SP = 0,
+        };
+        var 实际行动者 = 援军行动 ? 援军 : 行动者;
+        var 实际目标 = 援军行动 ? 行动者 : 援军;
+        var 地图 = 建立全一点地形地图(模组, 实际行动者, 2);
+        var 基础状态 = 建立主动规划状态(模组, 地图, [行动者, 援军], 扫描遍次: 0);
+        var 状态 = 基础状态 with
+        {
+            全局剧情 = 基础状态.全局剧情 with
+            {
+                敌军援军互相攻击值 = checked((byte)拆分开关),
+            },
+        };
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 实际行动者);
+
+        if (应攻击)
+        {
+            Assert.Equal(玩家战斗动作类型.普通攻击, 结果.动作类型);
+            Assert.Equal(实际目标.记录号, 结果.目标记录号);
+        }
+        else
+        {
+            Assert.NotEqual(实际目标.记录号, 结果.目标记录号);
+        }
+    }
+
     private static 战场单位状态 建立单位(
         int 记录号,
         int 静态人物号,
