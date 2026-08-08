@@ -114,4 +114,49 @@ public sealed class 原版战场格触发规则测试
         var 剩余 = Assert.Single(新表);
         Assert.Equal(4, 剩余.原版线性格索引);
     }
+
+    [Fact]
+    public void 规划阻挡按地图逐格读取并保留宽减一索引别名()
+    {
+        IReadOnlyList<原版战场格触发状态> 表 =
+        [new(3, new 坐标(3, 0), 111, 0)];
+
+        var 阻挡 = 原版战场格触发规则.建立规划阻挡格(
+            表,
+            4,
+            2,
+            0,
+            _ => 0);
+
+        Assert.Contains(new 坐标(3, 0), 阻挡);
+        Assert.Contains(new 坐标(0, 1), 阻挡);
+    }
+
+    [Fact]
+    public void 逐格触发不检查起点并把路径截在首个命中格()
+    {
+        var 路径 = new[]
+        {
+            new 坐标(0, 0),
+            new 坐标(1, 0),
+            new 坐标(2, 0),
+            new 坐标(3, 0),
+        };
+        IReadOnlyList<原版战场格触发状态> 表 =
+        [
+            new(0, new 坐标(0, 0), 111, 2),
+            new(2, new 坐标(2, 0), 112, 2),
+            new(3, new 坐标(3, 0), 113, 2),
+        ];
+
+        var 结果 = 原版战场格触发规则.截断到首个逐格触发(
+            路径,
+            表,
+            5,
+            0,
+            _ => 0);
+
+        Assert.Equal(new 坐标(2, 0), 结果.雷具命中格);
+        Assert.Equal(路径[..3], 结果.实际路径);
+    }
 }

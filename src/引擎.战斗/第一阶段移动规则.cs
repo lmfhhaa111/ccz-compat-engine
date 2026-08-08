@@ -106,6 +106,20 @@ public sealed class 第一阶段移动规则
         return 结果;
     }
 
+    public byte 读取雷具触发方式(byte 雷具物品号)
+    {
+        if (雷具物品号 == 0)
+        {
+            return byte.MaxValue;
+        }
+        if (雷具物品号 >= 模组.物品.Count
+            || 模组.物品[雷具物品号].原始记录.Length <= 16)
+        {
+            throw new InvalidDataException($"雷具物品{雷具物品号}缺少25字节原始记录。");
+        }
+        return 模组.物品[雷具物品号].原始记录[16];
+    }
+
     public HashSet<坐标> 建立不可经过格(
         IReadOnlyList<战场单位状态> 全部单位,
         IReadOnlyList<byte> 地图占用表,
