@@ -143,6 +143,29 @@ public sealed class 普通物理规则测试
                 (byte)互攻开关));
 
     [Theory]
+    [InlineData(100, 10, true, true, false, 115)]
+    [InlineData(100, 10, true, true, true, 15)]
+    [InlineData(101, 5, true, true, true, 10)]
+    [InlineData(101, 10, false, true, true, 5)]
+    [InlineData(101, 10, true, false, true, 10)]
+    [InlineData(int.MaxValue, 10, true, true, false, -2080911657)]
+    public void 四零八DB1末参数可只返回按DWORD回绕的累计增量(
+        int 数值,
+        int 方向率,
+        bool 启用方向,
+        bool 启用动态阵营,
+        bool 只返回增量,
+        int 期望) =>
+        Assert.Equal(
+            期望,
+            第一阶段普通物理规则.应用原版四零八DB1数值修正(
+                数值,
+                方向率,
+                启用方向,
+                启用动态阵营,
+                只返回增量));
+
+    [Theory]
     [InlineData(2, true, 9, 8)]
     [InlineData(7, true, 2, 3)]
     [InlineData(2, false, 2, 3)]
