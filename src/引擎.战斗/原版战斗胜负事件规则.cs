@@ -22,8 +22,7 @@ public static class 原版战斗胜负事件规则
         var 特殊目标 = 读取人物号(战场, "敌方主将人物号");
         var 特殊目标有效 = 读取存在标志(
             战场,
-            敌方特殊目标有效状态名,
-            特殊目标);
+            敌方特殊目标有效状态名);
         var 特殊目标已离场 = 特殊目标有效
             && 战场.单位.Any(单位 =>
                 单位.记录号 is >= 0x23 and <= 0x73
@@ -50,8 +49,7 @@ public static class 原版战斗胜负事件规则
         var 特殊目标 = 读取人物号(战场, "我方主将人物号");
         var 特殊目标有效 = 读取存在标志(
             战场,
-            我方特殊目标有效状态名,
-            特殊目标);
+            我方特殊目标有效状态名);
         var 特殊目标已离场 = 特殊目标有效
             && 战场.单位.Any(单位 =>
                 单位.记录号 is >= 0 and <= 0x23
@@ -63,12 +61,12 @@ public static class 原版战斗胜负事件规则
         }
 
         var 零号记录人物号 = 战场.单位
-            .FirstOrDefault(单位 => 单位.记录号 == 0)?.静态人物号 ?? ushort.MaxValue;
+            .FirstOrDefault(单位 => 单位.记录号 == 0)?.静态人物号 ?? 0;
         var 仍有我方记录 = 零号记录人物号 != 0
             ? 战场.单位.Any(单位 =>
                 单位.记录号 is >= 0 and < 0x73
                 && 单位.原版活动类型 == 2
-                && 单位.原版阵营分类 == 0)
+                && 规范化原版阵营分类(单位.原版阵营分类) == 0)
             : 战场.单位.Any(单位 =>
                 单位.记录号 is >= 0 and <= 0x0F
                 && 单位.原版活动类型 is 1 or 2);
@@ -81,9 +79,12 @@ public static class 原版战斗胜负事件规则
     private static ushort 读取人物号(战场状态 战场, string 名称) =>
         unchecked((ushort)(战场.临时全局值.FirstOrDefault(项 => 项.名称 == 名称)?.值 ?? -1));
 
-    private static bool 读取存在标志(战场状态 战场, string 名称, ushort 人物号)
+    private static bool 读取存在标志(战场状态 战场, string 名称)
     {
         var 显式标志 = 战场.临时全局值.FirstOrDefault(项 => 项.名称 == 名称);
-        return 显式标志 is null ? 人物号 != ushort.MaxValue : (显式标志.值 & 1) != 0;
+        return 显式标志 is not null && (显式标志.值 & 1) != 0;
     }
+
+    private static byte 规范化原版阵营分类(byte 原始分类) =>
+        原始分类 <= 5 ? 原始分类 : (byte)0;
 }
