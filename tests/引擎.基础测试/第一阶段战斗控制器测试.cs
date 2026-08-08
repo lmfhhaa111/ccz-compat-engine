@@ -4174,7 +4174,7 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 敌方行动序号整阶段保持稳定且能随状态保存()
+    public void 敌方行动序号由正式动作生成并随状态保存()
     {
         var 模组 = 打开真实模组包()!;
         var 控制器 = new 第一阶段战斗控制器(模组);
@@ -4227,12 +4227,12 @@ public sealed class 第一阶段战斗控制器测试
             原版活动类型 = 2,
             原版阵营分类 = 2,
         };
-        var 模式零兜底人 = 建立SP测试单位(战场阵营.敌军) with
+        var 模式零后续轮人 = 建立SP测试单位(战场阵营.敌军) with
         {
             记录号 = 38,
             静态人物号 = 4,
-            // 兵种系2的攻击类型表值为2：第3轮不会收纳。原版模式0
-            // 在第4轮入口直接退出，因此它必须保留0xFF，不能进第7轮兜底。
+            // 兵种系2的攻击类型表值为2：第3轮不会收纳。模式0跳过第4轮
+            // 成长条件后仍继续第5至7轮，最终由第7轮收回。
             职业号 = 6,
             坐标 = new 坐标(16, 10),
             HP = 999,
@@ -4252,10 +4252,10 @@ public sealed class 第一阶段战斗控制器测试
                 回合 = 1,
                 当前阵营 = 战场阵营.敌军,
                 阶段 = "等待敌方逐人行动",
-                单位 = [玩家, 首人, 低血人, 后排人, 模式零兜底人],
+                单位 = [玩家, 首人, 低血人, 后排人, 模式零后续轮人],
                 原版地图占用表 = 建立正式占用表(
                     地图,
-                    [玩家, 首人, 低血人, 后排人, 模式零兜底人]),
+                    [玩家, 首人, 低血人, 后排人, 模式零后续轮人]),
                 临时全局值 =
                 [
                     new 命名整数状态("绝技SP费用", 100),
@@ -4292,25 +4292,20 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Equal(0, 首次结果.战场.单位.Single(项 => 项.记录号 == 35).原版行动序号);
         Assert.Equal(1, 首次结果.战场.单位.Single(项 => 项.记录号 == 36).原版行动序号);
         Assert.Equal(2, 首次结果.战场.单位.Single(项 => 项.记录号 == 37).原版行动序号);
-        Assert.Equal(byte.MaxValue, 首次结果.战场.单位.Single(项 => 项.记录号 == 38).原版行动序号);
+        Assert.Equal(3, 首次结果.战场.单位.Single(项 => 项.记录号 == 38).原版行动序号);
+        Assert.Equal(
+            战场动作收尾入口.敌方普通动作,
+            首次结果.战场.动作收尾?.入口);
         首次结果 = 模组包Json.反序列化<游戏状态>(模组包Json.序列化(首次结果));
         Assert.True(首次结果.战场.敌方行动调度.已生成);
-        Assert.Equal(1, 首次结果.战场.敌方行动调度.当前行动序号);
-
-        var 改值单位 = 首次结果.战场.单位
-            .Select(项 => 项.记录号 switch
-            {
-                36 => 项 with { HP = 999, SP = 0 },
-                37 => 项 with { SP = 100 },
-                _ => 项,
-            })
-            .ToArray();
-        var 第二次结果 = 控制器.执行下一名敌方行动(
-            首次结果 with { 战场 = 首次结果.战场 with { 单位 = 改值单位 } });
-
-        Assert.Contains("敌方36号", 第二次结果.战场.阶段, StringComparison.Ordinal);
-        Assert.Equal(1, 第二次结果.战场.单位.Single(项 => 项.记录号 == 36).原版行动序号);
-        Assert.Equal(2, 第二次结果.战场.单位.Single(项 => 项.记录号 == 37).原版行动序号);
+        Assert.Equal(0, 首次结果.战场.敌方行动调度.当前行动序号);
+        Assert.Equal(
+            战场动作收尾入口.敌方普通动作,
+            首次结果.战场.动作收尾?.入口);
+        Assert.Equal(0, 首次结果.战场.单位.Single(项 => 项.记录号 == 35).原版行动序号);
+        Assert.Equal(1, 首次结果.战场.单位.Single(项 => 项.记录号 == 36).原版行动序号);
+        Assert.Equal(2, 首次结果.战场.单位.Single(项 => 项.记录号 == 37).原版行动序号);
+        Assert.Equal(3, 首次结果.战场.单位.Single(项 => 项.记录号 == 38).原版行动序号);
     }
 
     [Fact]
@@ -4428,6 +4423,136 @@ public sealed class 第一阶段战斗控制器测试
 
         Assert.Equal(((byte)0x75, (byte)12), 绝技9);
         Assert.Equal(((byte)12, (byte)13), 普通绝技);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 模式零职业绝技9标记在第八轮回收且不占前序号()
+    {
+        var 原模组 = 打开真实模组包()!;
+        var 原常量 = 原模组.读取已核对Json<当前版本战斗常量>(
+            "数据/当前版本战斗常量.json");
+        var 可用兵种系 = 原模组.DATA.职业详细
+            .Select(项 => 第一阶段普通物理规则.职业转兵种系(项.职业号))
+            .Where(项 => 项 is >= 0 and < 40)
+            .Distinct()
+            .OrderBy(项 => 项)
+            .ToArray();
+        Assert.NotEmpty(可用兵种系);
+
+        var 绝技9兵种系 = 可用兵种系
+            .Where(项 => 项 < 原常量.职业绝技号表.Count
+                && 原常量.职业绝技号表[项] == 9)
+            .DefaultIfEmpty(-1)
+            .First();
+        var 临时模组目录 = (string?)null;
+        var 模组 = 原模组;
+        try
+        {
+            if (绝技9兵种系 < 0)
+            {
+                // 当前正式MOD没有9号职业绝技时，只在隔离的协议6临时包中
+                // 变异正式常量表，生产代码仍只读取正式模组常量。
+                绝技9兵种系 = 可用兵种系
+                    .Where(项 => 项 < 原常量.职业绝技号表.Count)
+                    .First();
+                临时模组目录 = Path.Combine(
+                    Path.GetTempPath(),
+                    $"曹操传兼容引擎AI模式0职业绝技9测试-{Guid.NewGuid():N}");
+                复制目录(原模组.根目录, 临时模组目录);
+                模组 = 写入职业绝技号表项(
+                    临时模组目录,
+                    绝技9兵种系,
+                    9);
+            }
+
+            var 普通兵种系 = 可用兵种系
+                .Where(项 => 项 != 绝技9兵种系)
+                .First();
+            var 绝技9职业号 = 模组.DATA.职业详细
+                .First(项 => 第一阶段普通物理规则.职业转兵种系(项.职业号)
+                    == 绝技9兵种系)
+                .职业号;
+            var 普通职业号 = 模组.DATA.职业详细
+                .First(项 => 第一阶段普通物理规则.职业转兵种系(项.职业号)
+                    == 普通兵种系)
+                .职业号;
+            var 地图 = 第一阶段战场地图.读取(模组, 0);
+            var 普通格 = Enumerable.Range(0, 地图.宽 * 地图.高)
+                .Select(索引 => new 坐标(索引 % 地图.宽, 索引 / 地图.宽))
+                .Where(坐标 => 地图.取得地形(坐标) is < 0x12 or > 0x16)
+                .Take(2)
+                .ToArray();
+            Assert.Equal(2, 普通格.Length);
+
+            var 状态 = 新游戏状态工厂.建立(
+                模组,
+                Guid.Parse("86666666-6666-6666-6666-666666666666"),
+                new DateTimeOffset(2026, 8, 7, 14, 0, 0, TimeSpan.Zero));
+            var 普通单位 = 建立SP测试单位(战场阵营.敌军) with
+            {
+                记录号 = 35,
+                静态人物号 = 0,
+                职业号 = 普通职业号,
+                坐标 = 普通格[0],
+                HP = 999,
+                SP = 100,
+                原版活动类型 = 2,
+                原版阵营分类 = 2,
+            };
+            var 绝技9单位 = 建立SP测试单位(战场阵营.敌军) with
+            {
+                记录号 = 36,
+                静态人物号 = 1,
+                职业号 = 绝技9职业号,
+                坐标 = 普通格[1],
+                HP = 999,
+                SP = 100,
+                原版活动类型 = 2,
+                原版阵营分类 = 2,
+            };
+            var 单位 = new[] { 普通单位, 绝技9单位 };
+            var (人物1, 单位1) = 人物共享SP规则.写入(
+                状态.队伍与人物,
+                单位,
+                普通单位.静态人物号,
+                100);
+            var (人物2, 单位2) = 人物共享SP规则.写入(
+                人物1,
+                单位1,
+                绝技9单位.静态人物号,
+                100);
+            状态 = 状态 with
+            {
+                队伍与人物 = 人物2,
+                战场 = 状态.战场 with
+                {
+                    地图号 = 0,
+                    单位 = 单位2,
+                    临时全局值 =
+                    [
+                        new 命名整数状态("原版AI行动排序模式", 0),
+                    ],
+                },
+            };
+
+            var 控制器 = new 第一阶段战斗控制器(模组);
+            var 排序前随机 = 模组包Json.序列化(状态.随机数);
+            var 排序结果 = 控制器.生成稳定敌方行动序号(
+                状态,
+                状态.战场.单位,
+                100);
+
+            // 第0轮的9号只写0x75，不增加下一序号；模式0跳过第4轮
+            // 成长条件后仍执行第8轮，因此它在普通单位之后得到1。
+            Assert.Equal(0, 排序结果.Single(项 => 项.记录号 == 35).原版行动序号);
+            Assert.Equal(1, 排序结果.Single(项 => 项.记录号 == 36).原版行动序号);
+            Assert.Equal(排序前随机, 模组包Json.序列化(状态.随机数));
+        }
+        finally
+        {
+            安全删除复制模组目录(临时模组目录);
+        }
     }
 
     [Fact]
@@ -8275,6 +8400,77 @@ public sealed class 第一阶段战斗控制器测试
         }
 
         return 摘要.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static 只读模组包 写入职业绝技号表项(
+        string 模组目录,
+        int 兵种系,
+        byte 职业绝技号)
+    {
+        const string 数据相对路径 = "数据/当前版本战斗常量.json";
+        var 清单路径 = Path.Combine(模组目录, 模组包协议.清单文件名);
+        var 清单 = 模组包Json.反序列化<模组包清单>(
+            File.ReadAllBytes(清单路径));
+        var 数据项 = 清单.转换数据.Single(项 => 项.相对路径 == 数据相对路径);
+        var 数据路径 = Path.Combine(
+            模组目录,
+            数据相对路径.Replace('/', Path.DirectorySeparatorChar));
+        var 原常量 = 模组包Json.反序列化<当前版本战斗常量>(
+            File.ReadAllBytes(数据路径));
+        var 职业绝技号表 = 原常量.职业绝技号表.ToArray();
+        Assert.InRange(兵种系, 0, 职业绝技号表.Length - 1);
+        职业绝技号表[兵种系] = 职业绝技号;
+        var 新数据字节 = 模组包Json.序列化(
+            原常量 with { 职业绝技号表 = 职业绝技号表 });
+        File.WriteAllBytes(数据路径, 新数据字节);
+
+        var 新清单 = 清单 with
+        {
+            转换数据 = 清单.转换数据.Select(项 => 项.相对路径 == 数据相对路径
+                ? 项 with
+                {
+                    字节数 = 新数据字节.LongLength,
+                    SHA256 = Convert.ToHexStringLower(
+                        System.Security.Cryptography.SHA256.HashData(新数据字节)),
+                }
+                : 项).ToArray(),
+        };
+        File.WriteAllBytes(清单路径, 模组包Json.序列化(新清单));
+        return 只读模组包.打开(模组目录);
+    }
+
+    private static void 复制目录(string 来源目录, string 目标目录)
+    {
+        foreach (var 来源文件 in Directory.EnumerateFiles(
+                     来源目录,
+                     "*",
+                     SearchOption.AllDirectories))
+        {
+            var 相对路径 = Path.GetRelativePath(来源目录, 来源文件);
+            var 目标文件 = Path.Combine(目标目录, 相对路径);
+            Directory.CreateDirectory(Path.GetDirectoryName(目标文件)!);
+            File.Copy(来源文件, 目标文件, overwrite: false);
+        }
+    }
+
+    private static void 安全删除复制模组目录(string? 目录)
+    {
+        if (string.IsNullOrWhiteSpace(目录))
+        {
+            return;
+        }
+
+        var 完整路径 = Path.GetFullPath(目录);
+        var 临时根 = Path.GetFullPath(Path.GetTempPath())
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        const string 允许前缀 = "曹操传兼容引擎AI模式0职业绝技9测试-";
+        if (Directory.Exists(完整路径)
+            && 完整路径.StartsWith(
+                $"{临时根}{Path.DirectorySeparatorChar}{允许前缀}",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            Directory.Delete(完整路径, recursive: true);
+        }
     }
 
     private static 只读模组包? 打开真实模组包()
