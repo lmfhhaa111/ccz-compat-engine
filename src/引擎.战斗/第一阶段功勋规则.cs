@@ -40,9 +40,10 @@ public sealed class 第一阶段功勋规则
 
         var 最大回合 = unchecked((byte)(状态.战场.临时全局值
             .FirstOrDefault(项 => 项.名称 == 最大回合数名称)?.值 ?? 20));
-        // 新引擎对外保存1基回合号；原版控制器+2保存的是0基BYTE。
-        var 原版当前回合 = unchecked((byte)(状态.战场.回合 - 1));
-        var 剩余回合字节 = unchecked((byte)(最大回合 - 原版当前回合));
+        // 战斗状态的回合就是原版显示回合R；胜利时不会先推进下一回合。
+        // 原版在返回后直接用当前BYTE做减法，故这里也必须保留BYTE回绕。
+        var 当前回合字节 = unchecked((byte)状态.战场.回合);
+        var 剩余回合字节 = unchecked((byte)(最大回合 - 当前回合字节));
         var 基础功勋 = 4 * 剩余回合字节;
 
         var 人物 = 状态.队伍与人物.人物.ToArray();

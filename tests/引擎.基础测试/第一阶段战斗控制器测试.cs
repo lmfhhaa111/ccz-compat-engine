@@ -5271,6 +5271,18 @@ public sealed class 第一阶段战斗控制器测试
             },
         };
 
+        var 战斗 = new 第一阶段战斗控制器(模组);
+        var 主角 = 状态.战场.单位.Single(项 => 项.记录号 == 0);
+        状态 = 战斗.执行玩家动作(
+            状态,
+            new 玩家战斗动作(
+                主角.记录号,
+                主角.坐标,
+                玩家战斗动作类型.待命));
+        Assert.Equal(
+            战场动作收尾入口.玩家动作完成,
+            状态.战场.动作收尾?.入口);
+
         var 派发器 = new S战场事件派发器(解释器);
         var 结果 = 派发器.开始动作后扫描(状态);
         for (var i = 0; i < 100 && 结果.等待?.指令号 != 0x53; i += 1)
@@ -5324,7 +5336,7 @@ public sealed class 第一阶段战斗控制器测试
         Assert.Equal(剧本推进结果类型.等待, 结果.类型);
         var 已结算功勋 = 结果.状态.队伍与人物.人物[0].五维功勋;
         var 期望功勋 = 初始主角功勋
-            .Select(值 => unchecked((int)(ushort)(值 + 80)))
+            .Select(值 => unchecked((int)(ushort)(值 + 76)))
             .ToArray();
         Assert.True(
             期望功勋.SequenceEqual(已结算功勋),

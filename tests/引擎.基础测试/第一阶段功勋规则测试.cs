@@ -75,7 +75,8 @@ public sealed class 第一阶段功勋规则测试
             {
                 进行中 = true,
                 实例ID = Guid.Parse("84111111-1111-1111-1111-111111111111"),
-                回合 = 2,
+                // 胜利结算时战场回合就是当前显示回合R，不会先推进下一回合。
+                回合 = 1,
                 结果 = 战斗结果.胜利,
                 单位 = [
                     单位,
@@ -107,6 +108,32 @@ public sealed class 第一阶段功勋规则测试
         Assert.False(第一阶段功勋规则.查找双倍功勋状态(
             第一条无状态,
             人物[0].静态人物号));
+    }
+
+    [Theory]
+    [InlineData(20, 1, 76)]
+    [InlineData(20, 20, 0)]
+    [InlineData(20, 21, 1020)]
+    [InlineData(255, 1, 1016)]
+    [Trait("类别", "真实模组")]
+    public void 胜利功勋正式入口覆盖显示回合BYTE边界(
+        int 最大回合,
+        int 回合,
+        int 期望基础功勋)
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        if (string.IsNullOrWhiteSpace(路径))
+        {
+            throw new InvalidOperationException("未设置E5_TEST_PACKAGE_DIR，真实模组功勋测试没有执行。");
+        }
+
+        var 模组 = 只读模组包.打开(路径);
+        var 状态 = 建立功勋边界状态(模组, 最大回合, 回合);
+        var 结果 = new 第一阶段功勋规则(模组).结算胜利剩余回合功勋(状态);
+
+        Assert.Equal(
+            [期望基础功勋, 期望基础功勋, 期望基础功勋, 期望基础功勋, 期望基础功勋],
+            结果.队伍与人物.人物[0].五维功勋);
     }
 
     private static 人物运行状态 建立人物() =>
@@ -156,4 +183,35 @@ public sealed class 第一阶段功勋规则测试
             [],
             原版活动类型: 2,
             原版阵营分类: 0);
+
+    private static 游戏状态 建立功勋边界状态(
+        只读模组包 模组,
+        int 最大回合,
+        int 回合)
+    {
+        var 状态 = 新游戏状态工厂.建立(
+            模组,
+            Guid.Parse("84222222-2222-2222-2222-222222222222"),
+            DateTimeOffset.UnixEpoch);
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with
+        {
+            加入状态 = 人物加入状态.已加入,
+            五维功勋 = [0, 0, 0, 0, 0],
+        };
+        var 单位 = 建立战场单位(人物[0]);
+        return 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("84333333-3333-3333-3333-333333333333"),
+                回合 = 回合,
+                结果 = 战斗结果.胜利,
+                单位 = [单位],
+                临时全局值 = [new 命名整数状态("最大回合数", 最大回合)],
+            },
+        };
+    }
 }
