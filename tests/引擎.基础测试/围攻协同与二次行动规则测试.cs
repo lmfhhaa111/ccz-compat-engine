@@ -236,6 +236,44 @@ public sealed class 围攻协同与二次行动规则测试
         Assert.False(写入.可以行动);
     }
 
+    [Theory]
+    [InlineData(0x00, 0x00, true)]
+    [InlineData(0x02, 0x02, false)]
+    [InlineData(0x04, 0x06, false)]
+    [InlineData(0x84, 0x84, true)]
+    public void 敌方总控只给非强制移动的已有位四补位二(
+        byte 原状态位,
+        byte 期望状态位,
+        bool 期望可以行动)
+    {
+        var 单位 = 建立单位(1, 战场阵营.敌军, new 坐标(1, 1), 0) with
+        {
+            原版行动状态位 = 原状态位,
+            可以行动 = false,
+        };
+
+        var 结果 = 第一阶段战斗控制器.应用敌方总控行动状态位收尾(单位);
+
+        Assert.Equal(期望状态位, 结果.原版行动状态位);
+        Assert.Equal(期望可以行动, 结果.可以行动);
+    }
+
+    [Theory]
+    [InlineData(false, 0x04, true)]
+    [InlineData(true, 0x06, false)]
+    public void 敌方正常移动只写位四而逐格触发提前写零六(
+        bool 逐格触发,
+        byte 期望状态位,
+        bool 期望可以行动)
+    {
+        var 单位 = 建立单位(1, 战场阵营.敌军, new 坐标(1, 1), 0);
+
+        var 结果 = 第一阶段战斗控制器.应用敌方移动行动状态位(单位, 逐格触发);
+
+        Assert.Equal(期望状态位, 结果.原版行动状态位);
+        Assert.Equal(期望可以行动, 结果.可以行动);
+    }
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void 二次行动只清行动位六且同仇敌忾位八仍然阻止独立行动()
@@ -250,14 +288,18 @@ public sealed class 围攻协同与二次行动规则测试
             可以行动 = false,
         };
 
-        var 首次收尾 = 控制器.处理行动结束资格(单位, 3);
+        var 首次结果 = 控制器.处理行动结束资格并报告(单位, 3);
+        var 首次收尾 = 首次结果.单位;
+        Assert.True(首次结果.二次行动已触发);
         Assert.Equal(0x08, 首次收尾.原版行动状态位);
         Assert.Equal(byte.MaxValue, 首次收尾.原版二次行动阶段标记);
         Assert.False(首次收尾.可以行动);
 
-        var 同阶段再收尾 = 控制器.处理行动结束资格(
+        var 同阶段结果 = 控制器.处理行动结束资格并报告(
             首次收尾 with { 原版行动状态位 = 0x0E },
             3);
+        var 同阶段再收尾 = 同阶段结果.单位;
+        Assert.False(同阶段结果.二次行动已触发);
         Assert.Equal(0x0E, 同阶段再收尾.原版行动状态位);
         Assert.False(同阶段再收尾.可以行动);
     }
@@ -280,6 +322,42 @@ public sealed class 围攻协同与二次行动规则测试
         Assert.Equal(0x06, 参加者.原版行动状态位 & 0x06);
         Assert.False(参加者.可以行动);
         Assert.Equal(0, 参加者.原版二次行动阶段标记);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("类别", "真实模组")]
+    public void 敌方原地无动作和混乱都不写完成位但调度仍推进(bool 混乱)
+    {
+        var 模组 = 打开真实模组包();
+        var 控制器 = new 第一阶段战斗控制器(模组);
+        var 状态 = 建立敌方围攻状态(模组, 参加者带二次行动: false);
+        var 单位 = 状态.战场.单位.Select(项 => 项.记录号 switch
+        {
+            0 => 项 with { 原版活动类型 = 0, 在场 = false, HP = 0 },
+            35 => 原版行动状态位规则.写入(项, 0x02),
+            36 => 项 with
+            {
+                原版行动状态位 = 0,
+                可以行动 = true,
+                临时状态 = 混乱
+                    ? [new 命名整数状态("异常状态位", 0x08)]
+                    : [],
+            },
+            _ => 项,
+        }).ToArray();
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with { 单位 = 单位 },
+        };
+
+        var 结果 = 控制器.执行下一名敌方行动(状态);
+        var 行动后 = 结果.战场.单位.Single(项 => 项.记录号 == 36);
+
+        Assert.Equal(0, 行动后.原版行动状态位 & 0x06);
+        Assert.True(行动后.可以行动);
+        Assert.Equal(2, 结果.战场.敌方行动调度.当前行动序号);
     }
 
     [Fact]
