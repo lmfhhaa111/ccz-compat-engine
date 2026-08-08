@@ -575,6 +575,7 @@ public sealed partial class 第一阶段EEX解释器
             汗血宝马: 无视异阵营占用,
             移动者阵营组,
             读取占用者,
+            _ => null,
             判断四三七D五九阻挡,
             标志: 2,
             目标);
@@ -592,6 +593,7 @@ public sealed partial class 第一阶段EEX解释器
                 汗血宝马: 无视异阵营占用,
                 移动者阵营组,
                 读取占用者,
+                _ => null,
                 判断四三七D五九阻挡,
                 标志: 2,
                 目标);

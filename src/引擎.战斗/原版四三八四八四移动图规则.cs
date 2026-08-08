@@ -22,6 +22,14 @@ public sealed record 原版四三八四八四占用者(
     byte 活动类型);
 
 /// <summary>
+/// 原版普通攻击目标平面中的一项。目标不一定站在当前格上；
+/// 该格只表示移动到这里以后，普通攻击能够碰到这条记录。
+/// </summary>
+public sealed record 原版四三八四八四攻击门目标(
+    byte 记录号,
+    byte 活动类型);
+
+/// <summary>
 /// 0x00438484的纯规则结果。距离图按“Y * 宽 + X”排列，未写入的格为0xFF。
 /// </summary>
 public sealed record 原版四三八四八四移动图结果(
@@ -67,14 +75,16 @@ public static class 原版四三八四八四移动图规则
         bool 行动位80,
         bool 汗血宝马,
         byte 移动者归一化阵营组,
-        Func<坐标, 原版四三八四八四占用者?> 读取占用者,
+        Func<坐标, 原版四三八四八四占用者?> 读取物理占用者,
+        Func<坐标, 原版四三八四八四攻击门目标?> 读取普通攻击目标,
         Func<坐标, bool> 判断B阻挡,
         byte 标志,
         坐标 目标)
     {
         ArgumentNullException.ThrowIfNull(地图);
         ArgumentNullException.ThrowIfNull(地形移动消耗);
-        ArgumentNullException.ThrowIfNull(读取占用者);
+        ArgumentNullException.ThrowIfNull(读取物理占用者);
+        ArgumentNullException.ThrowIfNull(读取普通攻击目标);
         ArgumentNullException.ThrowIfNull(判断B阻挡);
         校验输入(地图, 起点, 地形移动消耗, 模式);
 
@@ -160,11 +170,11 @@ public static class 原版四三八四八四移动图规则
                             continue;
                         }
 
-                        var 占用者 = 读取占用者(邻格);
-                        if (占用者 is not null
+                        var 物理占用者 = 读取物理占用者(邻格);
+                        if (物理占用者 is not null
                             && 模式 != 原版四三八四八四移动模式.模式2
                             && !汗血宝马
-                            && 占用者.归一化阵营组 != 移动者归一化阵营组
+                            && 物理占用者.归一化阵营组 != 移动者归一化阵营组
                             && (模式 == 原版四三八四八四移动模式.模式1 || !行动位80))
                         {
                             continue;
@@ -193,16 +203,20 @@ public static class 原版四三八四八四移动图规则
                             }
                         }
 
-                        // 原版先检查flag 8，再检查flag 2；两个条件同时满足时，
-                        // 必须返回活动类型为2的占用者记录号，而不是固定返回1。
-                        if ((标志 & 8) != 0 && 占用者?.活动类型 == 2)
+                        // 原版先从普通攻击目标平面检查flag 8，再检查flag 2。
+                        // 这里不能读取物理占用者：目标本人通常站在攻击范围外，
+                        // 当前格只表示“移动到这里后普通攻击能碰到哪条记录”。
+                        var 攻击门目标 = (标志 & 8) != 0
+                            ? 读取普通攻击目标(邻格)
+                            : null;
+                        if (攻击门目标 is { 记录号: not byte.MaxValue, 活动类型: 2 })
                         {
                             return 建立结果(
                                 地图,
                                 距离,
                                 写入顺序,
                                 评分顺序,
-                                占用者.记录号,
+                                攻击门目标.记录号,
                                 true);
                         }
 
