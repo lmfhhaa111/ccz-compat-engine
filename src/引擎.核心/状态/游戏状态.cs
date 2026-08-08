@@ -362,6 +362,11 @@ public sealed record 战场状态(
     /// </summary>
     public IReadOnlyList<byte> 原版地图占用表 { get; init; } = [];
     /// <summary>
+    /// 原版0x00510000的两字节战场格触发表。它由雷具和特殊格式的
+    /// EEX障碍命令在战斗运行时建立，与画面/地形覆盖是两份独立状态。
+    /// </summary>
+    public IReadOnlyList<原版战场格触发状态> 原版战场格触发 { get; init; } = [];
+    /// <summary>
     /// 原版当前战场对象首DWORD的人物号。0x400、0x401、0x402在明确
     /// 支持它们的EEX命令中都解析这同一个对象。
     /// </summary>
@@ -554,6 +559,12 @@ public sealed record 动态地图覆盖状态(
     int 地形号,
     int 图片号,
     bool 生效);
+
+public sealed record 原版战场格触发状态(
+    int 原版线性格索引,
+    坐标 坐标,
+    byte 雷具物品号,
+    byte 触发阵营模式);
 
 public sealed record 战场单位状态(
     int 记录号,
