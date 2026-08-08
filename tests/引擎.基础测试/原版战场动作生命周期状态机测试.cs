@@ -399,7 +399,7 @@ public sealed class 原版战场动作生命周期状态机测试
 
         Assert.True(读取.成功, 读取.错误?.说明);
         Assert.NotNull(读取.状态);
-        Assert.Equal(12, 读取.状态!.身份与版本.存档格式次版本);
+        Assert.Equal(14, 读取.状态!.身份与版本.存档格式次版本);
         Assert.Null(读取.状态.战场.旧版动作后触发);
         Assert.Null(读取.状态.战场.动作收尾);
 
@@ -444,7 +444,7 @@ public sealed class 原版战场动作生命周期状态机测试
                 new DateTimeOffset(2026, 8, 8, 17, 0, 0, TimeSpan.Zero),
                 Guid.Parse("ee444444-4444-4444-4444-444444444444"));
             var 新头 = 新引擎存档读取器.读取头部(写出.文件路径);
-            Assert.Equal(12, 新头.格式次版本);
+            Assert.Equal(14, 新头.格式次版本);
             Assert.True(写出.文件字节数 > 旧状态字节.LongLength);
         }
         finally

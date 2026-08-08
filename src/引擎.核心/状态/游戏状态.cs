@@ -362,6 +362,12 @@ public sealed record 战场状态(
     IReadOnlyList<命名整数状态> 临时全局值)
 {
     /// <summary>
+    /// 原版0x0043BB06实现化以前的部署暂存表。0x46写槽16至35，
+    /// 0x47写槽35至114，因此槽35由后执行的敌军命令覆盖；0x4B写槽0至15。
+    /// 暂存记录不是正式战场单位，也不得提前写地图占用表。
+    /// </summary>
+    public IReadOnlyList<原版战场部署暂存记录> 原版部署暂存表 { get; init; } = [];
+    /// <summary>
     /// 原版全战场共享BYTE 0x00500C48。移动和部分寻路分支会覆写它，
     /// 一次0x004064F1物理交战完成后清零。它不是某个单位的永久状态。
     /// </summary>
@@ -675,7 +681,8 @@ public sealed record 战场单位状态(
     byte 原版行动序号 = byte.MaxValue,
     byte 原版行动状态位 = 0,
     byte 原版二次行动阶段标记 = 0,
-    byte 装备交换禁止值 = 0)
+    byte 装备交换禁止值 = 0,
+    byte 原版兵种级别 = 2)
 {
     /// <summary>人物尚未被剧本撤退命令真正移除，画面层仍应绘制。</summary>
     public bool 显示在战场 => 在场 && !隐藏;
@@ -683,6 +690,39 @@ public sealed record 战场单位状态(
     /// <summary>人物可以成为战斗规则的行动者或目标。HP归零后不再参与，但仍可留在画面上演出。</summary>
     public bool 参与战场 => 显示在战场 && HP > 0;
 }
+
+/// <summary>
+/// 原版部署命令写入0x00492F90暂存区的一条记录。目标人物保存静态人物号，
+/// 目标坐标使用可空值区分“无坐标目标”和有效的(0,0)。装备覆盖由0x48在
+/// 正式战场单位实现化以前写入。0x46/0x47在命令执行时已经把最高四人平均、
+/// 0x45全局修正和本记录修正结算成最终等级；0x5A不得重新读取这些输入。
+/// </summary>
+public sealed record 原版战场部署暂存记录(
+    int 暂存槽号,
+    int 静态人物号,
+    byte 原版阵营分类,
+    bool 隐藏,
+    坐标 坐标,
+    int 朝向,
+    int 等级修正,
+    byte 原版兵种级别,
+    byte 原版AI活动类型,
+    ushort? AI目标静态人物号,
+    坐标? AI目标坐标,
+    原版部署装备原始覆盖? 武器覆盖 = null,
+    原版部署装备原始覆盖? 防具覆盖 = null,
+    原版部署装备原始覆盖? 辅助覆盖 = null,
+    int 原始人物代码 = -1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    byte? 原版冻结部署等级 = null);
+
+/// <summary>
+/// 0x48写回部署暂存记录的原始BYTE。这里保存的是EEX装备代码和等级代码，
+/// 不是提前生成的最终物品；最终职业与等级只在0x43BB06实现化时才确定。
+/// </summary>
+public sealed record 原版部署装备原始覆盖(
+    byte 装备代码,
+    byte 等级代码);
 
 public sealed record 随机数状态(
     uint 全局随机状态,
