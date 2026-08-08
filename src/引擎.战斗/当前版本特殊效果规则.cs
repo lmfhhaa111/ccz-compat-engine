@@ -66,9 +66,7 @@ public sealed class 当前版本特殊效果规则
         // 但百分比装备的0x00452815会读完整DWORD。两个宽度不能合并。
         var 完整长期值 = unchecked((uint)长期HP);
         var 基础 = unchecked((ushort)长期HP);
-        var 加成 = 取得各槽装备效果值(单位, 0x25)
-            .Aggregate(0U, (结果, 百分比) => unchecked(
-                结果 + 完整长期值 * (uint)百分比 / 100U));
+        var 加成 = 计算原版七项装备加成(单位, 5, 完整长期值);
         return (int)Math.Min(ushort.MaxValue, unchecked((uint)基础 + 加成));
     }
 
@@ -79,10 +77,121 @@ public sealed class 当前版本特殊效果规则
     {
         // 0x0042B93F从人物长期MP的BYTE字段取值，最终也按BYTE封顶。
         var 基础 = unchecked((byte)长期MP);
-        var 加成 = 取得各槽装备效果值(单位, 0x26)
-            .Sum(百分比 => 基础 * 百分比 / 100);
-        return Math.Min(byte.MaxValue, 基础 + 加成);
+        var 加成 = 计算原版七项装备加成(单位, 6, 基础);
+        return (int)Math.Min(byte.MaxValue, unchecked((uint)基础 + 加成));
     }
+
+    /// <summary>
+    /// 翻译0x00407C35对外功、内功、防御、灵巧、重击、HP和MP的统一三槽扫描。
+    /// 项目号保留原程序顺序：0外功、1防御、2内功、3灵巧、4重击、5 HP、6 MP。
+    /// </summary>
+    internal uint 计算原版七项装备加成(
+        战场单位状态 单位,
+        int 原版项目号,
+        uint 人物长期基值)
+    {
+        if (unchecked((uint)原版项目号) > 6u)
+        {
+            throw new ArgumentOutOfRangeException(nameof(原版项目号));
+        }
+
+        uint 结果 = 0;
+        var 主槽 = new[]
+        {
+            (单位.武器号, 单位.武器等级),
+            (单位.防具号, 单位.防具等级),
+        };
+        foreach (var (物品号, 等级) in 主槽)
+        {
+            if (物品号 < 0 || 物品号 >= 模组.物品.Count)
+            {
+                continue;
+            }
+
+            var 物品 = 模组.物品[物品号];
+            // 主槽的0x40C674基础值只接受运行类型0..25；26以上的值
+            // 即使被异常状态放进武器/防具槽，也不能当作固定基础能力。
+            var 基础项目 = 映射主槽基础项目(物品.类型);
+            if (基础项目 == 原版项目号
+                || 基础项目 == 10 && 原版项目号 is 0 or 2)
+            {
+                var 基础加成 = 计算原版装备基础能力(
+                    物品.初始能力,
+                    物品.类型 < 26 ? 物品.升级成长 : 0,
+                    等级);
+                结果 = unchecked(结果 + (uint)基础加成);
+            }
+
+            // 类型<26的奇数记录才有第二效果。效果号来自
+            // DATA.类型参数，值来自特效效果值，等级缩放继续共用0x420119。
+            if (物品.类型 < 26
+                && (物品.类型 & 1) != 0
+                && 映射主槽效果项目(物品.类型参数) == 原版项目号)
+            {
+                var 效果值 = 按原版装备等级缩放(
+                    物品.类型参数,
+                    物品.特效效果值,
+                    等级,
+                    常量.装备效果满10级覆盖表);
+                结果 = unchecked(结果 + 按原版百分比(人物长期基值, 效果值));
+            }
+        }
+
+        if (单位.辅助号 >= 0 && 单位.辅助号 < 模组.物品.Count)
+        {
+            var 辅助 = 模组.物品[单位.辅助号];
+            if (映射辅助槽效果项目(辅助.类型) == 原版项目号)
+            {
+                // 辅助槽只读初始值，不读等级；0就是0，不转换为开关值1。
+                结果 = unchecked(
+                    结果 + 按原版百分比(人物长期基值, 辅助.初始能力));
+            }
+        }
+
+        return 结果;
+    }
+
+    internal static int 计算原版装备基础能力(int 初始能力, int 升级成长, int 等级)
+    {
+        var 原版等级 = unchecked((byte)等级);
+        var 数值 = (long)初始能力 + (long)Math.Max(0, 原版等级 - 1) * 升级成长;
+        return (int)Math.Min(byte.MaxValue, 数值);
+    }
+
+    private static int 映射主槽基础项目(byte 物品类型) =>
+        物品类型 switch
+        {
+            <= 13 => 0,
+            <= 17 => 2,
+            <= 19 => 10,
+            <= 25 => 1,
+            _ => -1,
+        };
+
+    private static int 映射主槽效果项目(byte 效果号) =>
+        效果号 switch
+        {
+            0x20 => 0,
+            0x21 => 1,
+            0x22 => 2,
+            0x23 => 3,
+            0x24 => 4,
+            0x25 => 5,
+            0x26 => 6,
+            0x27 => 8,
+            0x28 => 7,
+            0x5C => 9,
+            0xFE => 10,
+            _ => -1,
+        };
+
+    private static int 映射辅助槽效果项目(byte 物品类型) =>
+        物品类型 < 26
+            ? 映射主槽基础项目(物品类型)
+            : 映射主槽效果项目(物品类型);
+
+    private static uint 按原版百分比(uint 基值, int 百分比) =>
+        unchecked(基值 * (uint)百分比) / 100u;
 
     public static 人物运行状态 取得人物运行状态(
         游戏状态 状态,
