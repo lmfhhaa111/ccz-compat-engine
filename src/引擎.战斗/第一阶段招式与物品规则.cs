@@ -1090,13 +1090,23 @@ public sealed class 第一阶段招式与物品规则
         switch (物品.类型)
         {
             case 71:
-                实际恢复HP = Math.Min(物品.初始能力, Math.Max(0, 取得HP上限(状态, 目标) - 目标.HP));
-                目标 = 目标 with { HP = 目标.HP + 实际恢复HP };
+                var HP上限 = 取得HP上限(状态, 目标);
+                var 指定恢复HP = 物品.初始能力 == byte.MaxValue
+                    ? HP上限 - 目标.HP
+                    : 物品.初始能力;
+                var 恢复后HP = (int)Math.Min(HP上限, (long)目标.HP + 指定恢复HP);
+                实际恢复HP = Math.Max(0, 恢复后HP - 目标.HP);
+                目标 = 目标 with { HP = 恢复后HP };
                 效果说明 = $"恢复HP {实际恢复HP}";
                 break;
             case 72:
-                实际恢复MP = Math.Min(物品.初始能力, Math.Max(0, 取得MP上限(状态, 目标) - 目标.MP));
-                目标 = 目标 with { MP = 目标.MP + 实际恢复MP };
+                var MP上限 = 取得MP上限(状态, 目标);
+                var 指定恢复MP = 物品.初始能力 == byte.MaxValue
+                    ? MP上限 - 目标.MP
+                    : 物品.初始能力;
+                var 恢复后MP = (int)Math.Min(MP上限, (long)目标.MP + 指定恢复MP);
+                实际恢复MP = Math.Max(0, 恢复后MP - 目标.MP);
+                目标 = 目标 with { MP = 恢复后MP };
                 效果说明 = $"恢复MP {实际恢复MP}";
                 break;
             case 73:
@@ -1128,8 +1138,9 @@ public sealed class 第一阶段招式与物品规则
             case 83:
                 目标 = 第一阶段行动效果规则.增加人物经验(
                     目标,
-                    物品.初始能力,
-                    特殊效果.取得装备效果值(目标, 0x27));
+                    150,
+                    经验加成百分比: 0,
+                    允许先天功加倍: false);
                 // 0x41CCE6 -> 0x408950 -> 0x465EFE：升级先写人物长期成长；
                 // 0x41CD66随后才用新人物基础值和装备计算战场上限。
                 药品后人物 = 第一阶段行动效果规则.同步人物成长(
@@ -1143,11 +1154,13 @@ public sealed class 第一阶段招式与物品规则
                 };
                 实际恢复HP = Math.Max(0, 目标.HP - 原目标.HP);
                 实际恢复MP = Math.Max(0, 目标.MP - 原目标.MP);
-                效果说明 = $"增加{物品.初始能力}经验并补满HP、MP";
+                效果说明 = "增加150经验并补满HP、MP";
                 break;
             case 84:
                 var 原人物 = 读取目标人物();
                 var 旧职业 = 模组.DATA.职业详细[目标.职业号];
+                var 长期HP增量 = 2 * 旧职业.HP成长;
+                var 长期MP增量 = 2 * 旧职业.MP成长;
                 目标 = 目标 with
                 {
                     职业号 = 目标.职业号 + 1,
@@ -1157,8 +1170,12 @@ public sealed class 第一阶段招式与物品规则
                 药品后人物 = 原人物 with
                 {
                     职业号 = 目标.职业号,
-                    长期HP = unchecked((uint)(原人物.长期HP + 2 * 旧职业.HP成长)),
-                    长期MP = unchecked((byte)(原人物.长期MP + 2 * 旧职业.MP成长)),
+                    长期HP = 原人物.长期HP >= ushort.MaxValue - 长期HP增量
+                        ? ushort.MaxValue
+                        : 原人物.长期HP + 长期HP增量,
+                    长期MP = 原人物.长期MP >= byte.MaxValue - 长期MP增量
+                        ? byte.MaxValue
+                        : 原人物.长期MP + 长期MP增量,
                 };
                 目标 = 目标 with
                 {
@@ -1180,7 +1197,7 @@ public sealed class 第一阶段招式与物品规则
             目标,
             物品.类型,
             物品.初始能力,
-            读取全局整数变量(状态, 4074) != 0,
+            unchecked((byte)读取全局整数变量(状态, 4074)) != 0,
             药品后人物);
         if (物品.类型 is >= 78 and <= 82)
         {
