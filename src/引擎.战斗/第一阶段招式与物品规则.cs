@@ -390,6 +390,9 @@ public sealed class 第一阶段招式与物品规则
         var 伤害 = new List<命名整数状态>();
         var 目标后续动画 = new List<战斗目标效果动画状态>();
         var 实际结算目标位置 = new List<int>();
+        // 0x4037A3从战场临时全局DWORD读特殊主将身份；整次施放共用这一个值。
+        var 敌方主将人物号 = 状态.战场.临时全局值
+            .FirstOrDefault(项 => 项.名称 == "敌方主将人物号")?.值 ?? -1;
         var 最高人物经验候选 = 0;
         var 武器经验增量 = 0;
         var 吸收HP = 0;
@@ -470,7 +473,8 @@ public sealed class 第一阶段招式与物品规则
                     第一阶段行动效果规则.计算人物经验候选(
                         施法者,
                         目标,
-                        false));
+                        false,
+                        敌方主将人物号));
                 goto 记录预结算包;
             }
 
@@ -703,7 +707,8 @@ public sealed class 第一阶段招式与物品规则
                     第一阶段行动效果规则.计算人物经验候选(
                         施法者,
                         目标,
-                        false));
+                        false,
+                        敌方主将人物号));
                 goto 记录预结算包;
             }
 
@@ -756,7 +761,8 @@ public sealed class 第一阶段招式与物品规则
                     第一阶段行动效果规则.计算人物经验候选(
                         施法者,
                         目标,
-                        !单位[位置].参与战场));
+                        !单位[位置].参与战场,
+                        敌方主将人物号));
                 伤害.Add(new 命名整数状态(
                     目标.记录号.ToString(CultureInfo.InvariantCulture),
                     本次伤害));
@@ -806,7 +812,8 @@ public sealed class 第一阶段招式与物品规则
                         第一阶段行动效果规则.计算人物经验候选(
                             施法者,
                             目标,
-                            false));
+                            false,
+                            敌方主将人物号));
                     continue;
                 }
 
@@ -830,7 +837,8 @@ public sealed class 第一阶段招式与物品规则
                         第一阶段行动效果规则.计算人物经验候选(
                             施法者,
                             目标,
-                            !单位[位置].参与战场));
+                            !单位[位置].参与战场,
+                            敌方主将人物号));
                     伤害.Add(new 命名整数状态(
                         目标.记录号.ToString(CultureInfo.InvariantCulture),
                         包.伤害));

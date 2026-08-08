@@ -66,7 +66,8 @@ public static class 第一阶段行动效果规则
     public static int 计算人物经验候选(
         战场单位状态 行动者,
         战场单位状态 目标,
-        bool 击倒)
+        bool 击倒,
+        int 敌方主将人物号 = -1)
     {
         var 等级差 = Math.Clamp(目标.等级 - 行动者.等级, -1, 47);
         var 候选 = 2 * 等级差 + 6;
@@ -75,8 +76,10 @@ public static class 第一阶段行动效果规则
             return 候选;
         }
 
-        var 特殊目标 = 目标.临时状态
-            .Any(项 => 项.名称 == "特殊经验目标" && 项.值 != 0);
+        // 0x403803比较的是战场临时全局DWORD，不是目标记录上的临时标签。
+        // 原版先取全局DWORD的低WORD并零扩展，再与目标人物号DWORD比较。
+        // 缺项-1因此变成0x0000FFFF；目标人物号本身不能跟着截成WORD。
+        var 特殊目标 = 目标.静态人物号 == unchecked((ushort)敌方主将人物号);
         return 候选 + (特殊目标
             ? 48
             : 64 / (Math.Max(行动者.等级 - 目标.等级, 0) + 2));
