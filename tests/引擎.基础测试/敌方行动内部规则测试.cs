@@ -7,6 +7,34 @@ namespace 引擎.基础测试;
 public sealed class 敌方行动内部规则测试
 {
     [Theory]
+    [InlineData(false, 0, 0, false)]
+    [InlineData(true, 0, 0, true)]
+    [InlineData(false, 1, 0, true)]
+    [InlineData(false, 0, 1, true)]
+    public void 四零三A六F按全局短路人物词条五十四和装备效果五D放行占用格(
+        bool 全局短路,
+        int 人物词条,
+        int 装备效果,
+        bool 期望) =>
+        Assert.Equal(
+            期望,
+            第一阶段移动规则.应忽略异阵营占用(全局短路, 人物词条, 装备效果));
+
+    [Theory]
+    [InlineData(false, 0, 0, false)]
+    [InlineData(true, 0, 0, true)]
+    [InlineData(false, 1, 0, true)]
+    [InlineData(false, 0, 1, true)]
+    public void 四三七D五九按第一层词条五十五和装备效果二A放行控制区(
+        bool 已忽略占用,
+        int 人物词条,
+        int 装备效果,
+        bool 期望) =>
+        Assert.Equal(
+            期望,
+            第一阶段移动规则.应忽略敌方控制区(已忽略占用, 人物词条, 装备效果));
+
+    [Theory]
     [InlineData(10, 5, 5, 10)]
     [InlineData(10, 5, 6, 9)]
     [InlineData(10, 5, 7, 0)]
@@ -46,6 +74,63 @@ public sealed class 敌方行动内部规则测试
                 new 坐标(5, 5),
                 中心分,
                 禁止向四邻扩散: true));
+    }
+
+    [Fact]
+    public void 四三八一七九只给可通行且未被其他单位占用的格写分()
+    {
+        var 地图 = new 第一阶段战场地图(3, 1, [0, 0, 0]);
+        var 中心 = new 坐标(1, 0);
+        var 结果 = 原版四三八一七九导航核规则.建立(
+            地图,
+            中心,
+            10,
+            0,
+            new 坐标(0, 0),
+            坐标 => 坐标 != new 坐标(2, 0),
+            坐标 => 坐标 == 中心 ? (byte)8 : 原版战场占用表规则.空记录);
+
+        Assert.Equal(9, 结果.读取(new 坐标(0, 0)));
+        Assert.Equal(0, 结果.读取(中心));
+        Assert.Equal(0, 结果.读取(new 坐标(2, 0)));
+    }
+
+    [Fact]
+    public void 四三八一七九传播不因当前格不能写分而停止()
+    {
+        var 地图 = new 第一阶段战场地图(3, 1, [0, 0, 0]);
+        var 结果 = 原版四三八一七九导航核规则.建立(
+            地图,
+            new 坐标(0, 0),
+            20,
+            0,
+            new 坐标(2, 0),
+            坐标 => 坐标.X != 1,
+            _ => 原版战场占用表规则.空记录);
+
+        Assert.Equal(20, 结果.读取(new 坐标(0, 0)));
+        Assert.Equal(0, 结果.读取(new 坐标(1, 0)));
+        Assert.Equal(9, 结果.读取(new 坐标(2, 0)));
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(16)]
+    public void 四三八一七九详细职业十五和十六只尝试中心格(int 职业号)
+    {
+        var 地图 = new 第一阶段战场地图(3, 1, [0, 0, 0]);
+        var 结果 = 原版四三八一七九导航核规则.建立(
+            地图,
+            new 坐标(1, 0),
+            20,
+            职业号,
+            new 坐标(0, 0),
+            _ => true,
+            _ => 原版战场占用表规则.空记录);
+
+        Assert.Equal(20, 结果.读取(new 坐标(1, 0)));
+        Assert.Equal(0, 结果.读取(new 坐标(0, 0)));
+        Assert.Equal(0, 结果.读取(new 坐标(2, 0)));
     }
 
     [Fact]

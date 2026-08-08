@@ -7,6 +7,24 @@ namespace 引擎.基础测试;
 
 public sealed class 装备等级与EEX生产者测试
 {
+    [Theory]
+    [InlineData(0, false, false, true)]
+    [InlineData(256, false, false, true)]
+    [InlineData(1, false, false, false)]
+    [InlineData(1, true, false, true)]
+    [InlineData(1, false, true, true)]
+    public void 四三A二三按规则模式低字节和两个特殊上下文控制攻击装备经验(
+        int 规则模式,
+        bool 当前版本开关,
+        bool 特殊战斗,
+        bool 期望) =>
+        Assert.Equal(
+            期望,
+            原版四三A二三装备经验门规则.允许攻击装备经验(
+                规则模式,
+                当前版本开关,
+                特殊战斗));
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void 新游戏和DATA入队不再生产非空零级装备()
