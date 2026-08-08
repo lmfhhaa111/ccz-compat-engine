@@ -5,6 +5,57 @@ namespace 引擎.战斗;
 /// <summary>原版战场单位+8目标记录及目标离场后的统一清理规则。</summary>
 public static class 当前版本AI目标规则
 {
+    /// <summary>
+    /// 原版0x43AD9B至0x43ADC9：敌方每次开始行动时先核对+8指定目标。
+    /// 目标不存在或活动类型不是2时，必须清掉目标并把运行方针永久改成1。
+    /// HP、显示和隐藏状态都不参与这项核对。
+    /// </summary>
+    public static 战场单位状态 规范化行动开始目标(
+        战场单位状态 单位,
+        IReadOnlyList<战场单位状态> 全部单位,
+        IReadOnlyList<int> 剧本方针转运行方针)
+    {
+        ArgumentNullException.ThrowIfNull(单位);
+        ArgumentNullException.ThrowIfNull(全部单位);
+        ArgumentNullException.ThrowIfNull(剧本方针转运行方针);
+        if (单位.AI目标记录号 is not int 目标记录号
+            || 全部单位.Any(项 => 项.记录号 == 目标记录号 && 项.原版活动类型 == 2))
+        {
+            return 单位;
+        }
+
+        return 单位 with
+        {
+            AI目标记录号 = null,
+            AI方针 = 取得表示运行方针的脚本方针(1, 剧本方针转运行方针),
+        };
+    }
+
+    /// <summary>
+    /// 原版0x440252的有状态部分：坐标目标已经到达且没有指定人物时，
+    /// 运行方针0/4会在后续动作门之前改成运行方针3。
+    /// </summary>
+    public static 战场单位状态 应用到位运行方针修正(
+        战场单位状态 单位,
+        IReadOnlyList<int> 剧本方针转运行方针)
+    {
+        ArgumentNullException.ThrowIfNull(单位);
+        ArgumentNullException.ThrowIfNull(剧本方针转运行方针);
+        var 运行方针 = 读取运行方针(单位.AI方针, 剧本方针转运行方针);
+        if (单位.AI目标记录号 is not null
+            || 单位.AI目标坐标 is null
+            || 单位.AI目标坐标 != 单位.坐标
+            || 运行方针 is not (0 or 4))
+        {
+            return 单位;
+        }
+
+        return 单位 with
+        {
+            AI方针 = 取得表示运行方针的脚本方针(3, 剧本方针转运行方针),
+        };
+    }
+
     public static 战场单位状态[] 清理离场目标引用(
         IReadOnlyList<战场单位状态> 原单位,
         int 离场记录号,
@@ -58,5 +109,20 @@ public static class 当前版本AI目标规则
         }
 
         return 剧本方针转运行方针[剧本方针];
+    }
+
+    private static string 取得表示运行方针的脚本方针(
+        int 运行方针,
+        IReadOnlyList<int> 剧本方针转运行方针)
+    {
+        for (var i = 0; i < 剧本方针转运行方针.Count; i += 1)
+        {
+            if (剧本方针转运行方针[i] == 运行方针)
+            {
+                return $"原脚本方针{i}";
+            }
+        }
+
+        throw new InvalidDataException($"当前版本AI方针映射不能表示原版运行方针{运行方针}。");
     }
 }

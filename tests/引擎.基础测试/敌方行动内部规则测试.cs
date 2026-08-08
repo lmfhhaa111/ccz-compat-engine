@@ -183,7 +183,9 @@ public sealed class 敌方行动内部规则测试
     }
 
     [Theory]
-    [InlineData(255, 0, 128)]
+    // 这张边界图从行动者走向指定坐标恰为255，但原版这里反向建图：
+    // 从指定坐标走回行动者要256，因此两种模式都失败并转0x43A7C9。
+    [InlineData(255, 0, -1)]
     [InlineData(256, 0, -1)]
     [Trait("类别", "真实模组")]
     public void 远距离导航的字面二五五预算决定方针是否回退(
@@ -376,22 +378,14 @@ public sealed class 敌方行动内部规则测试
     {
         var 单位 = 建立单位(
             35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针1", 2);
-        var 选择 = new 敌方行动选择(
-            单位.坐标,
-            [单位.坐标],
-            玩家战斗动作类型.待命,
-            null,
-            null,
-            0,
-            "字段分离",
-            诊断: new 敌方行动诊断(1, null, 0, null, [], []));
-
         Assert.False(第一阶段战斗控制器.应禁止敌方移动后动作(
-            选择,
+            1,
             单位 with { 临时状态 = [new 命名整数状态("异常状态位", 0x80)] }));
         Assert.True(第一阶段战斗控制器.应禁止敌方移动后动作(
-            选择,
+            1,
             单位 with { 原版行动状态位 = 0x80 }));
+        Assert.True(第一阶段战斗控制器.应禁止敌方移动后动作(4, 单位));
+        Assert.False(第一阶段战斗控制器.应禁止敌方移动后动作(3, 单位));
     }
 
     [Fact]
@@ -671,6 +665,7 @@ public sealed class 敌方行动内部规则测试
         Assert.NotEqual("被动开关没有打开", 结果.原因);
         Assert.Equal(new 坐标(1, 0), 结果.落点);
         Assert.Equal(0, 结果.目标记录号);
+        Assert.Equal((byte)1, 结果.规划期攻击前移动格数写回);
     }
 
     [Fact]
@@ -695,6 +690,32 @@ public sealed class 敌方行动内部规则测试
 
         Assert.Equal("被动开关没有打开", 结果.原因);
         Assert.Equal(行动者.坐标, 结果.落点);
+        Assert.Null(结果.规划期攻击前移动格数写回);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 四三A九五九执行移动前重新按四三七E二三恢复路径和报告步数()
+    {
+        var 模组 = 打开真实模组包();
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针1", 2);
+        var 地图 = 建立全一点地形地图(模组, 行动者, 4);
+        var 状态 = 建立主动规划状态(
+            模组,
+            地图,
+            [行动者],
+            扫描遍次: 0);
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图)
+            .恢复实际移动路径(状态, 行动者, new 坐标(3, 0));
+
+        Assert.True(结果.成功);
+        Assert.Equal(
+            [new 坐标(0, 0), new 坐标(1, 0), new 坐标(2, 0), new 坐标(3, 0)],
+            结果.正向坐标路径);
+        Assert.Equal((byte)3, 结果.原版报告步数字节);
+        Assert.Equal(3, 结果.实际步数);
     }
 
     [Fact]
@@ -722,6 +743,80 @@ public sealed class 敌方行动内部规则测试
         Assert.Equal(0, 诊断.运行方针);
         Assert.Equal(指定目标.坐标, 诊断.导航目标);
         Assert.Equal(20, 诊断.导航中心分);
+        Assert.Contains("flag8精确指定目标", 诊断.规划分支, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 坐标目标先写十分核并由反向模式一恢复路线报告字节()
+    {
+        var 模组 = 打开真实模组包();
+        var 目标 = new 坐标(3, 0);
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针3", 2) with
+        {
+            AI目标坐标 = 目标,
+        };
+        var 地图 = 建立全一点地形地图(模组, 行动者, 4);
+        var 状态 = 建立主动规划状态(模组, 地图, [行动者], 扫描遍次: 0);
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 行动者);
+
+        var 诊断 = Assert.IsType<敌方行动诊断>(结果.诊断);
+        Assert.Equal(0, 诊断.运行方针);
+        Assert.Equal(目标, 诊断.导航目标);
+        Assert.Equal(10, 诊断.导航中心分);
+        Assert.Contains("反向flag2模式1", 诊断.规划分支, StringComparison.Ordinal);
+        Assert.Equal((byte)3, 结果.规划期攻击前移动格数写回);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 反向模式一被控制区截断后模式零仍能建图并写路线报告()
+    {
+        var 模组 = 打开真实模组包();
+        var 目标坐标 = new 坐标(4, 0);
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针3", 2) with
+        {
+            AI目标坐标 = 目标坐标,
+        };
+        var 控制区来源 = 建立单位(
+            0, 0, 战场阵营.我军, new 坐标(2, 0), "原脚本方针1", 0);
+        var 地图 = 建立全一点地形地图(模组, 行动者, 5, 2);
+        var 状态 = 建立主动规划状态(
+            模组,
+            地图,
+            [控制区来源, 行动者],
+            扫描遍次: 0);
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 行动者);
+
+        var 诊断 = Assert.IsType<敌方行动诊断>(结果.诊断);
+        Assert.Contains("反向flag2模式0", 诊断.规划分支, StringComparison.Ordinal);
+        Assert.NotNull(结果.规划期攻击前移动格数写回);
+    }
+
+    [Theory]
+    [InlineData("原脚本方针3", false)]
+    [InlineData("原脚本方针5", true)]
+    [Trait("类别", "真实模组")]
+    public void 空目标和同格目标都进入四三A七C九主动后备(
+        string 方针,
+        bool 空目标)
+    {
+        var 模组 = 打开真实模组包();
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), 方针, 2) with
+        {
+            AI目标坐标 = 空目标 ? null : new 坐标(0, 0),
+        };
+        var 地图 = 建立全一点地形地图(模组, 行动者, 3);
+        var 状态 = 建立主动规划状态(模组, 地图, [行动者], 扫描遍次: 0);
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 行动者);
+
+        Assert.Contains("0x43A7C9", 结果.原因, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -806,15 +901,16 @@ public sealed class 敌方行动内部规则测试
     private static 第一阶段战场地图 建立全一点地形地图(
         只读模组包 模组,
         战场单位状态 行动者,
-        int 宽)
+        int 宽,
+        int 高 = 1)
     {
         var 移动消耗 = new 第一阶段移动规则(模组).取得地形移动消耗(行动者);
         var 一点地形 = Enumerable.Range(0, 移动消耗.Count)
             .First(编号 => 移动消耗[编号] == 1);
         return new 第一阶段战场地图(
             宽,
-            1,
-            Enumerable.Repeat((byte)一点地形, 宽).ToArray());
+            高,
+            Enumerable.Repeat((byte)一点地形, 宽 * 高).ToArray());
     }
 
     private static 游戏状态 建立主动规划状态(

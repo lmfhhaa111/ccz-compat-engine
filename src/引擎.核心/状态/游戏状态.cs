@@ -361,6 +361,11 @@ public sealed record 战场状态(
     int 攻击轮次,
     IReadOnlyList<命名整数状态> 临时全局值)
 {
+    /// <summary>
+    /// 原版全战场共享BYTE 0x00500C48。移动和部分寻路分支会覆写它，
+    /// 一次0x004064F1物理交战完成后清零。它不是某个单位的永久状态。
+    /// </summary>
+    public byte 原版攻击前移动格数 { get; init; }
     public IReadOnlyList<战斗表现事件状态> 表现事件 { get; init; } = [];
     public 敌方行动调度状态 敌方行动调度 { get; init; } = 敌方行动调度状态.空;
     public 战场动作后触发状态? 动作后触发 { get; init; }

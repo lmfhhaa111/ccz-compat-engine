@@ -7227,6 +7227,56 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void 敌方行动开始会把无效指定目标和运行方针一起写回状态()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 战斗 = new 第一阶段战斗控制器(模组);
+        var (状态, 目标记录号) = 建立敌方紧邻攻击状态(
+            模组,
+            战斗,
+            目标 => 目标 with { 原版活动类型 = 0 },
+            攻击者 => 攻击者 with { AI方针 = "原脚本方针5" });
+        var 行动者记录号 = 状态.战场.单位
+            .Single(项 => 项.AI目标记录号 == 目标记录号)
+            .记录号;
+        var 单位 = 状态.战场.单位
+            .Select(项 => 项.记录号 == 行动者记录号
+                ? 项 with
+                {
+                    可以行动 = true,
+                    原版行动状态位 = 0,
+                    原版行动序号 = 0,
+                }
+                : 项 with
+                {
+                    可以行动 = false,
+                    原版行动状态位 = 0x06,
+                    原版行动序号 = byte.MaxValue,
+                })
+            .ToArray();
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                单位 = 单位,
+                敌方行动调度 = new 敌方行动调度状态(true, 0, false),
+            },
+        };
+
+        var 结果 = 战斗.执行下一名敌方行动(状态);
+        var 行动后 = 结果.战场.单位.Single(项 => 项.记录号 == 行动者记录号);
+
+        Assert.Equal(行动者记录号, 结果.战场.动作后触发?.记录号);
+        Assert.Null(行动后.AI目标记录号);
+        Assert.Equal(
+            1,
+            当前版本AI目标规则.读取运行方针(
+                行动后.AI方针,
+                [3, 1, 2, 0, 0, 4, 4]));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 药王神篇会在受伤后自动消耗玉真散()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
@@ -7298,7 +7348,7 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 敌方原地行动仍按原版重写当前格占用记录()
+    public void 敌方原地行动按四三A九五九短路并保留历史占用记录()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
         var 战斗 = new 第一阶段战斗控制器(模组);
@@ -7338,7 +7388,7 @@ public sealed class 第一阶段战斗控制器测试
 
         Assert.Equal(攻击者.坐标, 行动后攻击者.坐标);
         Assert.Equal(
-            攻击者.记录号,
+            后续敌人.记录号,
             原版战场占用表规则.读取(
                 结果.战场.原版地图占用表,
                 地图宽,
