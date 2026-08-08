@@ -36,6 +36,9 @@ public sealed class 第一阶段移动规则
         };
     }
 
+    public static bool 使用原版强制穿越(战场单位状态 单位) =>
+        (取临时状态(单位, "异常状态位", 0) & 0x80) != 0;
+
     public IReadOnlyList<byte> 取得地形移动消耗(战场单位状态 单位)
     {
         var 职业系 = 第一阶段普通物理规则.职业转兵种系(单位.职业号);
