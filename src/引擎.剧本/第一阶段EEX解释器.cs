@@ -1835,7 +1835,9 @@ public sealed partial class 第一阶段EEX解释器
         IReadOnlyList<string> 选项,
         int? 人物号 = null,
         坐标? 目标 = null,
-        Guid? 关联实例ID = null)
+        Guid? 关联实例ID = null,
+        IReadOnlyList<坐标>? 路径 = null,
+        int? 战场记录号 = null)
     {
         var 任务ID = 建立等待任务ID(状态, 命令, 类型);
         var 显示文字 = 类型 == 剧本等待类型.文字 && 文字 is not null
@@ -1852,10 +1854,13 @@ public sealed partial class 第一阶段EEX解释器
             显示文字,
             false,
             人物号,
-            [],
+            路径 ?? [],
             0,
             目标,
-            关联实例ID);
+            关联实例ID)
+        {
+            战场记录号 = 战场记录号,
+        };
         return new(
             状态 with
             {

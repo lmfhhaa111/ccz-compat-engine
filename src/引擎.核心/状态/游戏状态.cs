@@ -217,7 +217,10 @@ public sealed record 剧本等待数据(
     IReadOnlyList<坐标> 路径,
     int 路径位置,
     坐标? 目标,
-    Guid? 关联实例ID);
+    Guid? 关联实例ID)
+{
+    public int? 战场记录号 { get; init; }
+}
 
 public sealed record R剧情场景状态(
     R背景类别 背景类别,
