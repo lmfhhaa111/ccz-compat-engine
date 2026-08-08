@@ -96,6 +96,16 @@ internal sealed class 原版敌方评分工作区
         this.禁止落点 = 禁止落点;
     }
 
+    public 原版敌方评分工作区(原版敌方评分现场 现场)
+        : this(
+            (现场 ?? throw new ArgumentNullException(nameof(现场))).宽,
+            现场.高,
+            现场.普通攻击门平面.ToArray(),
+            现场.累计评分平面.ToArray(),
+            现场.禁止落点)
+    {
+    }
+
     public int 宽 { get; }
 
     public int 高 { get; }
@@ -104,6 +114,9 @@ internal sealed class 原版敌方评分工作区
 
     public byte 读取普通攻击目标(坐标 坐标) =>
         普通攻击目标平面[取索引(坐标)];
+
+    public void 写入普通攻击目标(坐标 坐标, byte 记录号) =>
+        普通攻击目标平面[取索引(坐标)] = 记录号;
 
     public byte 读取累计分(坐标 坐标) =>
         累计评分平面[取索引(坐标)];

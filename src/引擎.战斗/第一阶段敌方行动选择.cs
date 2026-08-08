@@ -18,6 +18,11 @@ public sealed record 敌方行动选择(
     原版敌方评分现场? 评分现场 = null,
     bool 原版最佳结果已写回 = true);
 
+public sealed record 原版四四EB三零围攻复评结果(
+    IReadOnlyList<战场单位状态> 保留队列,
+    随机数状态 评分后随机数,
+    原版敌方评分现场 评分现场);
+
 public sealed record 敌方动作候选诊断(
     坐标 落点,
     玩家战斗动作类型 动作类型,
@@ -188,6 +193,118 @@ public sealed class 第一阶段敌方行动选择
             状态.随机数,
             1,
             "非主动方针单遍评分");
+    }
+
+    /// <summary>
+    /// 对应0x0043AAE6普攻执行前的门平面再写入，以及0x0044EB30围攻参加队列复评。
+    /// 目标变化时原版会错删队首；除了目标字段外，评分平面和随机数都不回退。
+    /// </summary>
+    public 原版四四EB三零围攻复评结果 执行围攻复评(
+        游戏状态 状态,
+        战场单位状态 主行动者,
+        int 主目标记录号,
+        IReadOnlyList<战场单位状态> 候选队列,
+        原版敌方评分现场 主评分现场,
+        随机数状态 评分起点)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        ArgumentNullException.ThrowIfNull(主行动者);
+        ArgumentNullException.ThrowIfNull(候选队列);
+        ArgumentNullException.ThrowIfNull(主评分现场);
+        ArgumentNullException.ThrowIfNull(评分起点);
+        if (主评分现场.宽 != 地图.宽 || 主评分现场.高 != 地图.高)
+        {
+            throw new InvalidDataException("围攻复评现场与当前战场地图尺寸不一致。");
+        }
+
+        var 工作区 = new 原版敌方评分工作区(主评分现场);
+        if (主行动者.记录号 is >= 0 and <= 254)
+        {
+            // 0x43AAE6不清旧平面，只把主行动者移动后的实际普攻范围
+            // 再铺一次。这一步在围攻候选复评之前必须已经发生。
+            for (var y = 0; y < 地图.高; y += 1)
+            {
+                for (var x = 0; x < 地图.宽; x += 1)
+                {
+                    var 格 = new 坐标(x, y);
+                    if (在普通攻击范围(主行动者, 主行动者.坐标, 格))
+                    {
+                        工作区.写入普通攻击目标(格, unchecked((byte)主行动者.记录号));
+                    }
+                }
+            }
+        }
+
+        var 队列 = 候选队列.ToList();
+        var 全部单位 = 状态.战场.单位;
+        var 按记录号 = 全部单位
+            .Where(项 => 项.记录号 is >= 0 and <= 254)
+            .GroupBy(项 => 项.记录号)
+            .ToDictionary(组 => 组.Key, 组 => 组.First());
+        var 当前随机 = 评分起点;
+        for (var 位置 = 0; 位置 < 队列.Count; 位置 += 1)
+        {
+            var 参加候选 = 队列[位置];
+            // 0x0044EB30直接调用0x43F74F取真实移动力，不经过
+            // 主AI总控中“方针2固定预算0”的分支。
+            var 移动图 = 建立移动图(
+                状态,
+                全部单位,
+                参加候选,
+                移动规则.取得最终移动力(参加候选));
+            var 标志8找到活动记录 = 移动图.全部发现顺序
+                .Skip(1)
+                .Select(工作区.读取普通攻击目标)
+                .Any(记录号 => 记录号 != byte.MaxValue
+                    && 按记录号.TryGetValue(记录号, out var 单位)
+                    && 单位.原版活动类型 == 2);
+            if (!标志8找到活动记录)
+            {
+                continue;
+            }
+
+            var 运行方针 = 读取运行方针(参加候选.AI方针);
+            var 指定人物 = 参加候选.AI目标记录号 is int 指定记录号
+                ? 全部单位.FirstOrDefault(项 => 项.参与战场 && 项.记录号 == 指定记录号)
+                : null;
+            if (参加候选.AI目标记录号 is not null && 指定人物 is null)
+            {
+                运行方针 = 1;
+            }
+
+            var 对手 = 全部单位
+                .Where(项 => 项.参与战场 && 战场阵营关系.属于我方(项.阵营))
+                .Where(项 => 特殊效果.取得装备效果值(项, 0x68) == 0
+                    || 指定人物?.记录号 == 项.记录号)
+                .OrderBy(项 => 项.记录号)
+                .ToArray();
+            var 复评 = 执行一遍正式评分(
+                状态,
+                全部单位,
+                对手,
+                参加候选,
+                指定人物,
+                运行方针,
+                移动图,
+                导航准备结果.无,
+                工作区,
+                当前随机,
+                1,
+                "0x0044EB30围攻参加者复评");
+            当前随机 = 复评.评分后随机数 ?? 当前随机;
+            if (复评.目标记录号 != 主目标记录号)
+            {
+                // 0x0044EB30从数组头开始整体左移，而不是删除当前索引。
+                // 例如[A,B,C]复评B失败后会变成[B,C]，B反而保留。
+                队列.RemoveAt(0);
+                位置 -= 1;
+            }
+        }
+
+        return new 原版四四EB三零围攻复评结果(
+            队列,
+            当前随机,
+            工作区.快照());
     }
 
     private 敌方行动选择 执行一遍正式评分(
