@@ -1,5 +1,6 @@
 using System.Text;
 using System.Security.Cryptography;
+using System.Globalization;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.数据.当前版本;
@@ -1267,7 +1268,9 @@ public sealed partial class 第一阶段EEX解释器
                 战场 = 状态.战场 with
                 {
                     进行中 = true,
-                    实例ID = Guid.NewGuid(),
+                    实例ID = 建立战场实例ID(
+                        状态.身份与版本.本局ID,
+                        状态.身份与版本.状态代次),
                     回合 = 0,
                     当前阵营 = 战场阵营.我军,
                     阶段 = "战前剧本",
@@ -2573,6 +2576,33 @@ public sealed partial class 第一阶段EEX解释器
 
     private static int 规范化EEX装备等级(int 值) =>
         值 is -1 or ushort.MaxValue ? 0 : 值;
+
+    internal static Guid 建立战场实例ID(Guid 本局ID, long 命令执行前状态代次)
+    {
+        if (本局ID == Guid.Empty)
+        {
+            throw new ArgumentException("本局ID不能为空。", nameof(本局ID));
+        }
+        if (命令执行前状态代次 < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(命令执行前状态代次),
+                命令执行前状态代次,
+                "命令执行前状态代次不能为负数。");
+        }
+
+        var 原文 = string.Join(
+            '\n',
+            "曹操兼容引擎/战场实例/v1",
+            本局ID.ToString("N").ToLowerInvariant(),
+            命令执行前状态代次.ToString(CultureInfo.InvariantCulture));
+        var 摘要 = SHA256.HashData(Encoding.UTF8.GetBytes(原文));
+        Span<byte> 身份字节 = stackalloc byte[16];
+        摘要.AsSpan(0, 身份字节.Length).CopyTo(身份字节);
+        身份字节[6] = (byte)((身份字节[6] & 0x0F) | 0x80);
+        身份字节[8] = (byte)((身份字节[8] & 0x3F) | 0x80);
+        return Guid.ParseExact(Convert.ToHexStringLower(身份字节), "N");
+    }
 
     private static Guid 建立等待任务ID(
         游戏状态 状态,

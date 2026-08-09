@@ -4,6 +4,7 @@ using 引擎.剧本;
 using 引擎.数据.当前版本;
 using 引擎.数据.模组包;
 using 引擎.战斗;
+using System.Globalization;
 using System.Text.Json;
 
 namespace 引擎.基础测试;
@@ -69,6 +70,104 @@ public sealed class 第一阶段EEX解释器测试
         Guid.Parse("71111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset 固定时间 =
         new(2026, 7, 27, 18, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void 战场实例ID固定向量跨文化稳定且非法输入拒绝()
+    {
+        var 本局ID = Guid.Parse("71111111-1111-1111-1111-111111111111");
+        var 期望 = Guid.Parse("e8796bee-f7ed-8d88-a7e1-7ac440c93a75");
+        var 原文化 = CultureInfo.CurrentCulture;
+        var 原界面文化 = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ar-SA");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar-SA");
+            Assert.Equal(期望, 第一阶段EEX解释器.建立战场实例ID(本局ID, 42));
+
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            Assert.Equal(期望, 第一阶段EEX解释器.建立战场实例ID(本局ID, 42));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = 原文化;
+            CultureInfo.CurrentUICulture = 原界面文化;
+        }
+
+        Assert.Equal(
+            期望,
+            第一阶段EEX解释器.建立战场实例ID(本局ID, 42));
+        Assert.NotEqual(
+            期望,
+            第一阶段EEX解释器.建立战场实例ID(本局ID, 43));
+        Assert.NotEqual(Guid.Empty, 期望);
+        Assert.Equal('8', 期望.ToString("N")[12]);
+        Assert.Contains(期望.ToString("N")[16], "89ab");
+        Assert.Throws<ArgumentException>(
+            () => 第一阶段EEX解释器.建立战场实例ID(Guid.Empty, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => 第一阶段EEX解释器.建立战场实例ID(本局ID, -1));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void S00战斗初始化用命令前代次建立实例ID且保存和下一次初始化不重号()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 装入态 = 第一阶段战斗控制器测试.建立S00首次推进前状态(模组);
+        var 初始随机 = 模组包Json.序列化(装入态.随机数);
+        var 解释器 = new 第一阶段EEX解释器(模组);
+
+        var 首次 = 解释器.推进(装入态);
+        Assert.NotEqual(剧本推进结果类型.错误, 首次.类型);
+        var 首次初始化位置 = 首次.跟踪.ToList().FindIndex(项 => 项.指令号 == 0x44);
+        Assert.True(首次初始化位置 >= 0, "S00首次推进没有执行正式0x44战斗初始化。");
+        var 首次命令前代次 = checked(
+            装入态.身份与版本.状态代次 + 首次初始化位置);
+        var 首次实例ID = Assert.IsType<Guid>(首次.状态.战场.实例ID);
+        Assert.Equal(
+            第一阶段EEX解释器.建立战场实例ID(
+                装入态.身份与版本.本局ID,
+                首次命令前代次),
+            首次实例ID);
+        Assert.Equal(
+            checked(装入态.身份与版本.状态代次 + 首次.跟踪.Count),
+            首次.状态.身份与版本.状态代次);
+        Assert.Equal(初始随机, 模组包Json.序列化(首次.状态.随机数));
+        Assert.Equal(
+            装入态.随机数.当前回合概率表,
+            首次.状态.随机数.当前回合概率表);
+
+        var 回读 = 存档回归工具.写出销毁并读回(
+            首次.状态,
+            模组,
+            "S00确定性战场实例ID");
+        Assert.Equal(首次实例ID, 回读.战场.实例ID);
+        Assert.True(游戏状态比较器.比较(首次.状态, 回读).完全一致);
+
+        var 再装入态 = 解释器.装入剧本(
+            回读,
+            new 剧本请求(剧本类别.S战场, 0),
+            "验证下一次正式0x44使用不同命令前代次");
+        var 再次随机 = 模组包Json.序列化(再装入态.随机数);
+        var 再次 = 解释器.推进(再装入态);
+        Assert.NotEqual(剧本推进结果类型.错误, 再次.类型);
+        var 再次初始化位置 = 再次.跟踪.ToList().FindIndex(项 => 项.指令号 == 0x44);
+        Assert.True(再次初始化位置 >= 0, "S00再次推进没有执行正式0x44战斗初始化。");
+        var 再次命令前代次 = checked(
+            再装入态.身份与版本.状态代次 + 再次初始化位置);
+        var 再次实例ID = Assert.IsType<Guid>(再次.状态.战场.实例ID);
+        Assert.Equal(
+            第一阶段EEX解释器.建立战场实例ID(
+                再装入态.身份与版本.本局ID,
+                再次命令前代次),
+            再次实例ID);
+        Assert.NotEqual(首次实例ID, 再次实例ID);
+        Assert.Equal(再次随机, 模组包Json.序列化(再次.状态.随机数));
+        Assert.Equal(
+            再装入态.随机数.当前回合概率表,
+            再次.状态.随机数.当前回合概率表);
+    }
 
     [Fact]
     [Trait("类别", "真实模组")]
