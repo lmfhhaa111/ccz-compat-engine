@@ -16,6 +16,64 @@ public sealed class 战场动作收尾器
         this.解释器 = 解释器 ?? throw new ArgumentNullException(nameof(解释器));
     }
 
+    /// <summary>
+    /// 为野球拳目标或施术者零HP后的0x4065D9建立唯一子生命周期。
+    /// 它只发布直接0x44C601扫描所需的动作尾，不伪造45B5FE触发。
+    /// </summary>
+    public static 游戏状态 发布特殊包装四零六五D九(游戏状态 状态)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        if (!状态.战场.进行中)
+        {
+            throw new InvalidOperationException("特殊4065D9只能在进行中的战斗内启动。");
+        }
+        var 生产状态 = 要求合法特殊生产状态(状态);
+        if (状态.战场.动作收尾 is not null)
+        {
+            throw new InvalidOperationException("特殊4065D9不能覆盖已有动作收尾子生命周期。");
+        }
+        if (状态.战场.离场表现屏障 is not null)
+        {
+            throw new InvalidOperationException("特殊4065D9不能跨过尚未消费的离场表现屏障。");
+        }
+        if (状态.战场.事件扫描中 || 状态.战场.事件扫描下一段 != 1)
+        {
+            throw new InvalidOperationException("特殊4065D9不能覆盖已有S事件扫描游标。");
+        }
+        if (状态.战场.战场回合阶段S is not null)
+        {
+            throw new InvalidOperationException("特殊4065D9不能嵌入回合宏观阶段S状态。");
+        }
+
+        var 生命周期ID = 状态.战场.下一动作生命周期序号;
+        if (生命周期ID < 0 || 生命周期ID >= long.MaxValue - 1)
+        {
+            throw new InvalidOperationException("战场动作生命周期序号已经耗尽。");
+        }
+        var 收尾 = new 战场动作收尾状态(
+            战场动作收尾入口.特殊包装四零六五D九,
+            战场动作收尾阶段.首次S事件扫描,
+            生产状态.施术者记录号,
+            null,
+            Array.AsReadOnly(Array.Empty<int>()),
+            -1,
+            null,
+            false,
+            false,
+            false)
+        {
+            生命周期ID = 生命周期ID,
+        };
+        return 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                下一动作生命周期序号 = checked(生命周期ID + 1),
+                动作收尾 = 收尾,
+            },
+        };
+    }
+
     public static 战场S扫描开始结果 开始当前S事件扫描(游戏状态 状态)
     {
         ArgumentNullException.ThrowIfNull(状态);
@@ -24,6 +82,34 @@ public sealed class 战场动作收尾器
             or 战场动作收尾阶段.第二次S事件扫描))
         {
             throw new InvalidOperationException($"当前阶段{收尾.阶段}不是S事件扫描入口。");
+        }
+
+        if (收尾.入口 == 战场动作收尾入口.特殊包装四零六五D九)
+        {
+            要求合法特殊生产状态(状态);
+            if (收尾.动作后触发 is not null)
+            {
+                throw new InvalidOperationException("特殊4065D9不得伪造或复用45B5FE触发快照。");
+            }
+            if (状态.战场.事件扫描中)
+            {
+                return new 战场S扫描开始结果(状态, true);
+            }
+            return new 战场S扫描开始结果(
+                状态 with
+                {
+                    战场 = 状态.战场 with
+                    {
+                        事件扫描中 = true,
+                        事件扫描下一段 = 1,
+                        动作收尾 = 收尾,
+                    },
+                    剧本解释器 = 状态.剧本解释器 with
+                    {
+                        触发来源 = $"战场动作收尾:{收尾.入口}:{收尾.阶段}",
+                    },
+                },
+                true);
         }
 
         if (状态.战场.事件扫描中)
@@ -56,6 +142,12 @@ public sealed class 战场动作收尾器
     public static 游戏状态 完成一次S事件扫描(游戏状态 状态)
     {
         var 收尾 = 要求收尾(状态);
+        if (收尾.入口 == 战场动作收尾入口.特殊包装四零六五D九
+            && 收尾.阶段 != 战场动作收尾阶段.首次S事件扫描)
+        {
+            throw new InvalidOperationException(
+                $"特殊4065D9只允许完成首次S事件扫描，不能完成{收尾.阶段}。");
+        }
         var 下一阶段 = 收尾.阶段 switch
         {
             战场动作收尾阶段.首次S事件扫描 => 收尾.入口 switch
@@ -85,12 +177,23 @@ public sealed class 战场动作收尾器
         {
             throw new InvalidOperationException("零HP确认入口不能覆盖尚未消费的离场表现屏障。");
         }
+        if (收尾.入口 == 战场动作收尾入口.特殊包装四零六五D九)
+        {
+            要求合法特殊生产状态(状态);
+            if (收尾.动作后触发 is not null)
+            {
+                throw new InvalidOperationException("特殊4065D9不得携带45B5FE触发快照进入零HP确认。");
+            }
+        }
 
         var 批次 = 建立未处理击倒退场(状态);
         var 有离场 = 批次.正式离场记录号.Count > 0;
-        var 下一阶段 = 有离场
-            ? 战场动作收尾阶段.等待离场表现
-            : 取得零HP确认后阶段(收尾.入口);
+        var 是特殊包装 = 收尾.入口 == 战场动作收尾入口.特殊包装四零六五D九;
+        var 下一动作收尾 = 有离场
+            ? 收尾 with { 阶段 = 战场动作收尾阶段.等待离场表现 }
+            : 是特殊包装
+                ? null
+                : 收尾 with { 阶段 = 取得零HP确认后阶段(收尾.入口) };
         战场离场表现屏障引用? BarrierRef = null;
         战场离场表现屏障状态? 屏障 = null;
         if (有离场)
@@ -113,7 +216,7 @@ public sealed class 战场动作收尾器
             {
                 事件扫描中 = false,
                 事件扫描下一段 = 1,
-                动作收尾 = 收尾 with { 阶段 = 下一阶段 },
+                动作收尾 = 下一动作收尾,
                 离场表现屏障 = 屏障,
             },
         };
@@ -137,6 +240,18 @@ public sealed class 战场动作收尾器
         {
             throw new InvalidOperationException("离场表现屏障尚未由显式确认入口消费。 ");
         }
+        if (收尾.入口 == 战场动作收尾入口.特殊包装四零六五D九)
+        {
+            要求合法特殊生产状态(状态);
+            if (收尾.动作后触发 is not null)
+            {
+                throw new InvalidOperationException("特殊4065D9不得携带45B5FE触发快照完成离场表现。");
+            }
+        }
+
+        var 下一动作收尾 = 收尾.入口 == 战场动作收尾入口.特殊包装四零六五D九
+            ? null
+            : 收尾 with { 阶段 = 取得零HP确认后阶段(收尾.入口) };
 
         return 状态 with
         {
@@ -144,7 +259,7 @@ public sealed class 战场动作收尾器
             {
                 事件扫描中 = false,
                 事件扫描下一段 = 1,
-                动作收尾 = 收尾 with { 阶段 = 取得零HP确认后阶段(收尾.入口) },
+                动作收尾 = 下一动作收尾,
             },
         };
     }
@@ -244,10 +359,20 @@ public sealed class 战场动作收尾器
         {
             战场动作收尾入口.玩家动作完成 or 战场动作收尾入口.敌方普通动作
                 => 战场动作收尾阶段.主行动者二次行动,
-            战场动作收尾入口.特殊包装四零六五D九
-                => 战场动作收尾阶段.胜负与奖励,
             _ => throw new InvalidOperationException($"入口{入口}不允许执行零HP确认。"),
         };
+
+    private static 野球拳续执行状态 要求合法特殊生产状态(游戏状态 状态)
+    {
+        var 生产状态 = 状态.战场.野球拳续执行状态
+            ?? throw new InvalidOperationException("特殊4065D9缺少野球拳续执行生产状态。");
+        if (生产状态.续点 is not (野球拳续执行点.目标后四零六五D九
+            or 野球拳续执行点.施术者后四零六五D九))
+        {
+            throw new InvalidOperationException($"续点{生产状态.续点}不能启动特殊4065D9。");
+        }
+        return 生产状态;
+    }
 
     private 战场零HP确认批次 建立未处理击倒退场(游戏状态 状态)
     {
