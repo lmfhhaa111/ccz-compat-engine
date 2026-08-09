@@ -6,6 +6,15 @@ namespace 引擎.基础测试;
 public sealed class MonoGame运行外壳测试
 {
     [Fact]
+    public void 任一表现FIFO未空都阻止宿主提前推进总循环()
+    {
+        Assert.False(战斗表现模式规则.表现FIFO已全部消费(1, 0));
+        Assert.False(战斗表现模式规则.表现FIFO已全部消费(0, 1));
+        Assert.False(战斗表现模式规则.表现FIFO已全部消费(1, 1));
+        Assert.True(战斗表现模式规则.表现FIFO已全部消费(0, 0));
+    }
+
+    [Fact]
     public void 死亡退场最后十六格会同时衰减颜色和透明度()
     {
         Assert.Equal(new Microsoft.Xna.Framework.Color(255, 255, 255, 255), 死亡退场表现规则.计算交叉混合颜色(52));

@@ -7,7 +7,7 @@ namespace 引擎.核心.状态;
 public static class 新游戏状态工厂
 {
     public const int 存档格式主版本 = 1;
-    public const int 存档格式次版本 = 16;
+    public const int 存档格式次版本 = 17;
     public const int 布尔变量数 = 2048;
     public const int 局部布尔变量数 = 256;
     public const int 局部整数变量数 = 320;
@@ -202,6 +202,7 @@ public static class 新游戏状态工厂
             {
                 原版回合阶段 = 0,
                 战场回合阶段S = null,
+                总循环继续点 = null,
             },
         };
         游戏状态核对器.核对(状态, 模组);

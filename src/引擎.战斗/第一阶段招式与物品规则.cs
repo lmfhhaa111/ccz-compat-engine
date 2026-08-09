@@ -934,9 +934,7 @@ public sealed class 第一阶段招式与物品规则
         int 招式号,
         兼容随机数 随机)
     {
-        var 类别 = 状态.战场.临时全局值
-            .FirstOrDefault(项 => 项.名称 == "天气类别")?.值
-            ?? throw new InvalidOperationException("战场没有天气类别。");
+        var 类别 = 读取唯一天气类别(状态);
         var 目标序号 = 招式号 switch
         {
             58 => 5,
@@ -1555,11 +1553,11 @@ public sealed class 第一阶段招式与物品规则
         return 目标 with { HP = Math.Min(最大HP, 目标.HP + 80) };
     }
 
-    private int 取得实际天气(游戏状态 状态)
+    internal int 取得实际天气(游戏状态 状态) => 取得实际天气(状态, 常量);
+
+    internal static int 取得实际天气(游戏状态 状态, 当前版本战斗常量 常量)
     {
-        var 类别 = 状态.战场.临时全局值
-            .FirstOrDefault(项 => 项.名称 == "天气类别")?.值
-            ?? throw new InvalidOperationException("战场没有天气类别。");
+        var 类别 = 读取唯一天气类别(状态);
         var 序号 = 状态.战场.天气;
         if (类别 is < 0 or > 4 || 序号 is < 0 or > 5)
         {
@@ -1567,6 +1565,19 @@ public sealed class 第一阶段招式与物品规则
         }
 
         return 常量.五类六段实际天气[类别 * 6 + 序号];
+    }
+
+    private static int 读取唯一天气类别(游戏状态 状态)
+    {
+        var 类别 = 状态.战场.临时全局值
+            .Where(项 => string.Equals(项.名称, "天气类别", StringComparison.Ordinal))
+            .ToArray();
+        if (类别.Length != 1 || 类别[0].值 is < 0 or > 4)
+        {
+            throw new InvalidDataException(
+                $"活动战要求唯一天气类别0至4，实际{类别.Length}项。");
+        }
+        return 类别[0].值;
     }
 
     private DATA招式 取得招式(int 招式号) =>

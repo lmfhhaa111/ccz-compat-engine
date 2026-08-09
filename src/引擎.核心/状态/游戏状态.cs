@@ -376,6 +376,14 @@ public sealed record 战场状态(
     public 战场回合阶段S状态? 战场回合阶段S { get; init; }
 
     /// <summary>
+    /// 0x0044E825两个自动区之间的唯一可保存恢复点。phase0的阶段S和
+    /// 玩家稳定边界继续分别由<see cref="战场回合阶段S"/>和
+    /// <see cref="原版回合阶段"/>承载，不在这里复制第二份phase真相。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public 战场总循环继续点? 总循环继续点 { get; init; }
+
+    /// <summary>
     /// 原版0x0043BB06实现化以前的部署暂存表。0x46写槽16至35，
     /// 0x47写槽35至114，因此槽35由后执行的敌军命令覆盖；0x4B写槽0至15。
     /// 暂存记录不是正式战场单位，也不得提前写地图占用表。
@@ -437,6 +445,17 @@ public enum 战场回合阶段S阶段
     终局续播,
 }
 
+public enum 战场总循环继续点
+{
+    Phase1阶段S,
+    Phase1自动调度,
+    Phase2前置,
+    Phase2阶段S,
+    Phase2阶段效果,
+    Phase2自动调度,
+    Phase2完成,
+}
+
 public sealed record 战场动作后触发状态(
     int 记录号,
     int 静态人物号,
@@ -479,7 +498,15 @@ public sealed record 战场动作收尾状态(
     int? 敌方本次行动序号,
     bool 请求敌方重排,
     bool 主行动者二次行动已触发,
-    bool 后续调度已完成);
+    bool 后续调度已完成)
+{
+    /// <summary>
+    /// 自动动作所属外层区索引。0对应[0,35)，1对应[35,115)；非自动
+    /// 动作必须为空。范围只由索引派生，收尾不重复保存起点或终点。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? 自动区索引 { get; init; }
+}
 
 public sealed record 敌方行动调度状态(
     bool 已生成,
@@ -493,23 +520,25 @@ public sealed record 敌方行动调度状态(
 }
 
 /// <summary>
-/// 原版敌方自动调度区的纯映射。状态只保存参数，不重复保存起止位置；
-/// 当前已确认的普通敌方自动区参数1对应记录号[35,115)。
+/// 原版两个自动调度区的纯映射。状态只保存外层区索引，不重复保存起止位置。
 /// </summary>
 public static class 原版自动记录区规则
 {
-    public const byte 普通敌方自动区参数 = 1;
+    public const byte 友军自动区索引 = 0;
+    public const byte 敌军自动区索引 = 1;
+    public const byte 普通敌方自动区参数 = 敌军自动区索引;
     public const int 行动序号终止哨兵 = 115;
     public const int 正常行动序号最大值 = 行动序号终止哨兵 - 1;
 
     public static (int 起点, int 终点) 取得范围(byte 参数) =>
         参数 switch
         {
-            普通敌方自动区参数 => (35, 115),
+            友军自动区索引 => (0, 35),
+            敌军自动区索引 => (35, 115),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(参数),
                 参数,
-                "当前只支持原版普通敌方自动区参数1。"),
+                "原版自动区索引只能是0或1。"),
         };
 }
 

@@ -311,10 +311,6 @@ public sealed class S战场事件派发器
         {
             throw new InvalidOperationException("当前不是S战场回合阶段S边界。");
         }
-        if (状态.战场.原版回合阶段 != 0)
-        {
-            throw new InvalidOperationException("回合阶段S只允许在原版回合阶段0执行。");
-        }
         if (状态.战场.动作收尾 is not null)
         {
             throw new InvalidOperationException("回合阶段S不能借用动作收尾状态。");
@@ -354,7 +350,7 @@ public sealed class S战场事件派发器
                     },
                     剧本解释器 = 状态.剧本解释器 with
                     {
-                        触发来源 = "战场回合阶段S",
+                        触发来源 = $"战场回合阶段S/phase{状态.战场.原版回合阶段}",
                     },
                 };
                 break;
@@ -652,7 +648,7 @@ public sealed class S战场事件派发器
             ? 功勋规则.结算胜利剩余回合功勋(结果.状态)
             : 结果.状态;
         var 状态 = 结果.类型 == 剧本推进结果类型.请求切换剧本
-            ? 战场动作收尾器.清理(已结算状态, true)
+            ? 清理总循环(战场动作收尾器.清理(已结算状态, true))
             : 已结算状态;
         return 结果 with { 状态 = 状态, 跟踪 = 跟踪 };
     }
@@ -680,7 +676,7 @@ public sealed class S战场事件派发器
 
         if (后续编号 is null)
         {
-            var 最终状态 = 战场动作收尾器.清理(状态, true);
+            var 最终状态 = 清理总循环(战场动作收尾器.清理(状态, true));
             return new 剧本推进结果(
                 最终状态,
                 剧本推进结果类型.场景结束,
@@ -689,7 +685,7 @@ public sealed class S战场事件派发器
         }
 
         var 请求 = new 剧本请求(剧本类别.R剧情, 后续编号.Value);
-        var 完成 = 战场动作收尾器.清理(状态, true) with
+        var 完成 = 清理总循环(战场动作收尾器.清理(状态, true)) with
         {
             全局剧情 = 状态.全局剧情 with { 下一剧本 = 请求 },
             剧本解释器 = 状态.剧本解释器 with
@@ -705,8 +701,22 @@ public sealed class S战场事件派发器
             跟踪);
     }
 
-    private static 游戏状态 清理扫描状态(游戏状态 状态, bool 清理战场) =>
-        战场动作收尾器.清理(状态, 清理战场);
+    private static 游戏状态 清理扫描状态(游戏状态 状态, bool 清理战场)
+    {
+        var 结果 = 战场动作收尾器.清理(状态, 清理战场);
+        return 清理战场 ? 清理总循环(结果) : 结果;
+    }
+
+    private static 游戏状态 清理总循环(游戏状态 状态) =>
+        状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                总循环继续点 = null,
+                战场回合阶段S = null,
+                敌方行动调度 = 敌方行动调度状态.空,
+            },
+        };
 }
 
 public sealed record 战场动作收尾公开推进结果(
