@@ -1,4 +1,5 @@
 using 引擎.核心.状态;
+using 引擎.数据.模组包;
 using 引擎.战斗;
 
 namespace 引擎.剧本;
@@ -106,8 +107,15 @@ public sealed class S战场事件派发器
                     {
                         throw new InvalidOperationException("离场表现阶段不接受剧本输入。");
                     }
-                    状态 = 战场动作收尾器.完成离场表现(状态);
-                    continue;
+                    if (状态.战场.离场表现屏障 is null)
+                    {
+                        throw new InvalidOperationException("等待离场表现阶段缺少正式BarrierRef和事件切片。");
+                    }
+                    return 建立公开结果(
+                        new 剧本推进结果(状态, 剧本推进结果类型.场景结束, null, []),
+                        轨迹,
+                        S扫描次数,
+                        零HP确认次数);
                 case 战场动作收尾阶段.主行动者二次行动:
                 {
                     var 二次 = 建立当前战场控制器(状态)
@@ -230,6 +238,93 @@ public sealed class S战场事件派发器
 
     public 剧本推进结果 完成稳定战斗动作(游戏状态 状态) =>
         推进动作收尾(状态).剧本结果;
+
+    /// <summary>
+    /// 离场表现的唯一显式消费入口。调用方必须回传持久BarrierRef、明确的
+    /// 播放/快跳决定和完整事件身份表；核对全部通过后才原子消费本批事件，
+    /// 清除屏障并从其后的动作生命周期阶段推进一次。
+    /// </summary>
+    public 战场动作收尾公开推进结果 确认离场表现并推进(
+        游戏状态 状态,
+        战场离场表现屏障引用 BarrierRef,
+        离场表现屏障确认方式 确认方式,
+        IReadOnlyList<离场表现事件完整身份> 完整事件身份表)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        ArgumentNullException.ThrowIfNull(BarrierRef);
+        ArgumentNullException.ThrowIfNull(完整事件身份表);
+        if (!Enum.IsDefined(确认方式))
+        {
+            throw new ArgumentOutOfRangeException(nameof(确认方式));
+        }
+
+        var 收尾 = 状态.战场.动作收尾
+            ?? throw new InvalidOperationException("当前没有等待确认的动作收尾。 ");
+        if (收尾.阶段 != 战场动作收尾阶段.等待离场表现)
+        {
+            throw new InvalidOperationException("当前动作收尾不在离场表现屏障。 ");
+        }
+        var 屏障 = 状态.战场.离场表现屏障
+            ?? throw new InvalidOperationException("当前动作收尾没有可消费的离场表现屏障。 ");
+        if (屏障.引用 != BarrierRef)
+        {
+            throw new InvalidOperationException("离场表现BarrierRef错误或已经陈旧。 ");
+        }
+        if (屏障.引用.生命周期ID != 收尾.生命周期ID
+            || 屏障.引用.阶段 != 战场离场表现屏障阶段.首次S后离场确认
+            || 屏障.引用.确认代次 != 1)
+        {
+            throw new InvalidOperationException("离场表现屏障与当前动作生命周期或固定确认代次不一致。 ");
+        }
+
+        var 期望身份 = 屏障.事件切片.Select(项 => new 离场表现事件完整身份(
+            屏障.引用.生命周期ID,
+            屏障.首次S完成令牌,
+            屏障.引用.确认代次,
+            项.来源记录号,
+            项.本记录内事件序号)).ToArray();
+        if (完整事件身份表.Count != 期望身份.Length)
+        {
+            throw new InvalidOperationException("离场表现事件身份表不完整。 ");
+        }
+        for (var 索引 = 0; 索引 < 期望身份.Length; 索引 += 1)
+        {
+            if (完整事件身份表[索引] is null || 完整事件身份表[索引] != 期望身份[索引])
+            {
+                throw new InvalidOperationException($"离场表现事件身份表第{索引}项不匹配。 ");
+            }
+        }
+
+        var 待删除位置 = new HashSet<int>();
+        foreach (var 切片项 in 屏障.事件切片)
+        {
+            var 期望载荷 = 模组包Json.序列化(切片项.事件);
+            var 匹配位置 = Enumerable.Range(0, 状态.战场.表现事件.Count)
+                .Where(索引 => !待删除位置.Contains(索引)
+                    && 模组包Json.序列化(状态.战场.表现事件[索引])
+                        .AsSpan().SequenceEqual(期望载荷))
+                .ToArray();
+            if (匹配位置.Length != 1)
+            {
+                throw new InvalidOperationException(
+                    $"来源记录{切片项.来源记录号}的离场表现事件在正式队列中不是唯一一项。 ");
+            }
+            待删除位置.Add(匹配位置[0]);
+        }
+
+        var 已消费屏障 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                表现事件 = 状态.战场.表现事件
+                    .Where((_, 索引) => !待删除位置.Contains(索引))
+                    .ToArray(),
+                离场表现屏障 = null,
+            },
+        };
+        var 已推进屏障 = 战场动作收尾器.完成离场表现(已消费屏障);
+        return 推进动作收尾(已推进屏障);
+    }
 
     /// <summary>
     /// 普通首回合的S扫描可能在没有动作收尾的情况下确定胜负。
@@ -423,19 +518,11 @@ public sealed class S战场事件派发器
         new(解释器.取得模组包(), 状态.战场.地图号);
 
     /// <summary>
-    /// 无表现调用方的兼容入口。它与MCP一样明确跳过自动离场表现屏障；
-    /// 玩家UI应调用<see cref="完成稳定战斗动作"/>并在播完表现后继续。
+    /// 历史兼容入口也必须停在离场表现屏障；它不能替调用方伪造快跳确认。
     /// </summary>
     public 剧本推进结果 开始动作后扫描(游戏状态 状态)
     {
-        var 结果 = 推进动作收尾(状态).剧本结果;
-        while (结果.类型 == 剧本推进结果类型.场景结束
-            && 结果.状态.战场.动作收尾?.阶段 == 战场动作收尾阶段.等待离场表现)
-        {
-            结果 = 推进动作收尾(结果.状态).剧本结果;
-        }
-
-        return 结果;
+        return 推进动作收尾(状态).剧本结果;
     }
 
     /// <summary>
@@ -444,6 +531,8 @@ public sealed class S战场事件派发器
     /// </summary>
     public 剧本推进结果 继续自动离场后的动作收尾(游戏状态 状态)
     {
+        // 保留旧调用点的二进制/源码兼容，但它与普通推进一样只能停在屏障；
+        // 真正确认必须改用带完整身份的显式入口。
         return 推进动作收尾(状态).剧本结果;
     }
 
@@ -728,3 +817,17 @@ public sealed record 战场动作收尾公开推进结果(
     public 游戏状态 状态 => 剧本结果.状态;
     public 剧本推进结果类型 类型 => 剧本结果.类型;
 }
+
+public enum 离场表现屏障确认方式
+{
+    已播放,
+    明确快跳,
+}
+
+/// <summary>一条离场表现事件在生命周期屏障内的完整持久身份。</summary>
+public sealed record 离场表现事件完整身份(
+    long 生命周期ID,
+    long 首次S完成令牌,
+    int 确认代次,
+    int 来源记录号,
+    int 本记录内事件序号);

@@ -81,23 +81,49 @@ public sealed class 战场动作收尾器
         {
             throw new InvalidOperationException($"当前阶段{收尾.阶段}不能确认零HP。");
         }
+        if (状态.战场.离场表现屏障 is not null)
+        {
+            throw new InvalidOperationException("零HP确认入口不能覆盖尚未消费的离场表现屏障。");
+        }
 
-        var 确认后 = 建立未处理击倒退场(状态);
-        var 有离场 = !ReferenceEquals(确认后, 状态);
+        var 批次 = 建立未处理击倒退场(状态);
+        var 有离场 = 批次.正式离场记录号.Count > 0;
         var 下一阶段 = 有离场
             ? 战场动作收尾阶段.等待离场表现
             : 取得零HP确认后阶段(收尾.入口);
-        return new 战场零HP确认结果(
-            确认后 with
+        战场离场表现屏障引用? BarrierRef = null;
+        战场离场表现屏障状态? 屏障 = null;
+        if (有离场)
+        {
+            BarrierRef = new 战场离场表现屏障引用(
+                收尾.生命周期ID,
+                战场离场表现屏障阶段.首次S后离场确认,
+                1);
+            // 每个生命周期只允许完成一次首次S后的确认，因此该生命周期的
+            // 单调身份也是它自己的首次S完成令牌；令牌只在本屏障命名空间内使用。
+            屏障 = new 战场离场表现屏障状态(
+                BarrierRef,
+                收尾.生命周期ID,
+                批次.新事件切片);
+        }
+
+        var 确认后 = 批次.状态 with
+        {
+            战场 = 批次.状态.战场 with
             {
-                战场 = 确认后.战场 with
-                {
-                    事件扫描中 = false,
-                    事件扫描下一段 = 1,
-                    动作收尾 = 收尾 with { 阶段 = 下一阶段 },
-                },
+                事件扫描中 = false,
+                事件扫描下一段 = 1,
+                动作收尾 = 收尾 with { 阶段 = 下一阶段 },
+                离场表现屏障 = 屏障,
             },
-            有离场);
+        };
+        return new 战场零HP确认结果(
+            确认后,
+            批次.正式离场记录号,
+            批次.新事件切片,
+            有离场,
+            BarrierRef,
+            屏障);
     }
 
     public static 游戏状态 完成离场表现(游戏状态 状态)
@@ -106,6 +132,10 @@ public sealed class 战场动作收尾器
         if (收尾.阶段 != 战场动作收尾阶段.等待离场表现)
         {
             throw new InvalidOperationException("当前没有等待继续的动作离场表现。");
+        }
+        if (状态.战场.离场表现屏障 is not null)
+        {
+            throw new InvalidOperationException("离场表现屏障尚未由显式确认入口消费。 ");
         }
 
         return 状态 with
@@ -219,12 +249,15 @@ public sealed class 战场动作收尾器
             _ => throw new InvalidOperationException($"入口{入口}不允许执行零HP确认。"),
         };
 
-    private 游戏状态 建立未处理击倒退场(游戏状态 状态)
+    private 战场零HP确认批次 建立未处理击倒退场(游戏状态 状态)
     {
         var 待退场 = 原版战场离场规则.取得零HP确认记录(状态.战场.单位);
         if (待退场.Count == 0)
         {
-            return 状态;
+            return new 战场零HP确认批次(
+                状态,
+                Array.AsReadOnly(Array.Empty<int>()),
+                Array.AsReadOnly(Array.Empty<战场离场表现事件切片状态>()));
         }
 
         var 结果 = new 原版战场离场结果(
@@ -233,6 +266,8 @@ public sealed class 战场动作收尾器
             状态.战场.表现事件,
             状态.战场.原版地图占用表,
             false);
+        var 正式离场记录号 = new List<int>(待退场.Count);
+        var 新事件切片 = new List<战场离场表现事件切片状态>(待退场.Count);
         var (地图宽, 地图高) = 解释器.取得模组包()
             .取得战场地图尺寸(状态.战场.地图号);
         foreach (var 记录号 in 待退场)
@@ -250,10 +285,34 @@ public sealed class 战场动作收尾器
                 0,
                 解释器.取得剧本方针转运行方针(),
                 解释器.取得队伍人物撤退台词(状态, 前));
+            if (!当前结果.已执行)
+            {
+                throw new InvalidOperationException($"零HP确认记录{记录号}没有完成正式离场规则写回。");
+            }
+
+            var 本记录新事件 = 当前结果.表现事件
+                .Where(候选 => !结果.表现事件.Any(旧事件 => ReferenceEquals(旧事件, 候选)))
+                .ToArray();
+            if (本记录新事件.Length == 0
+                || 本记录新事件.Any(事件 => 事件.类型 != 战斗表现事件类型.退场
+                    || 事件.目标.记录号 != 记录号
+                    || 事件.目标结算后.记录号 != 记录号))
+            {
+                throw new InvalidOperationException($"零HP确认记录{记录号}没有产生匹配来源的退场事件。");
+            }
+
+            正式离场记录号.Add(记录号);
+            for (var i = 0; i < 本记录新事件.Length; i += 1)
+            {
+                新事件切片.Add(new 战场离场表现事件切片状态(
+                    记录号,
+                    i,
+                    本记录新事件[i]));
+            }
             结果 = 当前结果 with { 已执行 = 结果.已执行 || 当前结果.已执行 };
         }
 
-        return 状态 with
+        var 确认后 = 状态 with
         {
             队伍与人物 = 结果.队伍与人物,
             战场 = 状态.战场 with
@@ -263,6 +322,12 @@ public sealed class 战场动作收尾器
                 原版地图占用表 = 结果.地图占用表,
             },
         };
+        var 冻结正式离场记录号 = Array.AsReadOnly(正式离场记录号.ToArray());
+        var 冻结新事件切片 = Array.AsReadOnly(新事件切片.ToArray());
+        return new 战场零HP确认批次(
+            确认后,
+            冻结正式离场记录号,
+            冻结新事件切片);
     }
 
     private static 战场动作收尾状态 要求收尾(游戏状态 状态) =>
@@ -276,4 +341,13 @@ public sealed record 战场S扫描开始结果(
 
 public sealed record 战场零HP确认结果(
     游戏状态 状态,
-    bool 需要等待离场表现);
+    IReadOnlyList<int> 正式离场记录号,
+    IReadOnlyList<战场离场表现事件切片状态> 新事件切片,
+    bool 需要等待离场表现,
+    战场离场表现屏障引用? BarrierRef,
+    战场离场表现屏障状态? 屏障);
+
+internal sealed record 战场零HP确认批次(
+    游戏状态 状态,
+    IReadOnlyList<int> 正式离场记录号,
+    IReadOnlyList<战场离场表现事件切片状态> 新事件切片);
