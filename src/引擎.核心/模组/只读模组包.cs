@@ -14,6 +14,7 @@ public sealed class 只读模组包
         模组包清单 清单,
         只读模组包身份 身份,
         DATA字段表 DATA,
+        原版运行时职业兼容窗口 职业兼容窗口,
         IReadOnlyList<DATA基础物品> 物品,
         IReadOnlyDictionary<string, EEX剧本> 剧本索引)
     {
@@ -21,6 +22,7 @@ public sealed class 只读模组包
         this.清单 = 清单;
         this.身份 = 身份;
         this.DATA = DATA;
+        this.职业兼容窗口 = 职业兼容窗口;
         this.物品 = 物品;
         this.剧本索引 = 剧本索引;
     }
@@ -29,6 +31,7 @@ public sealed class 只读模组包
     public 模组包清单 清单 { get; }
     public 只读模组包身份 身份 { get; }
     public DATA字段表 DATA { get; }
+    public 原版运行时职业兼容窗口 职业兼容窗口 { get; }
     public IReadOnlyList<DATA基础物品> 物品 { get; }
     public IReadOnlyList<string> 剧本文件 => 剧本索引.Keys
         .OrderBy(项 => 项, StringComparer.OrdinalIgnoreCase)
@@ -56,6 +59,11 @@ public sealed class 只读模组包
             项 => 项.相对路径,
             StringComparer.OrdinalIgnoreCase);
         var DATA = 读取Json<DATA字段表>(根目录, 转换索引, "数据/DATA字段.json");
+        var 职业兼容窗口 = 读取Json<原版运行时职业兼容窗口>(
+            根目录,
+            转换索引,
+            "数据/原版运行时职业兼容窗口.json");
+        核对职业兼容窗口(职业兼容窗口, DATA, 清单.原始文件);
         var Star = 读取Json<Star扩展数据>(
             根目录,
             转换索引,
@@ -107,7 +115,14 @@ public sealed class 只读模组包
             原始清单摘要,
             清单.引擎规则版本,
             清单.格式适配器版本);
-        return new 只读模组包(根目录, 清单, 身份, DATA, 物品, 剧本索引);
+        return new 只读模组包(
+            根目录,
+            清单,
+            身份,
+            DATA,
+            职业兼容窗口,
+            物品,
+            剧本索引);
     }
 
     public EEX剧本 取得剧本(string 文件名)
@@ -157,6 +172,83 @@ public sealed class 只读模组包
     {
         _ = 读取已核对资源(相对路径);
         return 安全路径(根目录, 相对路径);
+    }
+
+    private static void 核对职业兼容窗口(
+        原版运行时职业兼容窗口 窗口,
+        DATA字段表 DATA,
+        IReadOnlyList<原始文件清单项> 原始文件)
+    {
+        if (窗口.协议 != 原版运行时职业兼容窗口.当前协议
+            || 窗口.适配器身份 != 原版运行时职业兼容窗口.当前适配器身份
+            || 窗口.原版内存基址 != 原版运行时职业兼容窗口.当前原版内存基址
+            || 窗口.职业详细偏移 != 原版运行时职业兼容窗口.当前职业详细偏移
+            || 窗口.职业详细记录数 != 原版运行时职业兼容窗口.当前职业详细记录数
+            || 窗口.职业详细记录字节数 != 原版运行时职业兼容窗口.当前职业详细记录字节数
+            || 窗口.职业地形偏移 != 原版运行时职业兼容窗口.当前职业地形偏移
+            || 窗口.职业地形记录数 != 原版运行时职业兼容窗口.当前职业地形记录数
+            || 窗口.职业地形记录字节数 != 原版运行时职业兼容窗口.当前职业地形记录字节数
+            || 窗口.运行招式偏移 != 原版运行时职业兼容窗口.当前运行招式偏移
+            || 窗口.运行招式取用字节数 != 原版运行时职业兼容窗口.当前运行招式取用字节数
+            || 窗口.窗口字节 is null
+            || 窗口.窗口字节.Length != 原版运行时职业兼容窗口.当前窗口字节数)
+        {
+            throw new InvalidDataException("原版运行时职业兼容窗口的协议或固定布局不受支持。");
+        }
+
+        核对SHA256(窗口.DATA文件SHA256, "职业兼容窗口DATA摘要");
+        核对SHA256(窗口.DATA招式分区SHA256, "职业兼容窗口招式分区摘要");
+        核对SHA256(窗口.EXE文件SHA256, "职业兼容窗口EXE摘要");
+        核对SHA256(窗口.窗口SHA256, "职业兼容窗口字节摘要");
+        var 实际窗口摘要 = Convert.ToHexStringLower(SHA256.HashData(窗口.窗口字节));
+        if (!string.Equals(实际窗口摘要, 窗口.窗口SHA256, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("原版运行时职业兼容窗口的内部字节摘要不一致。");
+        }
+
+        var DATA来源 = 取得唯一原始文件(原始文件, "DATA.E5");
+        var EXE来源 = 取得唯一原始文件(原始文件, "Ekd5.exe");
+        if (!string.Equals(DATA来源.SHA256, 窗口.DATA文件SHA256, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(EXE来源.SHA256, 窗口.EXE文件SHA256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("职业兼容窗口的DATA或EXE身份与原始文件清单不一致。");
+        }
+
+        if (!原版运行时职业兼容窗口.是已审EXE(窗口.EXE文件SHA256.ToLowerInvariant()))
+        {
+            throw new InvalidDataException("职业兼容窗口引用的EXE没有已审加载语义适配器。");
+        }
+
+        var DATA招式分区SHA256 = Convert.ToHexStringLower(
+            SHA256.HashData(DATA.招式.SelectMany(招式 => 招式.原始记录).ToArray()));
+        if (!string.Equals(
+            DATA招式分区SHA256,
+            窗口.DATA招式分区SHA256,
+            StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("职业兼容窗口的招式分区摘要与DATA字段不一致。");
+        }
+
+        var 重建窗口 = 原版运行时职业兼容窗口规则.重建窗口(DATA);
+        if (!重建窗口.AsSpan().SequenceEqual(窗口.窗口字节))
+        {
+            throw new InvalidDataException("职业兼容窗口字节不是由同包DATA按已审算法唯一重建的结果。");
+        }
+    }
+
+    private static 原始文件清单项 取得唯一原始文件(
+        IReadOnlyList<原始文件清单项> 原始文件,
+        string 文件名)
+    {
+        var 匹配 = 原始文件
+            .Where(文件 => string.Equals(
+                文件.相对路径.Replace('\\', '/').Split('/')[^1],
+                文件名,
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return 匹配.Length == 1
+            ? 匹配[0]
+            : throw new InvalidDataException($"原始文件清单必须且只能包含一个{文件名}。");
     }
 
     private static T 读取Json<T>(

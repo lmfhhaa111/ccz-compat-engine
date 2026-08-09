@@ -12,6 +12,19 @@ public sealed class 模组包协议测试
     private const string B摘要 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
     [Fact]
+    public void 格式二拒绝按格式一清单静默读取()
+    {
+        var 清单 = 创建清单(
+            [new 原始文件清单项("DATA.E5", 61379, A摘要, "人物和规则数据")],
+            DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(2, 模组包协议.当前格式版本);
+        Assert.Equal(2, 清单.格式版本);
+        Assert.Throws<InvalidDataException>(
+            () => 模组包清单验证器.核对(清单 with { 格式版本 = 1 }));
+    }
+
+    [Fact]
     public void 相同输入顺序不同仍得到相同内容摘要()
     {
         var 文件甲 = new 原始文件清单项("DATA.E5", 61379, A摘要, "人物和规则数据");

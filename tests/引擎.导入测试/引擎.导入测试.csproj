@@ -14,6 +14,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <ProjectReference Include="../../src/引擎.导入/引擎.导入.csproj" />
+    <ProjectReference Include="../../src/引擎.核心/引擎.核心.csproj" />
     <ProjectReference Include="../../src/引擎.数据/引擎.数据.csproj" />
   </ItemGroup>
   <ItemGroup>

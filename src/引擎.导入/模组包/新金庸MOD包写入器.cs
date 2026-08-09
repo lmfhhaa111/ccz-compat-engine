@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using 引擎.导入.当前版本;
 using 引擎.数据.当前版本;
 using 引擎.数据.导入诊断;
 using 引擎.数据.模组包;
@@ -54,6 +55,14 @@ public static class 新金庸MOD包写入器
         DateTimeOffset 导入时间)
     {
         ArgumentNullException.ThrowIfNull(数据集);
+        var 窗口结果 = 新金庸原版运行时职业兼容窗口适配器.尝试建立(
+            数据集.DATA,
+            原始文件);
+        if (!窗口结果.成功)
+        {
+            return new 导入结果<模组包清单>(null, 窗口结果.问题);
+        }
+
         if (string.IsNullOrWhiteSpace(输出目录))
         {
             return 失败("输出目录不能为空。");
@@ -82,6 +91,13 @@ public static class 新金庸MOD包写入器
             var 索引项 = new List<E5资源索引项>();
 
             写Json(构建目录, "数据/DATA字段.json", "DATA字段表", 数据集.DATA.人物.Count, 数据集.DATA, 转换数据);
+            写Json(
+                构建目录,
+                "数据/原版运行时职业兼容窗口.json",
+                "原版运行时职业兼容窗口",
+                1,
+                窗口结果.值!,
+                转换数据);
             写Json(构建目录, "数据/IMSG文字.json", "IMSG文字表", 数据集.独立.IMSG.记录.Count, 数据集.独立.IMSG, 转换数据);
             写Json(构建目录, "数据/star扩展数据.json", "star扩展数据", 数据集.独立.Star.扩展物品.Count, 数据集.独立.Star, 转换数据);
             写Json(构建目录, "数据/PERSON旧旁表.json", "PERSON旧形象旁表", 1024, 数据集.独立.PERSON, 转换数据);
