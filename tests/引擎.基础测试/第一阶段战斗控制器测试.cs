@@ -13,6 +13,241 @@ public sealed class 第一阶段战斗控制器测试
 {
     [Fact]
     [Trait("类别", "真实模组")]
+    public void 四三B一七二控制器直接消费FF预算权威路径到X四()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 基础 = 建立S00首回合状态(模组);
+        var 原行动者 = 基础.战场.单位.First(项 => 战场阵营关系.属于敌方(项.阵营));
+        var 行动者 = 原行动者 with
+        {
+            坐标 = new 坐标(0, 0),
+            职业号 = 3,
+            武器号 = -1,
+            防具号 = -1,
+            辅助号 = -1,
+            HP = 999,
+            MP = 0,
+            SP = 0,
+            可以行动 = true,
+            AI方针 = "原脚本方针3",
+            AI目标记录号 = null,
+            AI目标坐标 = new 坐标(4, 0),
+            原版行动状态位 = 0x80,
+            原版行动序号 = 0,
+            原版阵营分类 = 2,
+            临时状态 = [new 命名整数状态("能力档:5", 2)],
+        };
+        var 移动规则 = new 第一阶段移动规则(模组);
+        Assert.Equal(2, 移动规则.取得最终移动力(行动者));
+        var 一点地形 = Enumerable.Range(0, 移动规则.取得地形移动消耗(行动者).Count)
+            .First(编号 => 移动规则.取得地形移动消耗(行动者)[编号] == 1);
+        var 地图 = new 第一阶段战场地图(5, 1, Enumerable.Repeat((byte)一点地形, 5).ToArray());
+        var 占用表 = 原版战场占用表规则.写入(
+            原版战场占用表规则.建立空表(),
+            地图.宽,
+            地图.高,
+            行动者.坐标,
+            行动者.记录号,
+            行动者.原版活动类型);
+        var 初始随机 = 基础.随机数 with
+        {
+            当前使用方 = 战场阵营.敌军,
+            概率来源阶段 = 1,
+            当前回合概率表 = Enumerable.Range(0, 200).Select(项 => 项 % 101).ToArray(),
+            敌方表位置 = 7,
+            随机消耗序号 = 19,
+            当前动作 = "B172端到端红门",
+            攻击轮次 = 3,
+            目标位置 = new 坐标(9, 0),
+        };
+        var 状态 = 基础 with
+        {
+            战场 = 基础.战场 with
+            {
+                单位 = [行动者],
+                原版地图占用表 = 占用表,
+                原版战场格触发 = [],
+                当前阵营 = 战场阵营.敌军,
+                阶段 = "等待敌军逐人行动",
+                原版回合阶段 = 2,
+                总循环继续点 = 战场总循环继续点.Phase2自动调度,
+                敌方行动调度 = new 敌方行动调度状态(
+                    true,
+                    0,
+                    false,
+                    0,
+                    原版自动记录区规则.普通敌方自动区参数),
+                当前移动路径 = [],
+            },
+            随机数 = 初始随机,
+        };
+        var 普通选择器 = new 第一阶段敌方行动选择(模组, 地图);
+        var 普通图 = 普通选择器.取得当前移动图(状态, 行动者);
+        Assert.Equal(3, 普通图.到达代价.Count);
+        Assert.False(普通图.到达代价.ContainsKey(new 坐标(3, 0)));
+        Assert.False(普通图.到达代价.ContainsKey(new 坐标(4, 0)));
+        var 普通恢复 = 普通选择器.恢复实际移动路径(状态, 行动者, new 坐标(4, 0));
+        Assert.False(
+            普通恢复.成功,
+            $"成功={普通恢复.成功}，卡点={普通恢复.卡点}，"
+            + $"正向路径={string.Join("->", 普通恢复.正向坐标路径)}，"
+            + $"原版报告步数字节={普通恢复.原版报告步数字节}。");
+        var 战斗 = new 第一阶段战斗控制器(模组);
+        typeof(第一阶段战斗控制器)
+            .GetField("当前地图", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(战斗, 地图);
+        typeof(第一阶段战斗控制器)
+            .GetField("敌方行动选择", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(战斗, 普通选择器);
+        var 初始生命周期序号 = 状态.战场.下一动作生命周期序号;
+
+        var 结果 = 战斗.执行下一名敌方行动(状态);
+
+        var 行动后 = Assert.Single(结果.战场.单位);
+        Assert.Equal(new 坐标(4, 0), 行动后.坐标);
+        Assert.Equal(999, 行动后.HP);
+        Assert.Equal((byte)4, 结果.战场.原版攻击前移动格数);
+        Assert.Empty(结果.战场.表现事件);
+        Assert.Equal(原版战场占用表规则.空记录, 原版战场占用表规则.读取(
+            结果.战场.原版地图占用表, 5, 1, new 坐标(0, 0)));
+        Assert.Equal(行动者.记录号, 原版战场占用表规则.读取(
+            结果.战场.原版地图占用表, 5, 1, new 坐标(4, 0)));
+        Assert.NotNull(结果.战场.动作收尾);
+        Assert.Equal(初始生命周期序号, 结果.战场.动作收尾!.生命周期ID);
+        Assert.Equal(初始生命周期序号 + 1, 结果.战场.下一动作生命周期序号);
+        Assert.Equal(初始随机.全局随机状态, 结果.随机数.全局随机状态);
+        Assert.Equal(初始随机.我方表位置, 结果.随机数.我方表位置);
+        Assert.Equal(初始随机.敌方表位置, 结果.随机数.敌方表位置);
+        Assert.Equal(初始随机.当前使用方, 结果.随机数.当前使用方);
+        Assert.Equal(初始随机.随机消耗序号, 结果.随机数.随机消耗序号);
+        Assert.Equal(初始随机.当前动作, 结果.随机数.当前动作);
+        Assert.Equal(初始随机.攻击轮次, 结果.随机数.攻击轮次);
+        Assert.Equal(初始随机.目标位置, 结果.随机数.目标位置);
+        Assert.Equal(初始随机.概率来源阶段, 结果.随机数.概率来源阶段);
+        Assert.True(初始随机.当前回合概率表.SequenceEqual(结果.随机数.当前回合概率表));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 四三B一七二控制器消费权威恢复失败时不回普通图且原地待命()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 当前 = new 坐标(0, 0);
+        var 目标 = new 坐标(2, 0);
+        var 失败选择 = new 敌方行动选择(
+            目标, [当前], 玩家战斗动作类型.待命, null, null, 0, "权威恢复失败")
+        {
+            移动路径权威来源 = 敌方移动路径权威来源.四三B一七二模式零最后距离图,
+            四三B一七二路径恢复成功 = false,
+            规划期攻击前移动格数写回 = 1,
+        };
+        var 失败消费 = 第一阶段战斗控制器.解析四三B一七二权威路径(失败选择, 当前);
+        Assert.False(失败消费.恢复成功);
+        Assert.Equal([当前], 失败消费.路径);
+
+        var 同格成功选择 = 失败选择 with
+        {
+            落点 = 当前,
+            原因 = "权威同格恢复成功",
+            移动路径权威来源 = 敌方移动路径权威来源.四三B一七二模式零最后距离图,
+            四三B一七二路径恢复成功 = true,
+            规划期攻击前移动格数写回 = 0,
+        };
+        var 同格成功消费 = 第一阶段战斗控制器.解析四三B一七二权威路径(同格成功选择, 当前);
+        Assert.True(同格成功消费.恢复成功);
+        Assert.Equal([当前], 同格成功消费.路径);
+
+        var 基础 = 建立S00首回合状态(模组);
+        var 原行动者 = 基础.战场.单位.First(项 => 战场阵营关系.属于敌方(项.阵营));
+        var 行动者 = 原行动者 with
+        {
+            坐标 = 当前,
+            职业号 = 3,
+            武器号 = -1,
+            防具号 = -1,
+            辅助号 = -1,
+            HP = 999,
+            MP = 0,
+            SP = 0,
+            可以行动 = true,
+            AI方针 = "原脚本方针3",
+            AI目标记录号 = null,
+            AI目标坐标 = 目标,
+            原版行动状态位 = 0x80,
+            原版行动序号 = 0,
+            原版阵营分类 = 2,
+        };
+        var 移动规则 = new 第一阶段移动规则(模组);
+        var 地形费 = 移动规则.取得地形移动消耗(行动者);
+        var 可通行地形 = Enumerable.Range(0, 地形费.Count).First(项 => 地形费[项] == 1);
+        var 不可通行地形 = Enumerable.Range(0, 地形费.Count).First(项 => 地形费[项] == byte.MaxValue);
+        var 地图 = new 第一阶段战场地图(
+            3,
+            1,
+            [(byte)可通行地形, (byte)不可通行地形, (byte)可通行地形]);
+        var 占用表 = 原版战场占用表规则.写入(
+            原版战场占用表规则.建立空表(),
+            地图.宽,
+            地图.高,
+            当前,
+            行动者.记录号,
+            行动者.原版活动类型);
+        var 初始随机 = 基础.随机数 with
+        {
+            当前使用方 = 战场阵营.敌军,
+            概率来源阶段 = 1,
+            当前回合概率表 = Enumerable.Range(0, 200).Select(项 => 项 % 101).ToArray(),
+        };
+        var 状态 = 基础 with
+        {
+            战场 = 基础.战场 with
+            {
+                单位 = [行动者],
+                原版地图占用表 = 占用表,
+                原版战场格触发 = [],
+                当前阵营 = 战场阵营.敌军,
+                阶段 = "等待敌军逐人行动",
+                原版回合阶段 = 2,
+                总循环继续点 = 战场总循环继续点.Phase2自动调度,
+                敌方行动调度 = new 敌方行动调度状态(
+                    true,
+                    0,
+                    false,
+                    0,
+                    原版自动记录区规则.普通敌方自动区参数),
+                原版攻击前移动格数 = 9,
+                当前移动路径 = [],
+            },
+            随机数 = 初始随机,
+        };
+        var 选择器 = new 第一阶段敌方行动选择(模组, 地图);
+        var 战斗 = new 第一阶段战斗控制器(模组);
+        typeof(第一阶段战斗控制器)
+            .GetField("当前地图", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(战斗, 地图);
+        typeof(第一阶段战斗控制器)
+            .GetField("敌方行动选择", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(战斗, 选择器);
+
+        var 结果 = 战斗.执行下一名敌方行动(状态);
+
+        var 行动后 = Assert.Single(结果.战场.单位);
+        Assert.Equal(当前, 行动后.坐标);
+        Assert.Equal(999, 行动后.HP);
+        Assert.Equal((byte)1, 结果.战场.原版攻击前移动格数);
+        Assert.Empty(结果.战场.表现事件);
+        Assert.Equal(行动者.记录号, 原版战场占用表规则.读取(
+            结果.战场.原版地图占用表, 3, 1, 当前));
+        Assert.Equal(原版战场占用表规则.空记录, 原版战场占用表规则.读取(
+            结果.战场.原版地图占用表, 3, 1, 目标));
+        Assert.NotNull(结果.战场.动作收尾);
+        Assert.Equal(初始随机.全局随机状态, 结果.随机数.全局随机状态);
+        Assert.Equal(初始随机.敌方表位置, 结果.随机数.敌方表位置);
+        Assert.True(初始随机.当前回合概率表.SequenceEqual(结果.随机数.当前回合概率表));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 五类六段天气经正式JSON核对后只由三十字节表投影()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();

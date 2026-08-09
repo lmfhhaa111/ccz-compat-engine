@@ -797,6 +797,253 @@ public sealed class 敌方行动内部规则测试
         Assert.NotNull(结果.规划期攻击前移动格数写回);
     }
 
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 四三B一七二用FF预算保存超过普通移动力的权威路径()
+    {
+        var 模组 = 打开真实模组包();
+        var 目标 = new 坐标(4, 0);
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针3", 2) with
+        {
+            职业号 = 3,
+            AI目标坐标 = 目标,
+            原版行动状态位 = 0x80,
+            MP = 0,
+            SP = 0,
+            临时状态 = [new 命名整数状态("能力档:5", 2)],
+        };
+        var 地图 = 建立全一点地形地图(模组, 行动者, 5);
+        var 状态 = 建立主动规划状态(模组, 地图, [行动者], 扫描遍次: 0);
+        var AI = new 第一阶段敌方行动选择(模组, 地图);
+
+        Assert.Equal(35, 行动者.记录号);
+        Assert.NotEqual(0, 行动者.原版行动状态位 & 0x80);
+        Assert.Equal(2, new 第一阶段移动规则(模组).取得最终移动力(行动者));
+        var 普通移动图 = AI.取得当前移动图(状态, 行动者);
+        Assert.Equal(3, 普通移动图.到达代价.Count);
+        Assert.True(普通移动图.到达代价.ContainsKey(new 坐标(0, 0)));
+        Assert.True(普通移动图.到达代价.ContainsKey(new 坐标(1, 0)));
+        Assert.True(普通移动图.到达代价.ContainsKey(new 坐标(2, 0)));
+        Assert.False(普通移动图.到达代价.ContainsKey(new 坐标(3, 0)));
+        Assert.False(普通移动图.到达代价.ContainsKey(目标));
+        var 普通恢复 = AI.恢复实际移动路径(状态, 行动者, 目标);
+        Assert.False(
+            普通恢复.成功,
+            $"成功={普通恢复.成功}，卡点={普通恢复.卡点}，"
+            + $"正向路径={string.Join("->", 普通恢复.正向坐标路径)}，"
+            + $"原版报告步数字节={普通恢复.原版报告步数字节}。");
+
+        var 结果 = AI.选择(状态, 行动者);
+
+        Assert.Equal(目标, 结果.落点);
+        Assert.Equal(
+            [new 坐标(0, 0), new 坐标(1, 0), new 坐标(2, 0), new 坐标(3, 0), new 坐标(4, 0)],
+            结果.移动路径);
+        Assert.Equal(玩家战斗动作类型.待命, 结果.动作类型);
+        Assert.Null(结果.目标记录号);
+        Assert.Null(结果.招式号);
+        Assert.Equal((byte)4, 结果.规划期攻击前移动格数写回);
+        Assert.Equal(
+            敌方移动路径权威来源.四三B一七二模式一最后距离图,
+            结果.移动路径权威来源);
+        Assert.True(结果.四三B一七二路径恢复成功);
+        断言随机数快照一致(
+            状态.随机数,
+            Assert.IsType<随机数状态>(结果.评分后随机数));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 四三B一七二末图AL非零但恢复失败时外层保留权威失败结果()
+    {
+        var 模组 = 打开真实模组包();
+        var 当前 = new 坐标(0, 0);
+        var 目标 = new 坐标(2, 0);
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, 当前, "原脚本方针3", 2) with
+        {
+            职业号 = 3,
+            AI目标坐标 = 目标,
+            原版行动状态位 = 0x80,
+            MP = 0,
+            SP = 0,
+        };
+        var 移动规则 = new 第一阶段移动规则(模组);
+        var 地形费 = 移动规则.取得地形移动消耗(行动者);
+        var 可通行地形 = Enumerable.Range(0, 地形费.Count).First(项 => 地形费[项] == 1);
+        var 不可通行地形 = Enumerable.Range(0, 地形费.Count).First(项 => 地形费[项] == byte.MaxValue);
+        var 地图 = new 第一阶段战场地图(
+            3,
+            1,
+            [(byte)可通行地形, (byte)不可通行地形, (byte)可通行地形]);
+        var 状态 = 建立主动规划状态(模组, 地图, [行动者], 扫描遍次: 0);
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 行动者);
+
+        Assert.Equal(目标, 结果.落点);
+        Assert.Null(结果.规划期AI目标坐标写回);
+        Assert.Equal([当前], 结果.移动路径);
+        Assert.Equal((byte)1, 结果.规划期攻击前移动格数写回);
+        Assert.Equal(
+            敌方移动路径权威来源.四三B一七二模式零最后距离图,
+            结果.移动路径权威来源);
+        Assert.False(结果.四三B一七二路径恢复成功);
+        Assert.Equal(玩家战斗动作类型.待命, 结果.动作类型);
+        Assert.Null(结果.目标记录号);
+        Assert.Null(结果.招式号);
+        断言随机数快照一致(
+            状态.随机数,
+            Assert.IsType<随机数状态>(结果.评分后随机数));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("类别", "真实模组")]
+    public void 四三B一七二AI目标坐标缺项不建图不移动且保留旧报告(bool X为FF)
+    {
+        var 模组 = 打开真实模组包();
+        var 行动者 = 建立单位(
+            35, 3, 战场阵营.敌军, new 坐标(0, 0), "原脚本方针3", 2) with
+        {
+            AI目标坐标 = X为FF ? new 坐标(byte.MaxValue, 0) : null,
+            原版行动状态位 = 0x80,
+            MP = 0,
+            SP = 0,
+        };
+        var 地图 = 建立全一点地形地图(模组, 行动者, 5);
+        var 基础状态 = 建立主动规划状态(模组, 地图, [行动者], 扫描遍次: 0);
+        var 状态 = 基础状态 with
+        {
+            战场 = 基础状态.战场 with { 原版攻击前移动格数 = 9 },
+        };
+
+        var 结果 = new 第一阶段敌方行动选择(模组, 地图).选择(状态, 行动者);
+
+        Assert.Equal(行动者.坐标, 结果.落点);
+        Assert.Equal([行动者.坐标], 结果.移动路径);
+        Assert.Equal(玩家战斗动作类型.待命, 结果.动作类型);
+        Assert.Null(结果.规划期AI目标坐标写回);
+        Assert.Null(结果.规划期攻击前移动格数写回);
+        Assert.Equal(敌方移动路径权威来源.无, 结果.移动路径权威来源);
+        Assert.Null(结果.四三B一七二路径恢复成功);
+        Assert.Equal((byte)9, 状态.战场.原版攻击前移动格数);
+        Assert.Contains("AI目标坐标缺项", 结果.原因, StringComparison.Ordinal);
+        断言随机数快照一致(
+            状态.随机数,
+            Assert.IsType<随机数状态>(结果.评分后随机数));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 四三B一七二两次失败是真实MOD基态上的合成协议边界()
+    {
+        // 只合成两次438484的AL返回值；决策顺序和437E23同格恢复都走生产同一入口。
+        _ = 打开真实模组包();
+        var 当前 = new 坐标(0, 0);
+        var 目标 = new 坐标(4, 0);
+        var 调用顺序 = new List<原版四三八四八四移动模式>();
+        var 决策 = 第一阶段敌方行动选择.执行原版四三B一七二决策(
+            当前,
+            目标,
+            模式 =>
+            {
+                调用顺序.Add(模式);
+                var 标记 = 模式 == 原版四三八四八四移动模式.模式1 ? (byte)11 : (byte)22;
+                return new 原版四三八四八四移动图结果(
+                    1, 1, [标记], [], [], 0, 原版距离图已初始化: true);
+            },
+            (距离图, 起点, 终点) => 原版四三七E二三路径恢复规则.恢复(
+                距离图,
+                起点,
+                终点,
+                byte.MaxValue,
+                行动位80: true,
+                _ => false,
+                _ => 1,
+                _ => byte.MaxValue,
+                AI方针: 0,
+                允许重试: false));
+
+        Assert.Equal(
+            [原版四三八四八四移动模式.模式1, 原版四三八四八四移动模式.模式0],
+            调用顺序);
+        Assert.Equal(当前, 决策.目的地);
+        Assert.Equal(当前, 决策.AI目标坐标写回);
+        Assert.Equal(原版四三八四八四移动模式.模式0, 决策.最后模式);
+        Assert.Equal((byte)22, Assert.IsType<原版四三八四八四移动图结果>(决策.最后距离图).距离图[0]);
+        var 恢复 = Assert.IsType<原版四三七E二三路径结果>(决策.路径恢复);
+        Assert.True(恢复.成功);
+        Assert.Equal([当前], 恢复.正向坐标路径);
+        Assert.Equal((byte)0, 恢复.原版报告步数字节);
+    }
+
+    [Fact]
+    public void 四三B一七二末图AL非零但四三七E二三失败保留模式零身份和正式报告字节()
+    {
+        // 当前MOD未确认此返回组合自然可达；只合成438484的AL，
+        // 437E23恢复仍调用生产决策入口所消费的正式规则。
+        var 当前 = new 坐标(0, 0);
+        var 目标 = new 坐标(4, 0);
+        var 模式一图 = new 原版四三八四八四移动图结果(
+            5, 1, [0, byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue], [], [], byte.MaxValue, true);
+        var 模式零图 = new 原版四三八四八四移动图结果(
+            5, 1, [0, byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue], [], [], byte.MaxValue, true);
+        var 调用顺序 = new List<原版四三八四八四移动模式>();
+
+        var 决策 = 第一阶段敌方行动选择.执行原版四三B一七二决策(
+            当前,
+            目标,
+            模式 =>
+            {
+                调用顺序.Add(模式);
+                return 模式 == 原版四三八四八四移动模式.模式1 ? 模式一图 : 模式零图;
+            },
+            (距离图, 起点, 终点) => 原版四三七E二三路径恢复规则.恢复(
+                距离图, 起点, 终点, byte.MaxValue, true,
+                _ => false, _ => 1, _ => byte.MaxValue, 0, false));
+
+        Assert.Equal(
+            [原版四三八四八四移动模式.模式1, 原版四三八四八四移动模式.模式0],
+            调用顺序);
+        Assert.Equal(目标, 决策.目的地);
+        Assert.Null(决策.AI目标坐标写回);
+        Assert.Same(模式零图, 决策.最后距离图);
+        Assert.Equal(原版四三八四八四移动模式.模式0, 决策.最后模式);
+        var 恢复 = Assert.IsType<原版四三七E二三路径结果>(决策.路径恢复);
+        Assert.False(恢复.成功);
+        Assert.Empty(恢复.正向坐标路径);
+        Assert.Equal((byte)1, 恢复.原版报告步数字节);
+    }
+
+    [Fact]
+    public void 四三B一七二模式一失败模式零非零仅是合成协议边界()
+    {
+        // 此夹具不宣称当前MOD自然可达，只锁定第二次AL非零时路径必须来自mode0最后图。
+        var 当前 = new 坐标(0, 0);
+        var 目标 = new 坐标(4, 0);
+        var 决策 = 第一阶段敌方行动选择.执行原版四三B一七二决策(
+            当前,
+            目标,
+            模式 => 模式 == 原版四三八四八四移动模式.模式1
+                ? new 原版四三八四八四移动图结果(
+                    5, 1, [0, byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue], [], [], 0, true)
+                : new 原版四三八四八四移动图结果(
+                    5, 1, [0, 1, 2, 3, 4], [], [], 7, true),
+            (距离图, 起点, 终点) => 原版四三七E二三路径恢复规则.恢复(
+                距离图, 起点, 终点, byte.MaxValue, true,
+                _ => false, _ => 1, _ => byte.MaxValue, 0, false));
+
+        Assert.Equal(目标, 决策.目的地);
+        Assert.Null(决策.AI目标坐标写回);
+        Assert.Equal(原版四三八四八四移动模式.模式0, 决策.最后模式);
+        Assert.Equal((byte)7, Assert.IsType<原版四三八四八四移动图结果>(决策.最后距离图).返回值);
+        Assert.Equal(
+            [new 坐标(0, 0), new 坐标(1, 0), new 坐标(2, 0), new 坐标(3, 0), new 坐标(4, 0)],
+            Assert.IsType<原版四三七E二三路径结果>(决策.路径恢复).正向坐标路径);
+    }
+
     [Theory]
     [InlineData("原脚本方针3", false)]
     [InlineData("原脚本方针5", true)]
