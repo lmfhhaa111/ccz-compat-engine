@@ -656,6 +656,274 @@ public sealed class 游戏状态与新存档测试
         }
     }
 
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 新游戏使用v19且野球拳生产槽默认为空()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+
+        Assert.Equal(19, 状态.身份与版本.存档格式次版本);
+        Assert.Null(状态.战场.野球拳续执行状态);
+    }
+
+    [Theory]
+    [Trait("类别", "真实模组")]
+    [InlineData(野球拳续执行点.选择目标)]
+    [InlineData(野球拳续执行点.单场交锋)]
+    [InlineData(野球拳续执行点.目标后四零六五D九)]
+    [InlineData(野球拳续执行点.施术者后四零六五D九)]
+    public void v19野球拳四续点字段按原版宽度存档往返(野球拳续执行点 续点)
+    {
+        var 模组 = 打开真实模组包()!;
+        var 状态 = 建立野球拳测试战场(模组);
+        状态 = 状态 with
+        {
+            随机数 = 状态.随机数 with { 随机消耗序号 = 13 },
+        };
+        var 生产状态 = new 野球拳续执行状态(
+            72,
+            60,
+            4,
+            1U,
+            2,
+            续点 == 野球拳续执行点.选择目标 ? null : (byte)90,
+            byte.MaxValue,
+            续点,
+            状态.随机数.随机消耗序号,
+            false);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with { 野球拳续执行状态 = 生产状态 },
+        };
+
+        游戏状态核对器.核对(状态, 模组);
+        游戏状态核对器.核对可保存边界(状态);
+        var 回读 = 存档回归工具.写出销毁并读回(状态, 模组, $"野球拳-{续点}");
+        var 回读生产状态 = Assert.IsType<野球拳续执行状态>(回读.战场.野球拳续执行状态);
+
+        var 类型 = typeof(野球拳续执行状态);
+        Assert.Equal(typeof(byte), 类型.GetProperty(nameof(生产状态.内部招式号))!.PropertyType);
+        Assert.Equal(typeof(byte), 类型.GetProperty(nameof(生产状态.施术者记录号))!.PropertyType);
+        Assert.Equal(typeof(byte), 类型.GetProperty(nameof(生产状态.次数上限))!.PropertyType);
+        Assert.Equal(typeof(uint), 类型.GetProperty(nameof(生产状态.循环游标))!.PropertyType);
+        Assert.Equal(typeof(byte), 类型.GetProperty(nameof(生产状态.成功交锋数))!.PropertyType);
+        Assert.Equal(typeof(byte?), 类型.GetProperty(nameof(生产状态.当前目标记录号))!.PropertyType);
+        Assert.Equal(typeof(byte), 类型.GetProperty(nameof(生产状态.选择前全局当前记录号))!.PropertyType);
+        Assert.Equal(typeof(long), 类型.GetProperty(nameof(生产状态.交锋后随机检查点序号))!.PropertyType);
+        Assert.Equal(typeof(byte), Enum.GetUnderlyingType(typeof(野球拳续执行点)));
+        Assert.Equal(续点, 回读生产状态.续点);
+        Assert.False(回读生产状态.外层总体结果已提交);
+        Assert.Equal(
+            模组包Json.序列化(状态.随机数),
+            模组包Json.序列化(回读.随机数));
+
+        var 状态节点 = JsonNode.Parse(模组包Json.序列化(状态))!.AsObject();
+        var 生产节点 = 状态节点["战场"]!["野球拳续执行状态"]!.AsObject();
+        Assert.Equal(10, 生产节点.Count);
+        Assert.DoesNotContain("全局随机状态", 生产节点.Select(项 => 项.Key));
+        Assert.DoesNotContain("当前回合概率表", 生产节点.Select(项 => 项.Key));
+        Assert.DoesNotContain("我方表位置", 生产节点.Select(项 => 项.Key));
+        Assert.DoesNotContain("敌方表位置", 生产节点.Select(项 => 项.Key));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void v18普通状态迁移到v19补空生产槽且不改RNG()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 18 },
+            随机数 = 当前.随机数 with
+            {
+                全局随机状态 = 0x12345678,
+                随机消耗序号 = 27,
+                我方表位置 = 3,
+                敌方表位置 = 4,
+            },
+        };
+        var 旧随机 = 模组包Json.序列化(旧状态.随机数);
+        var 旧JSON = JsonNode.Parse(模组包Json.序列化(旧状态))!.AsObject();
+        Assert.Null(旧状态.战场.野球拳续执行状态);
+        Assert.False(旧JSON["战场"]!.AsObject().ContainsKey("野球拳续执行状态"));
+
+        var 读取 = 读取迁移测试存档(旧状态, 模组, "v18普通状态补空野球拳槽");
+
+        Assert.True(读取.成功, 读取.错误?.说明);
+        Assert.Equal(19, 读取.状态!.身份与版本.存档格式次版本);
+        Assert.Null(读取.状态.战场.野球拳续执行状态);
+        Assert.Equal(旧随机, 模组包Json.序列化(读取.状态.随机数));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void v18合法Barrier迁移到v19只补空生产槽并原样保留屏障动作尾和RNG()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 旧状态 = 建立v18合法离场屏障状态(模组);
+        var 原屏障 = 模组包Json.序列化(旧状态.战场.离场表现屏障);
+        var 原动作尾 = 模组包Json.序列化(旧状态.战场.动作收尾);
+        var 原随机 = 模组包Json.序列化(旧状态.随机数);
+
+        var 读取 = 读取迁移测试存档(旧状态, 模组, "v18合法Barrier补空野球拳槽");
+
+        Assert.True(读取.成功, 读取.错误?.说明);
+        Assert.Equal(19, 读取.状态!.身份与版本.存档格式次版本);
+        Assert.Null(读取.状态.战场.野球拳续执行状态);
+        Assert.Equal(原屏障, 模组包Json.序列化(读取.状态.战场.离场表现屏障));
+        Assert.Equal(原动作尾, 模组包Json.序列化(读取.状态.战场.动作收尾));
+        Assert.Equal(原随机, 模组包Json.序列化(读取.状态.随机数));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void v18特殊4065D9动作尾因没有野球拳生产状态明确拒绝迁移()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 旧状态 = 建立v18特殊动作尾状态(模组);
+
+        var 读取 = 读取迁移测试存档(旧状态, 模组, "v18特殊4065D9动作尾");
+
+        Assert.False(读取.成功);
+        Assert.Contains("野球拳生产状态", 读取.错误?.说明);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void v18夹带v19野球拳字段因版本错配明确拒绝迁移()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 当前 = 建立野球拳测试战场(模组);
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 18 },
+            战场 = 当前.战场 with
+            {
+                野球拳续执行状态 = new 野球拳续执行状态(
+                    72,
+                    60,
+                    2,
+                    0,
+                    0,
+                    null,
+                    byte.MaxValue,
+                    野球拳续执行点.选择目标,
+                    当前.随机数.随机消耗序号,
+                    false),
+            },
+        };
+
+        var 读取 = 读取迁移测试存档(旧状态, 模组, "v18夹带v19野球拳字段");
+
+        Assert.False(读取.成功);
+        Assert.Contains("版本与字段不匹配", 读取.错误?.说明);
+    }
+
+    [Theory]
+    [Trait("类别", "真实模组")]
+    [InlineData(71, 60, 2, 0U, 0, -1, 野球拳续执行点.选择目标, 0L, "内部招式号")]
+    [InlineData(72, 115, 2, 0U, 0, -1, 野球拳续执行点.选择目标, 0L, "施术者记录号")]
+    [InlineData(72, 60, 1, 0U, 0, -1, 野球拳续执行点.选择目标, 0L, "次数上限")]
+    [InlineData(72, 60, 2, 3U, 0, -1, 野球拳续执行点.选择目标, 0L, "循环游标")]
+    [InlineData(72, 60, 2, 0U, 3, -1, 野球拳续执行点.选择目标, 0L, "成功交锋数")]
+    [InlineData(72, 60, 2, 0U, 0, 90, 野球拳续执行点.选择目标, 0L, "当前目标记录号")]
+    [InlineData(72, 60, 2, 0U, 0, -1, (野球拳续执行点)255, 0L, "续点")]
+    [InlineData(72, 60, 2, 0U, 0, -1, 野球拳续执行点.选择目标, 1L, "交锋后随机检查点序号")]
+    public void v19野球拳坏字段在保存前按精确路径拒绝(
+        byte 内部招式号,
+        byte 施术者记录号,
+        byte 次数上限,
+        uint 循环游标,
+        byte 成功交锋数,
+        int 当前目标记录号,
+        野球拳续执行点 续点,
+        long 随机检查点,
+        string 字段)
+    {
+        var 模组 = 打开真实模组包()!;
+        var 状态 = 建立野球拳测试战场(模组);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                野球拳续执行状态 = new 野球拳续执行状态(
+                    内部招式号,
+                    施术者记录号,
+                    次数上限,
+                    循环游标,
+                    成功交锋数,
+                    当前目标记录号 < 0 ? null : checked((byte)当前目标记录号),
+                    byte.MaxValue,
+                    续点,
+                    随机检查点,
+                    false),
+            },
+        };
+
+        var 异常 = Assert.Throws<游戏状态核对异常>(() => 游戏状态核对器.核对(状态, 模组));
+        Assert.EndsWith(字段, 异常.字段路径, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("类别", "真实模组")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void v19野球拳达到次数上限的完成边界在总体结果提交前后都合法(bool 已提交)
+    {
+        var 模组 = 打开真实模组包()!;
+        var 状态 = 建立野球拳测试战场(模组);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                野球拳续执行状态 = new 野球拳续执行状态(
+                    72,
+                    60,
+                    4,
+                    4,
+                    4,
+                    90,
+                    byte.MaxValue,
+                    野球拳续执行点.单场交锋,
+                    状态.随机数.随机消耗序号,
+                    已提交),
+            },
+        };
+
+        游戏状态核对器.核对(状态, 模组);
+        游戏状态核对器.核对可保存边界(状态);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void v19野球拳施术者提前停止的完成边界允许已提交但游标未到上限()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 状态 = 建立野球拳测试战场(模组);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                野球拳续执行状态 = new 野球拳续执行状态(
+                    72,
+                    60,
+                    4,
+                    1,
+                    2,
+                    90,
+                    byte.MaxValue,
+                    野球拳续执行点.施术者后四零六五D九,
+                    状态.随机数.随机消耗序号,
+                    true),
+            },
+        };
+
+        游戏状态核对器.核对(状态, 模组);
+        游戏状态核对器.核对可保存边界(状态);
+    }
+
     [Theory]
     [InlineData("缺天气")]
     [InlineData("天气负一")]
@@ -770,14 +1038,14 @@ public sealed class 游戏状态与新存档测试
     [InlineData(0, 0, true)]
     [InlineData(0, 2, false)]
     [Trait("类别", "真实模组")]
-    public void 当前v18非战斗天气类别或僵尸残留都拒绝保存前核对(
+    public void 当前v19非战斗天气类别或僵尸残留都拒绝保存前核对(
         int 天气,
         int 僵尸位置,
         bool 带天气类别)
     {
         var 模组 = 打开真实模组包()!;
         var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
-        Assert.Equal(18, 状态.身份与版本.存档格式次版本);
+        Assert.Equal(19, 状态.身份与版本.存档格式次版本);
         状态 = 状态 with
         {
             战场 = 状态.战场 with
@@ -816,7 +1084,7 @@ public sealed class 游戏状态与新存档测试
         var 读取 = 读取迁移测试存档(旧状态, 模组, $"v17普通动作尾-{阶段}");
 
         Assert.True(读取.成功, 读取.错误?.说明);
-        Assert.Equal(18, 读取.状态!.身份与版本.存档格式次版本);
+        Assert.Equal(19, 读取.状态!.身份与版本.存档格式次版本);
         Assert.Equal(0, 读取.状态.战场.动作收尾!.生命周期ID);
         Assert.Equal(1, 读取.状态.战场.下一动作生命周期序号);
         Assert.Null(读取.状态.战场.离场表现屏障);
@@ -851,7 +1119,7 @@ public sealed class 游戏状态与新存档测试
         var 读取 = 读取迁移测试存档(旧状态, 模组, $"v17无动作尾-{活动战}");
 
         Assert.True(读取.成功, 读取.错误?.说明);
-        Assert.Equal(18, 读取.状态!.身份与版本.存档格式次版本);
+        Assert.Equal(19, 读取.状态!.身份与版本.存档格式次版本);
         Assert.Null(读取.状态.战场.动作收尾);
         Assert.Equal(0, 读取.状态.战场.下一动作生命周期序号);
         Assert.Null(读取.状态.战场.离场表现屏障);
@@ -919,7 +1187,7 @@ public sealed class 游戏状态与新存档测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 当前v18非战斗规范天气零值且没有类别可以保存()
+    public void 当前v19非战斗规范天气零值且没有类别可以保存()
     {
         var 模组 = 打开真实模组包()!;
         var 基础 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
@@ -939,7 +1207,7 @@ public sealed class 游戏状态与新存档测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 当前v18非战斗负生命周期序号也必须在进入下一战前拒绝()
+    public void 当前v19非战斗负生命周期序号也必须在进入下一战前拒绝()
     {
         var 模组 = 打开真实模组包()!;
         var 基础 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
@@ -957,7 +1225,7 @@ public sealed class 游戏状态与新存档测试
     [Trait("类别", "真实模组")]
     [InlineData(false)]
     [InlineData(true)]
-    public void 当前v18战斗外和战中无动作尾都拒绝耗尽的生命周期序号(bool 活动战)
+    public void 当前v19战斗外和战中无动作尾都拒绝耗尽的生命周期序号(bool 活动战)
     {
         var 模组 = 打开真实模组包()!;
         var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
@@ -1561,6 +1829,136 @@ public sealed class 游戏状态与新存档测试
                 背景音乐位置毫秒 = 1234,
             },
             错误与诊断 = 原状态.错误与诊断 with { 最近完整推进编号 = 42 },
+        };
+    }
+
+    private static 游戏状态 建立野球拳测试战场(只读模组包 模组)
+    {
+        var 原状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 施术者 = 建立迁移测试单位(60, 0, null) with
+        {
+            阵营 = 战场阵营.我军,
+            坐标 = new 坐标(7, 14),
+            原版阵营分类 = 0,
+        };
+        var 目标 = 建立迁移测试单位(90, 1, null) with
+        {
+            阵营 = 战场阵营.敌军,
+            坐标 = new 坐标(7, 3),
+            原版阵营分类 = 2,
+        };
+        return 原状态 with
+        {
+            剧本解释器 = 原状态.剧本解释器 with
+            {
+                正在执行 = false,
+                等待类型 = 剧本等待类型.无,
+                等待任务ID = null,
+                等待数据 = null,
+            },
+            战场 = 原状态.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("33333333-3333-3333-3333-333333333319"),
+                回合 = 1,
+                当前阵营 = 战场阵营.我军,
+                原版回合阶段 = 0,
+                阶段 = "野球拳生产状态测试",
+                单位 = [施术者, 目标],
+                原版地图占用表 = 原版战场占用表规则.建立空表(),
+                临时全局值 = [new 命名整数状态("天气类别", 0)],
+                事件扫描中 = false,
+                事件扫描下一段 = 1,
+                战场回合阶段S = null,
+                总循环继续点 = null,
+                动作收尾 = null,
+                离场表现屏障 = null,
+                敌方行动调度 = 敌方行动调度状态.空,
+            },
+        };
+    }
+
+    private static 游戏状态 建立v18合法离场屏障状态(只读模组包 模组)
+    {
+        var 当前 = 建立野球拳测试战场(模组);
+        var 施术者 = 当前.战场.单位.Single(项 => 项.记录号 == 60);
+        var 目标 = 当前.战场.单位.Single(项 => 项.记录号 == 90);
+        var 退场事件 = new 战斗表现事件状态(
+            1,
+            普通攻击表现类别.主动攻击,
+            0,
+            施术者,
+            目标,
+            目标,
+            false,
+            false,
+            0,
+            0,
+            目标.HP,
+            目标.MP,
+            类型: 战斗表现事件类型.退场,
+            是死亡退场: true);
+        return 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 18 },
+            随机数 = 当前.随机数 with
+            {
+                全局随机状态 = 0x87654321,
+                随机消耗序号 = 31,
+            },
+            战场 = 当前.战场 with
+            {
+                下一动作生命周期序号 = 1,
+                表现事件 = [退场事件],
+                动作收尾 = new 战场动作收尾状态(
+                    战场动作收尾入口.玩家动作完成,
+                    战场动作收尾阶段.等待离场表现,
+                    施术者.记录号,
+                    null,
+                    [],
+                    -1,
+                    null,
+                    false,
+                    false,
+                    false)
+                {
+                    生命周期ID = 0,
+                },
+                离场表现屏障 = new 战场离场表现屏障状态(
+                    new 战场离场表现屏障引用(
+                        0,
+                        战场离场表现屏障阶段.首次S后离场确认,
+                        1),
+                    0,
+                    [new 战场离场表现事件切片状态(目标.记录号, 0, 退场事件)]),
+            },
+        };
+    }
+
+    private static 游戏状态 建立v18特殊动作尾状态(只读模组包 模组)
+    {
+        var 当前 = 建立野球拳测试战场(模组);
+        return 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 18 },
+            战场 = 当前.战场 with
+            {
+                下一动作生命周期序号 = 1,
+                动作收尾 = new 战场动作收尾状态(
+                    战场动作收尾入口.特殊包装四零六五D九,
+                    战场动作收尾阶段.首次S事件扫描,
+                    60,
+                    null,
+                    [],
+                    -1,
+                    null,
+                    false,
+                    false,
+                    false)
+                {
+                    生命周期ID = 0,
+                },
+            },
         };
     }
 

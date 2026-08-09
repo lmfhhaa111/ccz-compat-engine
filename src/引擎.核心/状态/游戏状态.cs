@@ -444,6 +444,12 @@ public sealed record 战场状态(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public 战场离场表现屏障状态? 离场表现屏障 { get; init; }
     /// <summary>
+    /// 招式72野球拳逐轮生产者的唯一可保存续执行状态。它保存原版同步栈中
+    /// 必须提升的游标和检查点，但不复制随机种子、概率表或概率表游标。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public 野球拳续执行状态? 野球拳续执行状态 { get; init; }
+    /// <summary>
     /// 原版当前战场对象首DWORD的人物号。0x400、0x401、0x402在明确
     /// 支持它们的EEX命令中都解析这同一个对象。
     /// </summary>
@@ -528,6 +534,30 @@ public sealed record 战场动作收尾状态(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? 自动区索引 { get; init; }
 }
+
+public enum 野球拳续执行点 : byte
+{
+    选择目标,
+    单场交锋,
+    目标后四零六五D九,
+    施术者后四零六五D九,
+}
+
+/// <summary>
+/// 0x449C0D原版栈局部在异步执行器中的正式可保存表示。静态招式ID 70由
+/// MOD表派生，不重复保存；交锋后的随机字段只记录全局消费序号检查点。
+/// </summary>
+public sealed record 野球拳续执行状态(
+    byte 内部招式号,
+    byte 施术者记录号,
+    byte 次数上限,
+    uint 循环游标,
+    byte 成功交锋数,
+    byte? 当前目标记录号,
+    byte 选择前全局当前记录号,
+    野球拳续执行点 续点,
+    long 交锋后随机检查点序号,
+    bool 外层总体结果已提交);
 
 public enum 战场离场表现屏障阶段
 {
