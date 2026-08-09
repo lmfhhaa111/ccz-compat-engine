@@ -362,8 +362,8 @@ public sealed record 战场状态(
     IReadOnlyList<命名整数状态> 临时全局值)
 {
     /// <summary>
-    /// 原版0x0044EEC5使用的回合阶段BYTE。0是我方首段，1是敌方段，2是
-    /// 下一回合我方段；它不能由当前阵营或显示字符串推断。
+    /// 原版0x0044EEC5使用的回合阶段BYTE。0=我方玩家段、1=友军自动段、
+    /// 2=敌军自动段；它不能由当前阵营或显示字符串推断。
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public byte 原版回合阶段 { get; init; }

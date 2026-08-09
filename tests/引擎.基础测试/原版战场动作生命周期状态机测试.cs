@@ -110,6 +110,7 @@ public sealed class 原版战场动作生命周期状态机测试
             随机数 = 状态.随机数 with
             {
                 当前使用方 = 战场阵营.敌军,
+                概率来源阶段 = 1,
                 当前回合概率表 = Enumerable.Repeat(99, 200).ToArray(),
             },
             战场 = 状态.战场 with
