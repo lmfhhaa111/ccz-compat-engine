@@ -117,7 +117,12 @@ public sealed class 原版战场动作生命周期状态机测试
                 当前阵营 = 战场阵营.敌军,
                 单位 = 单位,
                 原版地图占用表 = 建立正式占用表(模组, 状态.战场.地图号, 单位),
-                敌方行动调度 = new 敌方行动调度状态(true, 0, false),
+                敌方行动调度 = new 敌方行动调度状态(
+                    true,
+                    0,
+                    false,
+                    0,
+                    原版自动记录区规则.普通敌方自动区参数),
             },
         };
 
@@ -399,7 +404,7 @@ public sealed class 原版战场动作生命周期状态机测试
 
         Assert.True(读取.成功, 读取.错误?.说明);
         Assert.NotNull(读取.状态);
-        Assert.Equal(14, 读取.状态!.身份与版本.存档格式次版本);
+        Assert.Equal(新游戏状态工厂.存档格式次版本, 读取.状态!.身份与版本.存档格式次版本);
         Assert.Null(读取.状态.战场.旧版动作后触发);
         Assert.Null(读取.状态.战场.动作收尾);
 
@@ -444,7 +449,7 @@ public sealed class 原版战场动作生命周期状态机测试
                 new DateTimeOffset(2026, 8, 8, 17, 0, 0, TimeSpan.Zero),
                 Guid.Parse("ee444444-4444-4444-4444-444444444444"));
             var 新头 = 新引擎存档读取器.读取头部(写出.文件路径);
-            Assert.Equal(14, 新头.格式次版本);
+            Assert.Equal(新游戏状态工厂.存档格式次版本, 新头.格式次版本);
             Assert.True(写出.文件字节数 > 旧状态字节.LongLength);
         }
         finally

@@ -485,9 +485,32 @@ public sealed record 敌方行动调度状态(
     bool 已生成,
     int 当前行动序号,
     bool 请求重排,
-    int 扫描遍次 = 0)
+    int 扫描遍次 = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    byte? 原版自动记录区参数 = null)
 {
-    public static 敌方行动调度状态 空 { get; } = new(false, 0, false);
+    public static 敌方行动调度状态 空 { get; } = new(false, 0, false, 0, null);
+}
+
+/// <summary>
+/// 原版敌方自动调度区的纯映射。状态只保存参数，不重复保存起止位置；
+/// 当前已确认的普通敌方自动区参数1对应记录号[35,115)。
+/// </summary>
+public static class 原版自动记录区规则
+{
+    public const byte 普通敌方自动区参数 = 1;
+    public const int 行动序号终止哨兵 = 115;
+    public const int 正常行动序号最大值 = 行动序号终止哨兵 - 1;
+
+    public static (int 起点, int 终点) 取得范围(byte 参数) =>
+        参数 switch
+        {
+            普通敌方自动区参数 => (35, 115),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(参数),
+                参数,
+                "当前只支持原版普通敌方自动区参数1。"),
+        };
 }
 
 public enum 普通攻击表现类别
