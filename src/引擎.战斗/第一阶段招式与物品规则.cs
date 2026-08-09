@@ -18,7 +18,9 @@ public sealed record 第一阶段招式结算(
     队伍与人物状态 队伍与人物,
     int? 新天气序号 = null,
     IReadOnlyList<战斗目标效果动画状态>? 目标后续动画 = null,
-    坐标? 表现中心坐标 = null);
+    坐标? 表现中心坐标 = null,
+    int? 施术者记录号加零C = null,
+    int? 施术者记录号加零D = null);
 
 public sealed record 第一阶段物品结算(
     int 物品号,
@@ -174,6 +176,98 @@ public sealed class 第一阶段招式与物品规则
 
     public bool 招式进入额外移动(int 招式号) =>
         取得招式补充(招式号).执行分派 == 31;
+
+    public bool 是野球拳逐目标招式(int 招式号) =>
+        取得招式补充(招式号).执行分派 == 34;
+
+    internal int 验证野球拳总体入口(
+        游戏状态 状态,
+        int 施术者记录号,
+        int 招式号)
+    {
+        if (!是野球拳逐目标招式(招式号))
+        {
+            throw new InvalidOperationException($"招式{招式号}不是野球拳逐目标分派。");
+        }
+        var 单位 = 人物共享SP规则.投影到战场(状态.队伍与人物, 状态.战场.单位);
+        var 施法者 = 单位.FirstOrDefault(项 => 项.记录号 == 施术者记录号 && 项.参与战场)
+            ?? throw new InvalidOperationException("野球拳施术者已经不在场。");
+        if (((施法者.临时状态.FirstOrDefault(项 => 项.名称 == "异常状态位")?.值 ?? 0) & 0x04) != 0)
+        {
+            throw new InvalidOperationException("施法者处于禁咒状态，不能使用招式。");
+        }
+        if (!招式天气允许(状态, 招式号)
+            || !取得战场可用招式(施法者, 单位).Contains(招式号))
+        {
+            throw new InvalidOperationException("野球拳当前不可用或尚未学会。");
+        }
+        var 招式 = 取得招式(招式号);
+        if (施法者.MP < 招式.MP消耗)
+        {
+            throw new InvalidOperationException($"{招式.名称}需要{招式.MP消耗}MP。");
+        }
+        return 计算实际MP消耗(施法者, 招式.MP消耗);
+    }
+
+    internal void 验证野球拳逐轮目标(
+        游戏状态 状态,
+        int 施术者记录号,
+        int 目标记录号)
+    {
+        var 施法者 = 状态.战场.单位.FirstOrDefault(项 =>
+            项.记录号 == 施术者记录号 && 项.参与战场)
+            ?? throw new InvalidOperationException("野球拳施术者已经不在场。");
+        var 目标 = 状态.战场.单位.FirstOrDefault(项 =>
+            项.记录号 == 目标记录号 && 项.参与战场)
+            ?? throw new InvalidOperationException("野球拳当前目标已经不在场。");
+        if (战场阵营关系.同一方(施法者.阵营, 目标.阵营)
+            || !new 第一阶段敌方行动选择(模组, 地图).在普通攻击范围(
+                施法者,
+                施法者.坐标,
+                目标.坐标))
+        {
+            throw new InvalidOperationException("野球拳当前目标不是范围内的敌对目标。");
+        }
+    }
+
+    internal 第一阶段招式结算 提交野球拳总体结果(
+        游戏状态 状态,
+        int 施术者记录号,
+        int 招式号,
+        IReadOnlyList<int> 目标记录号)
+    {
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        var 单位 = 人物共享SP规则.投影到战场(状态.队伍与人物, 状态.战场.单位);
+        var 施法位置 = Array.FindIndex(单位, 项 => 项.记录号 == 施术者记录号);
+        if (施法位置 < 0)
+        {
+            throw new InvalidOperationException("野球拳总体结果缺少施术者战场记录。");
+        }
+        var 施法者 = 单位[施法位置];
+        var 实际MP消耗 = 计算实际MP消耗(施法者, 取得招式(招式号).MP消耗);
+        var 施放前MP = 施法者.MP;
+        var 施放后 = 施法者 with { MP = Math.Max(0, 施法者.MP - 实际MP消耗) };
+        单位[施法位置] = 第一阶段行动效果规则.增加SP(
+            施放后,
+            计算招式净MP下降SP输入(施放前MP, 施放后.MP),
+            SP获取加倍(施放后),
+            读取全局整数变量(状态, 4087),
+            读取全局整数变量(状态, 4059));
+        同步投影SP写入(ref 人物, 单位, 施法位置);
+        return new 第一阶段招式结算(
+            招式号,
+            实际MP消耗,
+            [],
+            [],
+            [],
+            [],
+            单位,
+            状态.随机数,
+            状态.背包和金钱,
+            状态.队伍与人物 with { 人物 = 人物 },
+            施术者记录号加零C: 施术者记录号,
+            施术者记录号加零D: 施术者记录号);
+    }
 
     public int 取得招式MP消耗(int 招式号) =>
         取得招式(招式号).MP消耗;
@@ -646,25 +740,8 @@ public sealed class 第一阶段招式与物品规则
                     break;
                 }
                 case 34:
-                {
-                    var 次数 = 2 + 随机.小于(3);
-                    var 当前 = 目标;
-                    for (var 轮 = 0; 轮 < 次数 && 当前.参与战场; 轮 += 1)
-                    {
-                        var 规则 = 普通物理.计算(
-                            施法者,
-                            当前,
-                            随机,
-                            全部单位: 单位,
-                            目标人物: 当前版本特殊效果规则.取得人物运行状态(状态, 当前),
-                            敌军援军互相攻击值: 状态.全局剧情.敌军援军互相攻击值,
-                            战场能力环境: 建立战场能力环境(状态, 施法者, 单位));
-                        本次伤害 += 规则.最终伤害;
-                        当前 = 扣除HP并记录受击(状态, 当前, 规则.最终伤害);
-                    }
-                    单位[位置] = 当前;
-                    break;
-                }
+                    throw new InvalidOperationException(
+                        "野球拳逐目标分派必须由战斗控制器的可保存续执行生产者执行。");
                 default:
                     throw new InvalidDataException($"不认识招式{招式号}的执行分派{补充.执行分派}。");
                 }
