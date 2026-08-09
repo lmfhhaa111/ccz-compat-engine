@@ -7,7 +7,7 @@ namespace 引擎.核心.状态;
 public static class 新游戏状态工厂
 {
     public const int 存档格式主版本 = 1;
-    public const int 存档格式次版本 = 17;
+    public const int 存档格式次版本 = 18;
     public const int 布尔变量数 = 2048;
     public const int 局部布尔变量数 = 256;
     public const int 局部整数变量数 = 320;

@@ -1939,6 +1939,13 @@ public sealed class 第一阶段战斗控制器
             throw new InvalidOperationException("上一项战场动作收尾还没有完成。");
         }
 
+        var 生命周期ID = 状态.战场.下一动作生命周期序号;
+        if (生命周期ID < 0 || 生命周期ID >= long.MaxValue - 1)
+        {
+            throw new InvalidOperationException(
+                $"动作生命周期序号{生命周期ID}不能继续分配。");
+        }
+
         var 协同 = 协同参加记录号.ToArray();
         return 状态 with
         {
@@ -1946,6 +1953,7 @@ public sealed class 第一阶段战斗控制器
             {
                 事件扫描中 = false,
                 事件扫描下一段 = 1,
+                下一动作生命周期序号 = 生命周期ID + 1,
                 动作收尾 = new 战场动作收尾状态(
                     入口,
                     战场动作收尾阶段.首次S事件扫描,
@@ -1959,6 +1967,7 @@ public sealed class 第一阶段战斗控制器
                     false)
                 {
                     自动区索引 = 自动区索引,
+                    生命周期ID = 生命周期ID,
                 },
             },
         };

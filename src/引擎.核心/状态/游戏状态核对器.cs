@@ -66,6 +66,18 @@ public static class 游戏状态核对器
                 天气类别.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        if (状态.战场.动作收尾?.阶段 == 战场动作收尾阶段.等待离场表现)
+        {
+            var 屏障 = 状态.战场.离场表现屏障;
+            要求(
+                屏障 is not null
+                    && 屏障.引用 is not null
+                    && 屏障.事件切片 is { Count: > 0 },
+                "战场.离场表现屏障",
+                "等待离场表现时必须有BarrierRef和非空不可变事件切片",
+                屏障?.ToString() ?? "null");
+        }
+
         // 剧本等待、R人物移动、单挑回合、玩家动作选择、敌方两人之间
         // 和战中事件等待都已经是游戏核心状态的一部分。存档必须原样保存它们，
         // 不能因为旧版本只会保存“完全空闲”状态而拒绝这些正式恢复点。
@@ -489,6 +501,14 @@ public static class 游戏状态核对器
             }
         }
 
+        要求(
+            状态.战场.下一动作生命周期序号 >= 0
+                && 状态.战场.下一动作生命周期序号 < long.MaxValue,
+            "战场.下一动作生命周期序号",
+            "大于等于0且小于long.MaxValue",
+            状态.战场.下一动作生命周期序号.ToString(
+                System.Globalization.CultureInfo.InvariantCulture));
+
         if (!状态.战场.进行中)
         {
             要求范围("战场.天气", 状态.战场.天气, 0, 0);
@@ -517,6 +537,11 @@ public static class 游戏状态核对器
                 "战场.动作收尾",
                 "战场结束时没有未完成的动作收尾",
                 状态.战场.动作收尾?.ToString() ?? "null");
+            要求(
+                状态.战场.离场表现屏障 is null,
+                "战场.离场表现屏障",
+                "战场结束时为空",
+                状态.战场.离场表现屏障?.ToString() ?? "null");
             要求(
                 状态.战场.总循环继续点 is null,
                 "战场.总循环继续点",
@@ -567,6 +592,12 @@ public static class 游戏状态核对器
 
         if (状态.战场.动作收尾 is { } 动作收尾)
         {
+            要求(
+                动作收尾.生命周期ID >= 0
+                    && 动作收尾.生命周期ID < 状态.战场.下一动作生命周期序号,
+                "战场.动作收尾.生命周期ID",
+                "大于等于0且小于下一动作生命周期序号",
+                $"{动作收尾.生命周期ID}/{状态.战场.下一动作生命周期序号}");
             要求(
                 Enum.IsDefined(动作收尾.入口),
                 "战场.动作收尾.入口",
@@ -665,6 +696,95 @@ public static class 游戏状态核对器
                 "战场.事件扫描",
                 "没有动作收尾时不允许存在孤立S扫描",
                 $"{状态.战场.事件扫描中}/{状态.战场.事件扫描下一段}");
+        }
+
+
+        if (状态.战场.离场表现屏障 is { } 屏障)
+        {
+            var 引用 = 屏障.引用 ?? throw new 游戏状态核对异常(
+                "战场.离场表现屏障.引用",
+                "非空BarrierRef",
+                "null");
+            var 事件切片 = 屏障.事件切片 ?? throw new 游戏状态核对异常(
+                "战场.离场表现屏障.事件切片",
+                "非空不可变事件切片",
+                "null");
+            要求(
+                Enum.IsDefined(引用.阶段),
+                "战场.离场表现屏障.引用.阶段",
+                "首次S后离场确认",
+                ((int)引用.阶段).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            要求(
+                引用.确认代次 == 1,
+                "战场.离场表现屏障.引用.确认代次",
+                "1",
+                引用.确认代次.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            要求(
+                屏障.首次S完成令牌 >= 0,
+                "战场.离场表现屏障.首次S完成令牌",
+                "大于等于0",
+                屏障.首次S完成令牌.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            要求(
+                状态.战场.动作收尾 is { } 屏障收尾
+                    && 屏障收尾.阶段 == 战场动作收尾阶段.等待离场表现
+                    && 屏障收尾.生命周期ID == 引用.生命周期ID,
+                "战场.离场表现屏障.引用",
+                "匹配当前等待离场表现动作的生命周期ID",
+                引用.ToString());
+            要求(
+                事件切片.Count > 0,
+                "战场.离场表现屏障.事件切片",
+                "至少一条",
+                事件切片.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var 切片身份 = new (int 来源记录号, int 本记录内事件序号)[事件切片.Count];
+            for (var i = 0; i < 事件切片.Count; i += 1)
+            {
+                var 项 = 事件切片[i] ?? throw new 游戏状态核对异常(
+                    $"战场.离场表现屏障.事件切片[{i}]",
+                    "非空切片项",
+                    "null");
+                var 事件 = 项.事件 ?? throw new 游戏状态核对异常(
+                    $"战场.离场表现屏障.事件切片[{i}].事件",
+                    "非空退场事件",
+                    "null");
+                要求(
+                    事件.类型 == 战斗表现事件类型.退场,
+                    $"战场.离场表现屏障.事件切片[{i}].事件.类型",
+                    战斗表现事件类型.退场.ToString(),
+                    事件.类型.ToString());
+                要求(
+                    事件.目标 is not null && 事件.目标.记录号 == 项.来源记录号,
+                    $"战场.离场表现屏障.事件切片[{i}].事件.目标.记录号",
+                    $"等于来源记录号{项.来源记录号}",
+                    事件.目标?.记录号.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        ?? "null");
+                要求(
+                    事件.目标结算后 is not null
+                        && 事件.目标结算后.记录号 == 项.来源记录号,
+                    $"战场.离场表现屏障.事件切片[{i}].事件.目标结算后.记录号",
+                    $"等于来源记录号{项.来源记录号}",
+                    事件.目标结算后?.记录号.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture) ?? "null");
+                切片身份[i] = (项.来源记录号, 项.本记录内事件序号);
+            }
+            要求(
+                切片身份.All(项 => 项.来源记录号 is >= 0 and <= 114
+                    && 项.本记录内事件序号 >= 0),
+                "战场.离场表现屏障.事件切片.身份",
+                "来源记录号0至114且记录内序号大于等于0",
+                string.Join(',', 切片身份));
+            要求(
+                切片身份.Distinct().Count() == 切片身份.Length,
+                "战场.离场表现屏障.事件切片.身份",
+                "全部唯一",
+                string.Join(',', 切片身份));
+            要求(
+                切片身份.SequenceEqual(
+                    切片身份.OrderBy(项 => 项.来源记录号)
+                        .ThenBy(项 => 项.本记录内事件序号)),
+                "战场.离场表现屏障.事件切片.顺序",
+                "记录号升序且同记录内按原产生顺序",
+                string.Join(',', 切片身份));
         }
 
         要求(

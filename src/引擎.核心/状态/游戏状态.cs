@@ -430,6 +430,20 @@ public sealed record 战场状态(
     /// </summary>
     public IReadOnlyList<雷具爆炸表现状态> 雷具表现事件 { get; init; } = [];
     /// <summary>
+    /// 完整动作生命周期的下一个单调序号。正式生产者先把当前值写入动作收尾，
+    /// 再把本字段加一；存档恢复不得重新分配。序号跨战斗保留，战斗实例ID只作
+    /// 额外命名空间，不能代替这项恰好一次门禁。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long 下一动作生命周期序号 { get; init; }
+    /// <summary>
+    /// 首次S后的批量零HP确认已经完成规则写回、但离场表现切片尚未显式消费时
+    /// 的战场级屏障槽。ABC18-01只冻结可保存结构；正式创建和强阻断分别由后续
+    /// 串行切片接入，不能从表现队列Count反推本状态。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public 战场离场表现屏障状态? 离场表现屏障 { get; init; }
+    /// <summary>
     /// 原版当前战场对象首DWORD的人物号。0x400、0x401、0x402在明确
     /// 支持它们的EEX命令中都解析这同一个对象。
     /// </summary>
@@ -501,12 +515,51 @@ public sealed record 战场动作收尾状态(
     bool 后续调度已完成)
 {
     /// <summary>
+    /// 本完整动作由正式生产者分配的单调身份。1.17动作尾迁移固定使用0，
+    /// 后续新动作从战场的下一序号继续，恢复时不得重新生产。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long 生命周期ID { get; init; }
+
+    /// <summary>
     /// 自动动作所属外层区索引。0对应[0,35)，1对应[35,115)；非自动
     /// 动作必须为空。范围只由索引派生，收尾不重复保存起点或终点。
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? 自动区索引 { get; init; }
 }
+
+public enum 战场离场表现屏障阶段
+{
+    首次S后离场确认,
+}
+
+/// <summary>
+/// 屏障身份完全由动作生命周期域拥有，不另造GUID，也不使用表现队列位置。
+/// </summary>
+public sealed record 战场离场表现屏障引用(
+    long 生命周期ID,
+    战场离场表现屏障阶段 阶段,
+    int 确认代次);
+
+/// <summary>
+/// 一条离场表现及其在批量确认内的稳定来源身份。全局顺序只能是记录号升序，
+/// 再按同一记录内的原产生顺序排列。它与屏障的生命周期ID、首次S完成令牌和
+/// 确认代次共同组成事件的完整持久身份。
+/// </summary>
+public sealed record 战场离场表现事件切片状态(
+    int 来源记录号,
+    int 本记录内事件序号,
+    战斗表现事件状态 事件);
+
+/// <summary>
+/// 从规则写回以后保存的完整不可变新事件切片。恢复只能消费这里已有的事件，
+/// 不得重跑0x43BC2A扫描，也不得用调用前后的表现队列数量重新截取。
+/// </summary>
+public sealed record 战场离场表现屏障状态(
+    战场离场表现屏障引用 引用,
+    long 首次S完成令牌,
+    IReadOnlyList<战场离场表现事件切片状态> 事件切片);
 
 public sealed record 敌方行动调度状态(
     bool 已生成,
