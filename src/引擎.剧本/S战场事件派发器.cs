@@ -232,6 +232,190 @@ public sealed class S战场事件派发器
         推进动作收尾(状态).剧本结果;
 
     /// <summary>
+    /// 普通首回合的S扫描可能在没有动作收尾的情况下确定胜负。
+    /// 扫描游标归一且阶段S标记已经清除后，沿用同一条胜负、功勋、战后
+    /// 场景和R请求链，不能让协调器把终局误留在进行中状态。
+    /// </summary>
+    public 剧本推进结果 完成无动作回合阶段S终局(
+        游戏状态 状态,
+        剧本输入? 输入 = null)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        if (!状态.战场.进行中
+            || 状态.战场.战场回合阶段S is not null
+            || 状态.战场.动作收尾 is not null
+            || 状态.战场.事件扫描中
+            || 状态.战场.事件扫描下一段 != 1
+            || 状态.战场.结果 == 战斗结果.未结束)
+        {
+            throw new InvalidOperationException(
+                "当前不是已经完成S扫描的无动作终局边界。");
+        }
+
+        var 终局续播 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                战场回合阶段S = new 战场回合阶段S状态(战场回合阶段S阶段.终局续播),
+            },
+        };
+        return 继续无动作回合阶段S终局(终局续播, 输入);
+    }
+
+    /// <summary>
+    /// 继续已经进入战后场景的无动作终局。战后文字、选择和延时等待都
+    /// 必须保留终局续播标记，直到既有胜负链建立R请求或清理战场。
+    /// </summary>
+    public 剧本推进结果 继续无动作回合阶段S终局(
+        游戏状态 状态,
+        剧本输入? 输入 = null)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        if (!状态.战场.进行中
+            || 状态.战场.战场回合阶段S?.阶段 != 战场回合阶段S阶段.终局续播
+            || 状态.战场.动作收尾 is not null
+            || 状态.战场.事件扫描中
+            || 状态.战场.事件扫描下一段 != 1
+            || 状态.战场.结果 == 战斗结果.未结束)
+        {
+            throw new InvalidOperationException(
+                "当前不是正在继续的无动作回合阶段S终局。");
+        }
+
+        var 结果 = 推进胜负与奖励(状态, 输入);
+        return 结果.类型 == 剧本推进结果类型.请求切换剧本
+            || !结果.状态.战场.进行中
+            ? 结果 with
+            {
+                状态 = 结果.状态 with
+                {
+                    战场 = 结果.状态.战场 with { 战场回合阶段S = null },
+                },
+            }
+            : 结果;
+    }
+
+    /// <summary>
+    /// 推进普通回合phase0前置的独立S事件扫描。它不创建动作收尾，也不
+    /// 伪造动作人物触发快照；阶段进度由战场回合阶段S状态和原有事件游标
+    /// 共同保存，等待、错误和剧本切换原样返回给上层协调器。
+    /// </summary>
+    public 剧本推进结果 推进回合阶段S(
+        游戏状态 状态,
+        剧本输入? 输入 = null)
+    {
+        ArgumentNullException.ThrowIfNull(状态);
+        if (!状态.战场.进行中
+            || 状态.剧本解释器.类别 != 剧本类别.S战场
+            || 状态.剧本解释器.场景号 is not (1 or 2))
+        {
+            throw new InvalidOperationException("当前不是S战场回合阶段S边界。");
+        }
+        if (状态.战场.原版回合阶段 != 0)
+        {
+            throw new InvalidOperationException("回合阶段S只允许在原版回合阶段0执行。");
+        }
+        if (状态.战场.动作收尾 is not null)
+        {
+            throw new InvalidOperationException("回合阶段S不能借用动作收尾状态。");
+        }
+        if (状态.战场.战场回合阶段S is null)
+        {
+            throw new InvalidOperationException("当前没有待推进的回合阶段S状态。");
+        }
+
+        switch (状态.战场.战场回合阶段S.阶段)
+        {
+            case 战场回合阶段S阶段.待扫描:
+                if (状态.战场.事件扫描中
+                    || 状态.战场.事件扫描下一段 != 1)
+                {
+                    throw new InvalidOperationException(
+                        "回合阶段S待扫描状态要求事件扫描关闭且游标为1。");
+                }
+                if (状态.剧本解释器.正在执行
+                    || 状态.剧本解释器.等待类型 != 剧本等待类型.无)
+                {
+                    throw new InvalidOperationException(
+                        "回合阶段S待扫描状态要求EEX未执行且没有等待。");
+                }
+                if (输入 is not null)
+                {
+                    throw new InvalidOperationException("尚未开始的回合阶段S不能消费剧本输入。");
+                }
+
+                状态 = 状态 with
+                {
+                    战场 = 状态.战场 with
+                    {
+                        事件扫描中 = true,
+                        事件扫描下一段 = 1,
+                        战场回合阶段S = new 战场回合阶段S状态(战场回合阶段S阶段.扫描中),
+                    },
+                    剧本解释器 = 状态.剧本解释器 with
+                    {
+                        触发来源 = "战场回合阶段S",
+                    },
+                };
+                break;
+
+            case 战场回合阶段S阶段.扫描中:
+                if (!状态.战场.事件扫描中
+                    || 状态.战场.事件扫描下一段 < 1)
+                {
+                    throw new InvalidOperationException(
+                        "回合阶段S扫描中状态要求事件扫描开启且游标至少为1。");
+                }
+                if (状态.剧本解释器.等待类型 != 剧本等待类型.无
+                    && !状态.剧本解释器.正在执行)
+                {
+                    throw new InvalidOperationException(
+                        "回合阶段S的EEX等待必须保留正在执行状态。");
+                }
+                break;
+
+            case 战场回合阶段S阶段.终局续播:
+                throw new InvalidOperationException(
+                    "终局续播必须由协调器继续既有胜负与奖励链，不能按事件扫描推进。");
+
+            default:
+                throw new InvalidOperationException(
+                    $"未知回合阶段S状态：{状态.战场.战场回合阶段S.阶段}。");
+        }
+
+        var 结果 = 推进扫描核心(
+            状态,
+            输入,
+            清除回合阶段S状态);
+        return 结果.类型 == 剧本推进结果类型.请求切换剧本
+            ? 结果 with
+            {
+                状态 = 清除回合阶段S状态(结果.状态),
+            }
+            : 结果;
+    }
+
+    private static 游戏状态 清除回合阶段S状态(游戏状态 状态)
+    {
+        var 阶段 = string.Equals(
+            状态.战场.阶段,
+            "等待回合阶段S",
+            StringComparison.Ordinal)
+            ? "阶段S扫描完成"
+            : 状态.战场.阶段;
+        return 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                事件扫描中 = false,
+                事件扫描下一段 = 1,
+                战场回合阶段S = null,
+                阶段 = 阶段,
+            },
+        };
+    }
+
+    /// <summary>
     /// 0x4065D9的协议已经可序列化，但当前没有确认过的生产调用点。
     /// 在研究组交付生产者映射前，正式代码明确拒绝伪造该入口。
     /// </summary>
@@ -280,6 +464,19 @@ public sealed class S战场事件派发器
     }
 
     private 剧本推进结果 推进扫描(游戏状态 初始状态, 剧本输入? 输入)
+    {
+        var 状态 = 初始状态;
+        var 结果 = 推进扫描核心(
+            状态,
+            输入,
+            扫描完成 => 战场动作收尾器.完成一次S事件扫描(扫描完成));
+        return 结果;
+    }
+
+    private 剧本推进结果 推进扫描核心(
+        游戏状态 初始状态,
+        剧本输入? 输入,
+        Func<游戏状态, 游戏状态> 完成扫描)
     {
         var 状态 = 初始状态;
         var 全部跟踪 = new List<剧本跟踪项>();
@@ -345,7 +542,7 @@ public sealed class S战场事件派发器
             }
         }
 
-        状态 = 战场动作收尾器.完成一次S事件扫描(状态);
+        状态 = 完成扫描(状态);
         return new 剧本推进结果(
             状态,
             剧本推进结果类型.场景结束,

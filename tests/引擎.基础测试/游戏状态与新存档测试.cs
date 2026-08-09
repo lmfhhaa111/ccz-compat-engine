@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
@@ -13,6 +16,11 @@ public sealed class 游戏状态与新存档测试
 {
     private static readonly Guid 固定本局ID = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid 固定存档ID = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly JsonSerializerOptions 旧JSON选项 = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        WriteIndented = true,
+    };
     private static readonly DateTimeOffset 固定时间 =
         new(2026, 7, 27, 12, 0, 0, TimeSpan.Zero);
 
@@ -320,6 +328,110 @@ public sealed class 游戏状态与新存档测试
             Assert.StartsWith(快照树协议.自动快照原因前缀, 节点.存档.头!.保存原因, StringComparison.Ordinal);
         });
         Assert.Equal(Enumerable.Range(0, 树.节点.Count), 树.节点.Select(节点 => 节点.深度));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void v14进行中战斗缺少阶段S信息时明确拒绝迁移()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 14 },
+            剧本解释器 = 当前.剧本解释器 with
+            {
+                类别 = 剧本类别.S战场,
+                剧本文件 = "S_00.EEX",
+                场景号 = 1,
+            },
+            战场 = 当前.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("55555555-5555-5555-5555-555555555555"),
+                回合 = 1,
+                阶段 = "等待玩家选择",
+                单位 = [建立迁移测试单位(0, 0, null)],
+                原版回合阶段 = 0,
+                战场回合阶段S = null,
+                事件扫描中 = false,
+                事件扫描下一段 = 1,
+                动作收尾 = null,
+            },
+        };
+        var 目录 = 新测试目录();
+        try
+        {
+            Directory.CreateDirectory(目录);
+            var 路径 = Path.Combine(目录, $"v14进行中{新引擎存档协议.扩展名}");
+            File.WriteAllBytes(路径, 组成测试存档(旧状态));
+
+            var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
+
+            Assert.False(读取.成功);
+            Assert.Contains("无法从阶段文字", 读取.错误?.说明 ?? "");
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void v14战斗外旧JSON删除阶段S字段后仍能按旧摘要接管()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 当前 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 旧状态 = 当前 with
+        {
+            身份与版本 = 当前.身份与版本 with { 存档格式次版本 = 14 },
+            战场 = 当前.战场 with
+            {
+                // 先在原始JSON中放入新字段，再按真实v14载荷删除，确保本测试
+                // 不是用当前模型默认值伪造旧字节。
+                原版回合阶段 = 2,
+                战场回合阶段S = new 战场回合阶段S状态(战场回合阶段S阶段.待扫描),
+            },
+        };
+        var 带新字段 = 模组包Json.序列化(旧状态);
+        var 根 = JsonNode.Parse(带新字段)?.AsObject()
+            ?? throw new InvalidDataException("无法解析v14测试状态JSON。");
+        var 战场 = 根["战场"]?.AsObject()
+            ?? throw new InvalidDataException("v14测试状态缺少战场节点。");
+        Assert.True(战场.Remove("原版回合阶段"));
+        Assert.True(战场.Remove("战场回合阶段S"));
+        var 旧字节 = Encoding.UTF8.GetBytes(
+            根.ToJsonString(旧JSON选项) + "\n");
+
+        var 目录 = 新测试目录();
+        try
+        {
+            Directory.CreateDirectory(目录);
+            var 路径 = Path.Combine(目录, $"v14战斗外删字段{新引擎存档协议.扩展名}");
+            File.WriteAllBytes(路径, 组成测试存档(旧状态, 旧字节));
+
+            var 读取 = 新引擎存档读取器.尝试读取(路径, 模组);
+
+            Assert.True(读取.成功, 读取.错误?.说明);
+            Assert.Equal(新游戏状态工厂.存档格式次版本, 读取.状态!.身份与版本.存档格式次版本);
+            Assert.Equal((byte)0, 读取.状态.战场.原版回合阶段);
+            Assert.Null(读取.状态.战场.战场回合阶段S);
+        }
+        finally
+        {
+            安全删除测试目录(目录);
+        }
     }
 
     [Fact]
@@ -839,10 +951,27 @@ public sealed class 游戏状态与新存档测试
         SHA256.HashData(数据.AsSpan(0, 正文长度)).CopyTo(数据.AsSpan(正文长度));
     }
 
-    private static byte[] 组成测试存档(游戏状态 状态)
+    private static byte[] 组成测试存档(
+        游戏状态 状态,
+        byte[]? 覆盖状态字节 = null)
     {
-        var 状态字节 = 模组包Json.序列化(状态);
-        var 状态摘要 = 游戏状态比较器.生成摘要(状态);
+        var 状态字节 = 覆盖状态字节 ?? 模组包Json.序列化(状态);
+        var 状态摘要 = 覆盖状态字节 is null
+            ? 游戏状态比较器.生成摘要(状态)
+            : new 游戏状态摘要(
+                Convert.ToHexStringLower(SHA256.HashData(状态字节)),
+                状态字节.LongLength,
+                状态.身份与版本.本局ID,
+                状态.身份与版本.状态代次,
+                状态.游戏时钟.累计兼容时间格,
+                状态.剧本解释器.剧本文件,
+                状态.剧本解释器.场景号,
+                状态.剧本解释器.段号,
+                状态.剧本解释器.当前命令全局序号,
+                状态.R剧情场景.自由R取得控制权,
+                状态.战场.进行中,
+                状态.战场.回合,
+                状态.战场.当前选择记录号);
         var 头 = new 新引擎存档头(
             新引擎存档协议.协议,
             状态.身份与版本.存档格式主版本,

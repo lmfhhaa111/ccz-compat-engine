@@ -362,6 +362,20 @@ public sealed record 战场状态(
     IReadOnlyList<命名整数状态> 临时全局值)
 {
     /// <summary>
+    /// 原版0x0044EEC5使用的回合阶段BYTE。0是我方首段，1是敌方段，2是
+    /// 下一回合我方段；它不能由当前阵营或显示字符串推断。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public byte 原版回合阶段 { get; init; }
+
+    /// <summary>
+    /// 普通回合阶段0在首次阶段效果前的S事件扫描进度。动作收尾扫描使用
+    /// <see cref="动作收尾"/>，不能把两条可保存规则链混为一条。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public 战场回合阶段S状态? 战场回合阶段S { get; init; }
+
+    /// <summary>
     /// 原版0x0043BB06实现化以前的部署暂存表。0x46写槽16至35，
     /// 0x47写槽35至114，因此槽35由后执行的敌军命令覆盖；0x4B写槽0至15。
     /// 暂存记录不是正式战场单位，也不得提前写地图占用表。
@@ -412,6 +426,15 @@ public sealed record 战场状态(
     /// 支持它们的EEX命令中都解析这同一个对象。
     /// </summary>
     public int? 原版当前战场对象人物号 { get; init; }
+}
+
+public sealed record 战场回合阶段S状态(战场回合阶段S阶段 阶段);
+
+public enum 战场回合阶段S阶段
+{
+    待扫描,
+    扫描中,
+    终局续播,
 }
 
 public sealed record 战场动作后触发状态(
