@@ -26,6 +26,25 @@ public sealed class 游戏状态与新存档测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void state5只是读档宿主控制哨兵而不进入游戏状态序列化()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 状态JSON = Encoding.UTF8.GetString(模组包Json.序列化(状态));
+
+        Assert.DoesNotContain("state5", 状态JSON, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("正式读档接管后必须结束当前输入帧", 状态JSON, StringComparison.Ordinal);
+        var 回读 = 模组包Json.反序列化<游戏状态>(模组包Json.序列化(状态));
+        Assert.True(游戏状态比较器.比较(状态, 回读).完全一致);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 当前MOD包能建立完整的新游戏初始状态()
     {
         var 模组 = 打开真实模组包();

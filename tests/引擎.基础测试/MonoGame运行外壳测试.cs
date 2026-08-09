@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.Reflection;
+using System.Security.Cryptography;
+using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.剧本;
@@ -10,6 +14,329 @@ namespace 引擎.基础测试;
 
 public sealed class MonoGame运行外壳测试
 {
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 旧完整普通批次播放中正式读入新Barrier必须原子替换表现任务()
+    {
+        var (模组, _, 旧规则真相) = 建立正式离场屏障();
+        var 屏障 = Assert.IsType<战场离场表现屏障状态>(旧规则真相.战场.离场表现屏障);
+        var 新前缀事件 = 屏障.事件切片[0].事件 with
+        {
+            序号 = 998,
+            类型 = 战斗表现事件类型.战场动作,
+        };
+        var 新规则真相 = 旧规则真相 with
+        {
+            战场 = 旧规则真相.战场 with
+            {
+                回合 = 旧规则真相.战场.回合 + 1,
+                表现事件 = [新前缀事件, .. 旧规则真相.战场.表现事件],
+            },
+        };
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                新规则真相,
+                模组,
+                目录,
+                null,
+                "旧完整批次中原子读档",
+                "",
+                new DateTimeOffset(2026, 8, 10, 10, 4, 0, TimeSpan.Zero),
+                Guid.Parse("99999999-9999-9999-9999-999999999999"));
+            using var 宿主 = 建立完整表现正式回读宿主(模组, 旧规则真相);
+
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+
+            Assert.Equal(
+                模组包Json.序列化(新规则真相),
+                模组包Json.序列化(宿主.取得无画面宿主当前可保存规则状态()));
+            var 新批次 = 取得私有字段<战斗表现事件状态[]>(宿主, "战斗表现队列");
+            Assert.Single(新批次);
+            Assert.Equal(998, 新批次[0].序号);
+            Assert.Equal(
+                模组包Json.序列化(新规则真相),
+                模组包Json.序列化(取得私有字段<游戏状态>(宿主, "战斗表现最终状态")));
+
+            // 接管后完成入口持有的是新批次状态机和新最终状态。
+            // 它必须消费新前缀，而不能产出旧播放任务的规则真相。
+            var 新回调后 = 取得私有字段<战斗表现批次状态机>(
+                    宿主,
+                    "战斗表现批次状态机")
+                .完成(
+                    null,
+                    取得私有字段<游戏状态>(宿主, "战斗表现最终状态"))
+                .状态;
+            Assert.Equal(新规则真相.战场.回合, 新回调后.战场.回合);
+            Assert.NotNull(新回调后.战场.离场表现屏障);
+            Assert.DoesNotContain(新回调后.战场.表现事件, 事件 => 事件.序号 == 998);
+            Assert.NotEqual(
+                模组包Json.序列化(旧规则真相),
+                模组包Json.序列化(新回调后));
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Theory]
+    [Trait("类别", "真实模组")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void 旧完整雷具播放中读入新普通或双队列必须清除旧回写(bool 新档含雷具)
+    {
+        var (模组, _, 普通状态) = 建立正式离场屏障();
+        var 雷具 = 建立雷具表现(普通状态, 9101);
+        var 旧双队列 = 普通状态 with
+        {
+            战场 = 普通状态.战场 with { 雷具表现事件 = [雷具] },
+        };
+        var 新普通状态 = 普通状态 with
+        {
+            战场 = 普通状态.战场 with
+            {
+                回合 = 普通状态.战场.回合 + 1,
+                雷具表现事件 = 新档含雷具
+                    ? [建立雷具表现(普通状态, 9102)]
+                    : [],
+            },
+        };
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                新普通状态,
+                模组,
+                目录,
+                null,
+                "旧雷具任务原子替换",
+                "",
+                new DateTimeOffset(2026, 8, 10, 10, 5, 0, TimeSpan.Zero),
+                Guid.Parse("9aaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
+            using var 宿主 = 建立完整表现正式回读宿主(模组, 旧双队列);
+            var 旧状态机 = 取得私有字段<战斗表现批次状态机>(宿主, "战斗表现批次状态机");
+
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+
+            Assert.Equal(
+                模组包Json.序列化(新普通状态),
+                模组包Json.序列化(宿主.取得无画面宿主当前可保存规则状态()));
+            Assert.NotSame(旧状态机, 取得私有字段<战斗表现批次状态机>(
+                宿主,
+                "战斗表现批次状态机"));
+            if (新档含雷具)
+            {
+                Assert.Single(取得私有字段<雷具爆炸表现状态[]>(宿主, "雷具表现队列"));
+                Assert.Equal(
+                    模组包Json.序列化(新普通状态),
+                    模组包Json.序列化(取得私有字段<游戏状态>(宿主, "雷具表现最终状态")));
+                Assert.Empty(取得私有字段<战斗表现事件状态[]>(宿主, "战斗表现队列"));
+            }
+            else
+            {
+                Assert.Empty(取得私有字段<雷具爆炸表现状态[]>(宿主, "雷具表现队列"));
+                Assert.Null(取得私有字段值(宿主, "雷具表现最终状态"));
+                Assert.NotEmpty(取得私有字段<战斗表现事件状态[]>(宿主, "战斗表现队列"));
+            }
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 无画面正式读入双FIFO后每个宿主步只消费一个优先批次()
+    {
+        var (模组, _, 普通状态) = 建立正式离场屏障();
+        var 双队列 = 普通状态 with
+        {
+            战场 = 普通状态.战场 with
+            {
+                雷具表现事件 = [建立雷具表现(普通状态, 9201)],
+            },
+        };
+        var 当前 = 新游戏状态工厂.建立(
+            模组,
+            Guid.Parse("9bbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+            new DateTimeOffset(2026, 8, 10, 10, 6, 0, TimeSpan.Zero));
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                双队列,
+                模组,
+                目录,
+                null,
+                "无画面双FIFO读档优先级",
+                "",
+                new DateTimeOffset(2026, 8, 10, 10, 7, 0, TimeSpan.Zero),
+                Guid.Parse("9ccccccc-cccc-cccc-cccc-cccccccccccc"));
+            using var 宿主 = 兼容引擎游戏.建立无画面正式回读宿主(模组, 当前, out _);
+
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+            Assert.Equal(
+                模组包Json.序列化(双队列),
+                模组包Json.序列化(宿主.取得无画面宿主当前可保存规则状态()));
+
+            var 读档当帧 = 宿主.执行一次无画面宿主原子步();
+            Assert.False(读档当帧.本次消费表现批次);
+            var 雷具步 = 宿主.执行一次无画面宿主原子步();
+            var 雷具后 = Assert.IsType<游戏状态>(雷具步.步后可保存规则状态);
+            Assert.True(雷具步.本次消费表现批次);
+            Assert.Empty(雷具后.战场.雷具表现事件);
+            Assert.NotEmpty(雷具后.战场.表现事件);
+            Assert.NotNull(雷具后.战场.离场表现屏障);
+
+            var 普通步 = 宿主.执行一次无画面宿主原子步();
+            Assert.True(普通步.本次消费表现批次);
+            Assert.Null(普通步.步后可保存规则状态?.战场.离场表现屏障);
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 战中正式读档接管当帧不消费表现或改写规则状态()
+    {
+        var (模组, _, 待读回) = 建立正式离场屏障();
+        var 当前 = 新游戏状态工厂.建立(
+            模组,
+            Guid.Parse("95555555-5555-5555-5555-555555555555"),
+            new DateTimeOffset(2026, 8, 10, 10, 0, 0, TimeSpan.Zero));
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                待读回,
+                模组,
+                目录,
+                null,
+                "state5外层检查点正式读回",
+                "",
+                new DateTimeOffset(2026, 8, 10, 10, 1, 0, TimeSpan.Zero),
+                Guid.Parse("96666666-6666-6666-6666-666666666666"));
+            using var 宿主 = 兼容引擎游戏.建立无画面正式回读宿主(
+                模组,
+                当前,
+                out _);
+            var 期望 = 模组包Json.序列化(待读回);
+
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+
+            Assert.Equal(期望, 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态()));
+            var 当帧边界 = 宿主.执行一次无画面宿主原子步();
+            Assert.True(当帧边界.必须结束当前宿主批次);
+            Assert.False(当帧边界.本次消费表现批次);
+            Assert.Equal(期望, 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态()));
+
+            var 下一宿主步 = 宿主.执行一次无画面宿主原子步();
+            Assert.True(下一宿主步.本次消费表现批次);
+            Assert.True(下一宿主步.必须结束当前宿主批次);
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 战中正式读档取消容器损坏或核对失败都不替换旧规则状态()
+    {
+        var (模组, _, 当前) = 建立正式离场屏障();
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                当前,
+                模组,
+                目录,
+                null,
+                "正式读档失败不变性",
+                "",
+                new DateTimeOffset(2026, 8, 10, 10, 2, 0, TimeSpan.Zero),
+                Guid.Parse("97777777-7777-7777-7777-777777777777"));
+            var 损坏路径 = Path.Combine(目录, "损坏.cczsave");
+            var 损坏数据 = File.ReadAllBytes(写出.文件路径);
+            损坏数据[^33] ^= 0x01;
+            File.WriteAllBytes(损坏路径, 损坏数据);
+            var 核对失败路径 = Path.Combine(目录, "核对失败.cczsave");
+            var 核对失败状态 = 当前 with
+            {
+                随机数 = 当前.随机数 with { 我方表位置 = 104 },
+            };
+            File.WriteAllBytes(
+                核对失败路径,
+                组成未核对正式存档(核对失败状态));
+            var 规划失败状态 = 当前 with
+            {
+                战场 = 当前.战场 with
+                {
+                    表现事件 = [.. 当前.战场.表现事件, 当前.战场.表现事件[0]],
+                },
+            };
+            var 规划失败写出 = 新引擎存档写入器.保存(
+                规划失败状态,
+                模组,
+                目录,
+                null,
+                "Barrier队列候选规划失败",
+                "",
+                new DateTimeOffset(2026, 8, 10, 10, 8, 0, TimeSpan.Zero),
+                Guid.Parse("9ddddddd-dddd-dddd-dddd-dddddddddddd"));
+            using var 宿主 = 建立完整表现正式回读宿主(模组, 当前);
+            var 旧快照 = 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态());
+            var 旧状态机 = 取得私有字段<战斗表现批次状态机>(宿主, "战斗表现批次状态机");
+            var 旧最终状态 = 取得私有字段<游戏状态>(宿主, "战斗表现最终状态");
+            var 旧队列 = 模组包Json.序列化(
+                取得私有字段<战斗表现事件状态[]>(宿主, "战斗表现队列"));
+
+            Assert.False(调用正式读取存档(宿主, null));
+            Assert.Equal(旧快照, 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态()));
+            断言旧完整表现任务未变(宿主, 旧状态机, 旧最终状态, 旧队列);
+
+            Assert.False(调用正式读取存档(宿主, 损坏路径));
+            Assert.Equal(旧快照, 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态()));
+            断言旧完整表现任务未变(宿主, 旧状态机, 旧最终状态, 旧队列);
+
+            Assert.False(调用正式读取存档(宿主, 核对失败路径));
+            Assert.Equal(旧快照, 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态()));
+            断言旧完整表现任务未变(宿主, 旧状态机, 旧最终状态, 旧队列);
+
+            Assert.False(调用正式读取存档(宿主, 规划失败写出.文件路径));
+            Assert.Equal(旧快照, 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态()));
+            断言旧完整表现任务未变(宿主, 旧状态机, 旧最终状态, 旧队列);
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void M5双队列必须先消费雷具而普通Barrier协调次数保持零()
@@ -675,6 +1002,132 @@ public sealed class MonoGame运行外壳测试
         var 屏障状态 = 派发器.推进动作收尾(状态).状态;
         Assert.NotNull(屏障状态.战场.离场表现屏障);
         return (模组, 派发器, 屏障状态);
+    }
+
+    private static bool 调用正式读取存档(兼容引擎游戏 宿主, string? 路径)
+    {
+        var 方法 = typeof(兼容引擎游戏).GetMethod(
+            "读取存档",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("没有找到正式读取存档入口。");
+        try
+        {
+            return Assert.IsType<bool>(方法.Invoke(宿主, [路径]));
+        }
+        catch (TargetInvocationException 异常) when (异常.InnerException is not null)
+        {
+            throw 异常.InnerException;
+        }
+    }
+
+    private static 兼容引擎游戏 建立完整表现正式回读宿主(
+        只读模组包 模组,
+        游戏状态 状态)
+    {
+        var 宿主 = new 兼容引擎游戏(new 兼容引擎运行配置(
+            模组包目录: 模组.根目录,
+            战斗表现模式: 战斗表现模式.完整));
+        设置私有字段(宿主, "资源库", new 模组表现资源库(模组.根目录));
+        设置私有字段(
+            宿主,
+            "战斗常量",
+            模组.读取已核对Json<当前版本战斗常量>("数据/当前版本战斗常量.json"));
+        _ = 宿主.接管已有状态(状态);
+        return 宿主;
+    }
+
+    private static T 取得私有字段<T>(兼容引擎游戏 宿主, string 名称) where T : class =>
+        Assert.IsType<T>(取得私有字段值(宿主, 名称));
+
+    private static object? 取得私有字段值(兼容引擎游戏 宿主, string 名称) =>
+        typeof(兼容引擎游戏).GetField(
+            名称,
+            BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(宿主);
+
+    private static void 设置私有字段<T>(兼容引擎游戏 宿主, string 名称, T 值) where T : class
+    {
+        var 字段 = typeof(兼容引擎游戏).GetField(
+            名称,
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"没有找到宿主字段：{名称}");
+        字段.SetValue(宿主, 值);
+    }
+
+    private static void 断言旧完整表现任务未变(
+        兼容引擎游戏 宿主,
+        战斗表现批次状态机 旧状态机,
+        游戏状态 旧最终状态,
+        byte[] 旧队列)
+    {
+        Assert.Same(旧状态机, 取得私有字段<战斗表现批次状态机>(
+            宿主,
+            "战斗表现批次状态机"));
+        Assert.Same(旧最终状态, 取得私有字段<游戏状态>(宿主, "战斗表现最终状态"));
+        Assert.Equal(旧队列, 模组包Json.序列化(
+            取得私有字段<战斗表现事件状态[]>(宿主, "战斗表现队列")));
+    }
+
+    private static void 安全删除正式读档测试目录(string 目录)
+    {
+        var 完整路径 = Path.GetFullPath(目录);
+        var 临时根 = Path.GetFullPath(Path.GetTempPath());
+        if (Directory.Exists(完整路径)
+            && 完整路径.StartsWith(
+                $"{临时根}{Path.DirectorySeparatorChar}曹操传兼容引擎正式读档测试-",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            Directory.Delete(完整路径, recursive: true);
+        }
+    }
+
+    private static byte[] 组成未核对正式存档(游戏状态 状态)
+    {
+        var 状态字节 = 模组包Json.序列化(状态);
+        var 状态摘要 = 游戏状态比较器.生成摘要(状态);
+        var 头 = new 新引擎存档头(
+            新引擎存档协议.协议,
+            状态.身份与版本.存档格式主版本,
+            状态.身份与版本.存档格式次版本,
+            状态.身份与版本.引擎版本,
+            状态.身份与版本.MOD包摘要,
+            状态.身份与版本.原始文件清单摘要,
+            状态.身份与版本.兼容规则版本,
+            状态.身份与版本.本局ID,
+            Guid.Parse("98888888-8888-8888-8888-888888888888"),
+            null,
+            new DateTimeOffset(2026, 8, 10, 10, 3, 0, TimeSpan.Zero),
+            状态.游戏时钟.累计兼容时间格,
+            "核对失败正式读档测试",
+            "",
+            状态字节.LongLength,
+            状态摘要.状态SHA256,
+            状态摘要);
+        var 头字节 = 模组包Json.序列化(头);
+        using var 流 = new MemoryStream();
+        流.Write(新引擎存档协议.文件头);
+        Span<byte> 整数 = stackalloc byte[sizeof(long)];
+        BinaryPrimitives.WriteInt32LittleEndian(整数[..sizeof(int)], 头字节.Length);
+        流.Write(整数[..sizeof(int)]);
+        流.Write(头字节);
+        BinaryPrimitives.WriteInt64LittleEndian(整数, 状态字节.LongLength);
+        流.Write(整数);
+        流.Write(状态字节);
+        var 正文 = 流.ToArray();
+        流.Write(SHA256.HashData(正文));
+        return 流.ToArray();
+    }
+
+    private static 雷具爆炸表现状态 建立雷具表现(游戏状态 状态, long 序号)
+    {
+        var 中心 = 状态.战场.单位[0].坐标;
+        return new 雷具爆炸表现状态(
+            序号,
+            0,
+            中心,
+            [中心],
+            [],
+            0,
+            null);
     }
 
     private static 战场单位状态 建立单位(
