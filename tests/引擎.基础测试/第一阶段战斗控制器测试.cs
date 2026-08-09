@@ -8690,7 +8690,7 @@ public sealed class 第一阶段战斗控制器测试
         return 结果;
     }
 
-    private static 游戏状态 推进动作后事件(
+    internal static 游戏状态 推进动作后事件(
         S战场事件派发器 派发器,
         游戏状态 状态)
     {
@@ -10045,7 +10045,7 @@ public sealed class 第一阶段战斗控制器测试
         return (解释器.推进(直接场景), 初始随机序号);
     }
 
-    private static 游戏状态 进入S00Phase1玩家边界(
+    internal static 游戏状态 进入S00Phase1玩家边界(
         只读模组包 模组,
         游戏状态? 初始状态 = null)
     {
@@ -10085,7 +10085,7 @@ public sealed class 第一阶段战斗控制器测试
         return 状态;
     }
 
-    private static 游戏状态 建立S00Phase2自动边界(只读模组包 模组)
+    internal static 游戏状态 建立S00Phase2自动边界(只读模组包 模组)
     {
         var 解释器 = new 第一阶段EEX解释器(模组);
         var 派发器 = new S战场事件派发器(解释器);
@@ -10171,14 +10171,14 @@ public sealed class 第一阶段战斗控制器测试
         return 战斗.完成自动阶段S(结果.状态);
     }
 
-    private static 游戏状态 建立S00首回合状态(只读模组包 模组)
+    internal static 游戏状态 建立S00首回合状态(只读模组包 模组)
     {
         var 状态 = new 第一阶段战斗控制器(模组)
             .建立第一场战斗(建立S00战前完成状态(模组));
         return 完成S00Phase0(状态, 模组);
     }
 
-    private static 游戏状态 建立正式玩家踩雷动作后状态(只读模组包 模组)
+    internal static 游戏状态 建立正式玩家踩雷动作后状态(只读模组包 模组)
     {
         var 控制器 = new 第一阶段战斗控制器(模组);
         var 状态 = 建立S00首回合状态(模组);
