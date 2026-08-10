@@ -1285,7 +1285,7 @@ public sealed class 兼容引擎游戏 : Game
             结果.步前可保存规则状态,
             结果.步后可保存规则状态,
             结果.剧本结果,
-            结果.本次P1轨迹 is not null,
+            结果.本次消费任意表现批次,
             结果.本次P1轨迹,
             结果.必须结束当前宿主原子步,
             结果.宿主状态已释放);
@@ -1315,7 +1315,7 @@ public sealed class 兼容引擎游戏 : Game
         {
             正式读档接管后必须结束当前输入帧 = false;
             return new 战斗表现宿主原子步结果(
-                模式, 步前, 步前, null, null, true, false, true);
+                模式, 步前, 步前, null, false, null, true, false, true);
         }
 
         模式中立宿主原子步正在执行 = true;
@@ -1434,6 +1434,7 @@ public sealed class 兼容引擎游戏 : Game
             步前,
             步后,
             本步剧本结果,
+            本次无画面宿主消费表现批次,
             本次宿主P1轨迹,
             必须结束,
             宿主状态已释放,
@@ -6563,6 +6564,7 @@ public sealed class 兼容引擎游戏 : Game
             {
                 剧本结果 = 剧本结果 with { 状态 = State5规则真相 };
             }
+            本次无画面宿主消费表现批次 = true;
             刷新战场画面();
             return;
         }
