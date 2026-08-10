@@ -906,27 +906,16 @@ public sealed class S战场事件派发器
             throw new InvalidDataException($"无法从战场剧本名换算后续R剧本：{文件名}");
         }
 
-        int? 后续编号 = null;
-        for (var 编号 = 当前编号 + 1; 编号 < 100; 编号 += 1)
+        var 后续编号 = checked(当前编号 + 1);
+        var 后续文件 = $"R_{后续编号:D2}.EEX";
+        if (!解释器.包含剧本(后续文件))
         {
-            if (解释器.包含剧本($"R_{编号:D2}.EEX"))
-            {
-                后续编号 = 编号;
-                break;
-            }
+            throw new InvalidDataException(
+                $"战场剧本{文件名}胜利后必须装入精确后续剧本{后续文件}，"
+                + "MOD包缺少该文件，不能跳过到更后的R剧本。");
         }
 
-        if (后续编号 is null)
-        {
-            var 最终状态 = 清理总循环(战场动作收尾器.清理(状态, true));
-            return new 剧本推进结果(
-                最终状态,
-                剧本推进结果类型.场景结束,
-                null,
-                跟踪);
-        }
-
-        var 请求 = new 剧本请求(剧本类别.R剧情, 后续编号.Value);
+        var 请求 = new 剧本请求(剧本类别.R剧情, 后续编号);
         var 完成 = 清理总循环(战场动作收尾器.清理(状态, true)) with
         {
             全局剧情 = 状态.全局剧情 with { 下一剧本 = 请求 },
