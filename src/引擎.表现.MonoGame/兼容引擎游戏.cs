@@ -19,6 +19,33 @@ public enum 战斗表现模式
     快速,
 }
 
+/// <summary>旧4065D9调用栈在成功读档后留下的宿主私有来源坐标。</summary>
+internal sealed record State5扫描来源(
+    Guid 来源战场实例ID,
+    long 来源动作生命周期ID);
+
+/// <summary>
+/// state5瞬态表现的独立身份。它不属于候选战场动作生命周期，也不写入存档。
+/// 宿主事务序号只防止旧回调命中新事务，不参与任何规则或随机计算。
+/// </summary>
+internal sealed record State5BarrierRef(
+    long 宿主事务序号,
+    Guid 来源战场实例ID,
+    long 来源动作生命周期ID,
+    Guid 候选战场实例ID,
+    int 确认代次);
+
+internal sealed record State5离场事件完整身份(
+    State5BarrierRef BarrierRef,
+    int 来源记录号,
+    int 本记录内事件序号);
+
+internal sealed record State5扫描事务(
+    State5BarrierRef BarrierRef,
+    IReadOnlyList<战场离场表现事件切片状态> 瞬态事件切片,
+    IReadOnlyList<State5离场事件完整身份> 完整身份表,
+    byte 顶层重派标志);
+
 internal sealed record 职业绝技表现阶段观察(
     int 起始格,
     int 格数,
@@ -723,6 +750,9 @@ public sealed class 兼容引擎游戏 : Game
     private int 自动验收相同状态次数;
     private bool 本次无画面宿主消费表现批次;
     private bool 正式读档接管后必须结束当前输入帧;
+    private State5扫描事务? State5扫描事务;
+    private bool State5瞬态表现正在播放;
+    private long 下一State5宿主事务序号;
     private 游戏状态? 最近完成状态;
     private bool 失败已经稳定返回主菜单;
     private Guid? 当前父存档ID;
@@ -2756,6 +2786,12 @@ public sealed class 兼容引擎游戏 : Game
         {
             return false;
         }
+        if (State5扫描事务 is not null)
+        {
+            存档提示 = "state5瞬态离场表现尚未结清，不能保存。";
+            Window.Title = $"新金庸群侠传2 - {存档提示}";
+            return false;
+        }
 
         try
         {
@@ -2790,6 +2826,12 @@ public sealed class 兼容引擎游戏 : Game
 
     private bool 保存自动快照(游戏状态 状态, string 行动说明)
     {
+        if (State5扫描事务 is not null)
+        {
+            存档提示 = "state5瞬态离场表现尚未结清，不能建立自动快照。";
+            Window.Title = $"新金庸群侠传2 - {存档提示}";
+            return false;
+        }
         if (资源库 is null
             || 配置.验收自动完整路线 && !配置.验收记录自动快照
             || 配置.战斗表现模式 == 战斗表现模式.快速)
@@ -2832,8 +2874,112 @@ public sealed class 兼容引擎游戏 : Game
         }
     }
 
+    private static State5扫描来源? 尝试取得State5扫描来源(游戏状态 旧规则真相)
+    {
+        var 收尾 = 旧规则真相.战场.动作收尾;
+        return 旧规则真相.战场.进行中
+            && 旧规则真相.战场.事件扫描中
+            && 旧规则真相.战场.实例ID is Guid 来源战场实例ID
+            && 收尾 is
+            {
+                入口: 战场动作收尾入口.特殊包装四零六五D九,
+                阶段: 战场动作收尾阶段.首次S事件扫描,
+            }
+                ? new State5扫描来源(
+                    来源战场实例ID,
+                    收尾.生命周期ID)
+                : null;
+    }
+
+    private (游戏状态 状态, State5扫描事务? 事务) 建立State5读档交接计划(
+        游戏状态 候选状态,
+        State5扫描来源? 来源)
+    {
+        if (来源 is null)
+        {
+            return (候选状态, null);
+        }
+        if (资源库 is null)
+        {
+            throw new InvalidDataException("没有MOD包，不能建立state5读档交接计划。");
+        }
+        if (下一State5宿主事务序号 < 0 || 下一State5宿主事务序号 == long.MaxValue)
+        {
+            throw new InvalidDataException("state5宿主事务序号已经耗尽。");
+        }
+
+        State5四零六五D九特殊后缀结果 后缀;
+        try
+        {
+            后缀 = new S战场事件派发器(new 第一阶段EEX解释器(资源库.模组包))
+                .执行State5四零六五D九特殊后缀(候选状态);
+        }
+        catch (Exception 异常) when (异常 is InvalidOperationException or ArgumentException)
+        {
+            throw new InvalidDataException($"state5候选零HP确认失败：{异常.Message}", 异常);
+        }
+
+        var 候选战场 = 候选状态.战场;
+        var 后缀战场 = 后缀.状态.战场;
+        if (!ReferenceEquals(候选战场.动作收尾, 后缀战场.动作收尾)
+            || !ReferenceEquals(候选战场.离场表现屏障, 后缀战场.离场表现屏障)
+            || !ReferenceEquals(候选战场.野球拳续执行状态, 后缀战场.野球拳续执行状态)
+            || !ReferenceEquals(候选战场.战场回合阶段S, 后缀战场.战场回合阶段S)
+            || 候选战场.总循环继续点 != 后缀战场.总循环继续点
+            || !ReferenceEquals(候选战场.表现事件, 后缀战场.表现事件)
+            || !ReferenceEquals(候选战场.雷具表现事件, 后缀战场.雷具表现事件)
+            || !ReferenceEquals(候选状态.随机数, 后缀.状态.随机数))
+        {
+            throw new InvalidDataException(
+                "state5零HP确认覆盖了候选动作尾、Barrier、D19、Phase、FIFO或随机状态。");
+        }
+
+        var 瞬态来源 = 后缀.瞬态事件切片
+            .Select(项 => 项.来源记录号)
+            .ToHashSet();
+        if (候选战场.离场表现屏障?.事件切片.Any(
+                项 => 瞬态来源.Contains(项.来源记录号)) == true)
+        {
+            throw new InvalidDataException(
+                "state5新离场记录与候选持久Barrier切片来源冲突，拒绝猜测表现交换顺序。");
+        }
+
+        if (后缀.瞬态事件切片.Count == 0)
+        {
+            return (后缀.状态, null);
+        }
+
+        var 候选战场实例ID = 候选战场.实例ID
+            ?? throw new InvalidDataException("state5瞬态离场批次缺少候选战场实例ID。");
+        var BarrierRef = new State5BarrierRef(
+            下一State5宿主事务序号,
+            来源.来源战场实例ID,
+            来源.来源动作生命周期ID,
+            候选战场实例ID,
+            1);
+        var 冻结切片 = Array.AsReadOnly(后缀.瞬态事件切片.ToArray());
+        var 冻结身份 = Array.AsReadOnly(冻结切片.Select(项 =>
+            new State5离场事件完整身份(
+                BarrierRef,
+                项.来源记录号,
+                项.本记录内事件序号)).ToArray());
+        return (
+            后缀.状态,
+            new State5扫描事务(
+                BarrierRef,
+                冻结切片,
+                冻结身份,
+                后缀.顶层重派标志));
+    }
+
     private bool 读取存档(string? 路径)
     {
+        if (State5扫描事务 is not null)
+        {
+            存档提示 = "state5瞬态离场表现尚未结清，不能再次读档。";
+            Window.Title = $"新金庸群侠传2 - {存档提示}";
+            return false;
+        }
         if (资源库 is null)
         {
             启动流程.显示主菜单提示("没有MOD包，不能读取存档。");
@@ -2859,7 +3005,11 @@ public sealed class 兼容引擎游戏 : Game
         {
             // 核对必须在旧宿主规则真相之外完成。核对失败时
             // 接管已有状态会在替换容器之前抛出，所以旧状态原样保留。
-            接管已有状态(读取.状态!);
+            var 旧State5来源 = 当前游戏 is null
+                ? null
+                : 尝试取得State5扫描来源(取得可保存规则状态(当前游戏.当前状态));
+            var 计划 = 建立State5读档交接计划(读取.状态!, 旧State5来源);
+            接管已有状态(计划.状态, 计划.事务);
         }
         catch (Exception 异常) when (异常 is InvalidDataException or 游戏状态核对异常)
         {
@@ -2880,11 +3030,17 @@ public sealed class 兼容引擎游戏 : Game
         return true;
     }
 
-    internal 剧本推进结果 接管已有状态(游戏状态 状态)
+    internal 剧本推进结果 接管已有状态(
+        游戏状态 状态,
+        State5扫描事务? 候选State5事务 = null)
     {
         if (资源库 is null)
         {
             throw new InvalidOperationException("没有MOD包，不能接管存档状态。");
+        }
+        if (State5扫描事务 is not null)
+        {
+            throw new InvalidOperationException("state5瞬态事务尚未结清，不能再次接管状态。");
         }
 
         游戏状态核对器.核对(状态, 资源库.模组包);
@@ -2958,10 +3114,45 @@ public sealed class 兼容引擎游戏 : Game
             throw new InvalidDataException($"读档表现批次无法恢复：{异常.Message}", 异常);
         }
 
+        if (候选State5事务 is not null)
+        {
+            // state5瞬态批次必须先于候选双FIFO。这里仍预先验证候选普通
+            // FIFO/持久Barrier的正式规划，但不把候选任务装入当前播放器。
+            try
+            {
+                if (状态.战场.表现事件.Count > 0)
+                {
+                    var 普通规划输入 = 状态.战场.雷具表现事件.Count == 0
+                        ? 状态
+                        : 状态 with
+                        {
+                            战场 = 状态.战场 with { 雷具表现事件 = [] },
+                        };
+                    _ = new 战斗表现批次状态机().开始(普通规划输入);
+                }
+            }
+            catch (InvalidOperationException 异常)
+            {
+                throw new InvalidDataException($"读档State5候选表现批次无法恢复：{异常.Message}", 异常);
+            }
+            候选战斗表现状态机 = new 战斗表现批次状态机();
+            候选战斗表现队列 = [];
+            候选雷具表现队列 = [];
+            候选战斗表现最终状态 = null;
+            候选雷具表现最终状态 = null;
+            候选显示状态 = 状态;
+        }
+
         // 候选服务、表现批次和显示投影已全部构造成功。从这里起在
         // 同一主线临界段中丢弃旧批次，再提交候选容器与任务。
         战斗表现批次状态机.取消();
         战斗表现批次状态机 = 候选战斗表现状态机;
+        State5扫描事务 = 候选State5事务;
+        State5瞬态表现正在播放 = false;
+        if (候选State5事务 is not null)
+        {
+            下一State5宿主事务序号 = checked(候选State5事务.BarrierRef.宿主事务序号 + 1);
+        }
         当前游戏 = new 游戏状态容器(候选显示状态);
         剧本解释器 = 新剧本解释器;
         自由R派发器 = 新自由R派发器;
@@ -4043,6 +4234,39 @@ public sealed class 兼容引擎游戏 : Game
         }
 
         var 状态 = 当前游戏.当前状态;
+        if (State5扫描事务 is { } State5事务)
+        {
+            if (State5事务.BarrierRef.候选战场实例ID != 状态.战场.实例ID
+                || State5事务.顶层重派标志 != 0x08)
+            {
+                throw new InvalidOperationException("state5瞬态事务与候选战场或顶层重派标志不一致。");
+            }
+            if (State5瞬态表现正在播放)
+            {
+                return;
+            }
+            if (!使用快速战斗表现)
+            {
+                开始播放State5瞬态表现(状态, State5事务);
+                当前游戏.替换(建立战斗表现起始状态(状态, 战斗表现队列));
+                刷新战场画面();
+                return;
+            }
+
+            确认State5瞬态表现(
+                State5事务.BarrierRef,
+                离场表现屏障确认方式.明确快跳,
+                State5事务.完整身份表);
+            本次无画面宿主消费表现批次 = true;
+            if (剧本结果 is not null)
+            {
+                剧本结果 = 剧本结果 with { 状态 = 状态 };
+            }
+            当前游戏.替换(状态);
+            记录快速战斗表现完成(状态);
+            刷新剧情画面();
+            return;
+        }
         if (状态.战场.动作收尾 is null
             && (状态.战场.战场回合阶段S is not null
                 || 状态.战场.总循环继续点 is not null))
@@ -4831,6 +5055,100 @@ public sealed class 兼容引擎游戏 : Game
         战场人物纹理签名 = "";
     }
 
+    private void 开始播放State5瞬态表现(
+        游戏状态 候选规则真相,
+        State5扫描事务 事务)
+    {
+        if (State5瞬态表现正在播放)
+        {
+            throw new InvalidOperationException("state5瞬态表现已经开始，不能重复启动。");
+        }
+        if (事务.瞬态事件切片.Count == 0
+            || 事务.BarrierRef.候选战场实例ID != 候选规则真相.战场.实例ID)
+        {
+            throw new InvalidOperationException("state5瞬态表现缺少事件或不属于当前候选战场。");
+        }
+
+        战斗表现队列 = 事务.瞬态事件切片.Select(项 => 项.事件).ToArray();
+        战斗表现位置 = 0;
+        战斗表现开始帧 = 已更新帧数;
+        战斗表现刷新签名 = "";
+        战斗表现最终状态 = 候选规则真相;
+        战斗表现已播攻击音效 = false;
+        战斗表现已播重击蓄力音效 = false;
+        战斗表现已播命中音效 = false;
+        战斗表现已播副目标音效.Clear();
+        战斗表现已提交资料目标数 = 0;
+        职业绝技已提交目标数 = 0;
+        战斗表现阶段提示位置 = 0;
+        战斗表现阶段提示动作格数 = 0;
+        战斗表现阶段提示正在等待 = false;
+        战斗表现阶段提示等待格数 = 0;
+        战斗台词布局事件位置 = -1;
+        清除战斗效果纹理();
+        战斗消息 = null;
+        战场人物纹理签名 = "";
+        State5瞬态表现正在播放 = true;
+    }
+
+    internal void 确认State5瞬态表现(
+        State5BarrierRef BarrierRef,
+        离场表现屏障确认方式 确认方式,
+        IReadOnlyList<State5离场事件完整身份> 完整身份表)
+    {
+        ArgumentNullException.ThrowIfNull(BarrierRef);
+        ArgumentNullException.ThrowIfNull(完整身份表);
+        if (!Enum.IsDefined(确认方式))
+        {
+            throw new ArgumentOutOfRangeException(nameof(确认方式));
+        }
+        var 宿主要求方式 = 使用快速战斗表现
+            ? 离场表现屏障确认方式.明确快跳
+            : 离场表现屏障确认方式.已播放;
+        if (确认方式 != 宿主要求方式)
+        {
+            throw new InvalidOperationException(
+                $"state5瞬态确认方式{确认方式}不符合当前宿主模式；必须使用{宿主要求方式}。");
+        }
+        var 事务 = State5扫描事务
+            ?? throw new InvalidOperationException("当前没有可确认的state5瞬态事务。");
+        if (事务.BarrierRef != BarrierRef)
+        {
+            throw new InvalidOperationException("State5BarrierRef错误或已经陈旧。");
+        }
+        if (确认方式 == 离场表现屏障确认方式.已播放 && !State5瞬态表现正在播放)
+        {
+            throw new InvalidOperationException("state5瞬态表现尚未开始播放。");
+        }
+        if (确认方式 == 离场表现屏障确认方式.明确快跳 && State5瞬态表现正在播放)
+        {
+            throw new InvalidOperationException("正在完整播放的state5瞬态表现不能改为快跳确认。");
+        }
+        if (完整身份表.Count != 事务.完整身份表.Count)
+        {
+            throw new InvalidOperationException("state5瞬态事件身份表不完整。");
+        }
+        for (var 索引 = 0; 索引 < 事务.完整身份表.Count; 索引 += 1)
+        {
+            if (完整身份表[索引] is null
+                || 完整身份表[索引] != 事务.完整身份表[索引])
+            {
+                throw new InvalidOperationException($"state5瞬态事件身份表第{索引}项不匹配。");
+            }
+        }
+
+        // 所有身份、模式和宿主阶段核对完成后，才原子消费私有事务。
+        State5扫描事务 = null;
+        State5瞬态表现正在播放 = false;
+        if (确认方式 == 离场表现屏障确认方式.已播放)
+        {
+            战斗表现队列 = [];
+            战斗表现位置 = 0;
+            战斗表现刷新签名 = "";
+            战斗表现最终状态 = null;
+        }
+    }
+
     private static 游戏状态 建立战斗表现起始状态(
         游戏状态 最终状态,
         IReadOnlyList<战斗表现事件状态> 事件)
@@ -4985,8 +5303,10 @@ public sealed class 兼容引擎游戏 : Game
             清除战斗效果纹理();
             if (!战斗表现正在播放)
             {
+                var 是State5瞬态批次 = State5瞬态表现正在播放;
                 完成战斗表现();
-                return false;
+                // state5确认必须强制结束本宿主步，候选FIFO只能下一帧开始。
+                return 是State5瞬态批次;
             }
 
             提交当前战斗表现起点();
@@ -6065,6 +6385,26 @@ public sealed class 兼容引擎游戏 : Game
         if (当前游戏 is null)
         {
             战斗表现批次状态机.取消();
+            return;
+        }
+
+        if (State5瞬态表现正在播放)
+        {
+            var 事务 = State5扫描事务
+                ?? throw new InvalidOperationException("state5瞬态播放器缺少扫描事务。");
+            var State5规则真相 = 战斗表现最终状态
+                ?? throw new InvalidOperationException("state5瞬态播放器缺少候选规则真相。");
+            确认State5瞬态表现(
+                事务.BarrierRef,
+                离场表现屏障确认方式.已播放,
+                事务.完整身份表);
+            战斗表现最终状态 = null;
+            当前游戏.替换(State5规则真相);
+            if (剧本结果 is not null)
+            {
+                剧本结果 = 剧本结果 with { 状态 = State5规则真相 };
+            }
+            刷新战场画面();
             return;
         }
 

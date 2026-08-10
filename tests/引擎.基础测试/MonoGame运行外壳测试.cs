@@ -16,6 +16,430 @@ public sealed class MonoGame运行外壳测试
 {
     [Fact]
     [Trait("类别", "真实模组")]
+    public void State5旧4065扫描读档只确认候选零HP并保留候选持久Barrier()
+    {
+        var (模组, _, 原候选) = 建立正式离场屏障();
+        var 原Barrier = Assert.IsType<战场离场表现屏障状态>(原候选.战场.离场表现屏障);
+        var 新零HP = 建立单位(90, 9, 战场阵营.敌军, 2, 0, new 坐标(8, 3));
+        var (宽, 高) = 模组.取得战场地图尺寸(原候选.战场.地图号);
+        var 候选 = 原候选 with
+        {
+            战场 = 原候选.战场 with
+            {
+                单位 = 原候选.战场.单位.Append(新零HP).ToArray(),
+                原版地图占用表 = 原版战场占用表规则.写入(
+                    原候选.战场.原版地图占用表,
+                    宽,
+                    高,
+                    新零HP.坐标,
+                    新零HP.记录号,
+                    新零HP.原版活动类型),
+            },
+        };
+        var 候选FIFO = 模组包Json.序列化(候选.战场.表现事件);
+        var 候选随机 = 模组包Json.序列化(候选.随机数);
+        var 旧扫描 = 建立State5旧4065扫描状态(模组, 原候选);
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                候选,
+                模组,
+                目录,
+                null,
+                "state5候选批量确认",
+                "",
+                new DateTimeOffset(2026, 8, 10, 11, 0, 0, TimeSpan.Zero),
+                Guid.Parse("9eeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"));
+            using var 宿主 = 建立完整表现正式回读宿主(模组, 旧扫描);
+
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+
+            var 接管后 = 宿主.取得无画面宿主当前可保存规则状态();
+            Assert.Equal(3, 接管后.战场.单位.Single(项 => 项.记录号 == 90).原版活动类型);
+            Assert.Equal(原Barrier.引用, 接管后.战场.离场表现屏障?.引用);
+            Assert.Equal(候选FIFO, 模组包Json.序列化(接管后.战场.表现事件));
+            Assert.Equal(候选随机, 模组包Json.序列化(接管后.随机数));
+            Assert.NotNull(取得私有字段值(宿主, "State5扫描事务"));
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void State5旧状态HP0而候选无新离场时不建立瞬态事务()
+    {
+        var (模组, _, 来源) = 建立正式离场屏障();
+        var 旧扫描 = 建立State5旧4065扫描状态(模组, 来源, 旧目标HP: 0);
+        var 候选 = 建立State5清洁战斗状态(模组, 来源, 目标HP: 100);
+        候选 = 候选 with
+        {
+            战场 = 候选.战场 with
+            {
+                野球拳续执行状态 = null,
+                当前选择记录号 = null,
+                当前目标记录号 = null,
+                玩家待执行动作 = null,
+                玩家待执行编号 = null,
+            },
+        };
+        var 候选JSON = 模组包Json.序列化(候选);
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                候选,
+                模组,
+                目录,
+                null,
+                "state5丢弃旧零HP",
+                "",
+                new DateTimeOffset(2026, 8, 10, 11, 1, 0, TimeSpan.Zero),
+                Guid.Parse("9fffffff-ffff-ffff-ffff-ffffffffffff"));
+            using var 宿主 = 建立完整表现正式回读宿主(模组, 旧扫描);
+
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+
+            Assert.Equal(候选JSON, 模组包Json.序列化(
+                宿主.取得无画面宿主当前可保存规则状态()));
+            Assert.Null(取得私有字段值(宿主, "State5扫描事务"));
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void State5三模式瞬态确认等价且每步严格先于候选双FIFO()
+    {
+        var (模组, _, 原候选) = 建立正式离场屏障();
+        var 候选 = 追加State5零HP单位(模组, 原候选, 90, 9, new 坐标(8, 3));
+        候选 = 追加State5零HP单位(模组, 候选, 114, 10, new 坐标(9, 3));
+        候选 = 候选 with
+        {
+            战场 = 候选.战场 with
+            {
+                雷具表现事件 = [建立雷具表现(候选, 9301)],
+            },
+        };
+        var 旧扫描 = 建立State5旧4065扫描状态(模组, 原候选);
+        var 原Barrier = Assert.IsType<战场离场表现屏障状态>(候选.战场.离场表现屏障);
+        var 原动作尾 = Assert.IsType<战场动作收尾状态>(候选.战场.动作收尾);
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                候选,
+                模组,
+                目录,
+                null,
+                "state5三模式瞬态确认",
+                "",
+                new DateTimeOffset(2026, 8, 10, 11, 2, 0, TimeSpan.Zero),
+                Guid.Parse("91111111-aaaa-bbbb-cccc-111111111111"));
+            using var 完整宿主 = 建立完整表现正式回读宿主(模组, 旧扫描);
+            using var 快速宿主 = 建立快速表现正式回读宿主(模组, 旧扫描);
+            using var 无画面宿主 = 兼容引擎游戏.建立无画面正式回读宿主(
+                模组,
+                旧扫描,
+                out _);
+            Assert.True(调用正式读取存档(完整宿主, 写出.文件路径));
+            Assert.True(调用正式读取存档(快速宿主, 写出.文件路径));
+            Assert.True(调用正式读取存档(无画面宿主, 写出.文件路径));
+
+            // 错Ref、乱序和重复身份必须在任何宿主/规则变化前拒绝。
+            var 事务 = 取得私有字段<State5扫描事务>(无画面宿主, "State5扫描事务");
+            var 拒绝前 = 模组包Json.序列化(
+                无画面宿主.取得无画面宿主当前可保存规则状态());
+            Assert.Throws<InvalidOperationException>(() => 无画面宿主.确认State5瞬态表现(
+                事务.BarrierRef with { 宿主事务序号 = 事务.BarrierRef.宿主事务序号 + 1 },
+                离场表现屏障确认方式.明确快跳,
+                事务.完整身份表));
+            Assert.Throws<InvalidOperationException>(() => 无画面宿主.确认State5瞬态表现(
+                事务.BarrierRef,
+                离场表现屏障确认方式.明确快跳,
+                事务.完整身份表.Reverse().ToArray()));
+            Assert.Throws<InvalidOperationException>(() => 无画面宿主.确认State5瞬态表现(
+                事务.BarrierRef,
+                离场表现屏障确认方式.明确快跳,
+                [事务.完整身份表[0], 事务.完整身份表[0]]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => 无画面宿主.确认State5瞬态表现(
+                事务.BarrierRef,
+                (离场表现屏障确认方式)999,
+                事务.完整身份表));
+            Assert.Equal(拒绝前, 模组包Json.序列化(
+                无画面宿主.取得无画面宿主当前可保存规则状态()));
+            Assert.Same(事务, 取得私有字段<State5扫描事务>(无画面宿主, "State5扫描事务"));
+
+            // 瞬态期间手存、自动快照和二次读档必须在文件与父ID变化前拒绝。
+            var 文件数 = Directory.GetFiles(目录, "*", SearchOption.AllDirectories).Length;
+            var 父ID = 取得私有字段值(无画面宿主, "当前父存档ID");
+            Assert.False(调用保存当前游戏(无画面宿主, "state5应拒绝手存"));
+            Assert.False(调用保存自动快照(
+                无画面宿主,
+                无画面宿主.取得无画面宿主当前可保存规则状态(),
+                "state5应拒绝自动快照"));
+            Assert.False(调用正式读取存档(无画面宿主, 写出.文件路径));
+            Assert.Equal(文件数, Directory.GetFiles(目录, "*", SearchOption.AllDirectories).Length);
+            Assert.Equal(父ID, 取得私有字段值(无画面宿主, "当前父存档ID"));
+
+            // 完整模式以已播放确认；快速和无画面以明确快跳确认。
+            var 完整事务 = 取得私有字段<State5扫描事务>(完整宿主, "State5扫描事务");
+            调用私有方法(
+                完整宿主,
+                "开始播放State5瞬态表现",
+                完整宿主.取得无画面宿主当前可保存规则状态(),
+                完整事务);
+            完整宿主.确认State5瞬态表现(
+                完整事务.BarrierRef,
+                离场表现屏障确认方式.已播放,
+                完整事务.完整身份表);
+
+            var 快速事务 = 取得私有字段<State5扫描事务>(快速宿主, "State5扫描事务");
+            快速宿主.确认State5瞬态表现(
+                快速事务.BarrierRef,
+                离场表现屏障确认方式.明确快跳,
+                快速事务.完整身份表);
+
+            var 无画面读档帧 = 无画面宿主.执行一次无画面宿主原子步();
+            Assert.False(无画面读档帧.本次消费表现批次);
+            var 无画面State5步 = 无画面宿主.执行一次无画面宿主原子步();
+            Assert.True(无画面State5步.本次消费表现批次);
+
+            var 完整 = 完整宿主.取得无画面宿主当前可保存规则状态();
+            var 快速 = 快速宿主.取得无画面宿主当前可保存规则状态();
+            var 无画面 = 无画面宿主.取得无画面宿主当前可保存规则状态();
+            Assert.True(游戏状态比较器.比较(完整, 快速).完全一致);
+            Assert.True(游戏状态比较器.比较(完整, 无画面).完全一致);
+            Assert.Equal(原Barrier.引用, 无画面.战场.离场表现屏障?.引用);
+            Assert.Equal(
+                模组包Json.序列化(原动作尾),
+                模组包Json.序列化(无画面.战场.动作收尾));
+            Assert.Single(无画面.战场.雷具表现事件);
+            Assert.NotEmpty(无画面.战场.表现事件);
+            Assert.Null(取得私有字段值(无画面宿主, "State5扫描事务"));
+            Assert.Throws<InvalidOperationException>(() => 无画面宿主.确认State5瞬态表现(
+                事务.BarrierRef,
+                离场表现屏障确认方式.明确快跳,
+                事务.完整身份表));
+
+            var 雷具步 = 无画面宿主.执行一次无画面宿主原子步();
+            Assert.True(雷具步.本次消费表现批次);
+            Assert.Empty(雷具步.步后可保存规则状态!.战场.雷具表现事件);
+            Assert.Equal(原Barrier.引用, 雷具步.步后可保存规则状态.战场.离场表现屏障?.引用);
+            var 持久Barrier步 = 无画面宿主.执行一次无画面宿主原子步();
+            Assert.True(持久Barrier步.本次消费表现批次);
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Theory]
+    [InlineData("完整")]
+    [InlineData("快速")]
+    [InlineData("无画面")]
+    [Trait("类别", "真实模组")]
+    public void State5确认方式必须匹配完整快速与无画面宿主模式(string 模式)
+    {
+        var (模组, _, 原候选) = 建立正式离场屏障();
+        var 候选 = 追加State5零HP单位(模组, 原候选, 90, 9, new 坐标(8, 3));
+        var 旧扫描 = 建立State5旧4065扫描状态(模组, 原候选);
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                候选,
+                模组,
+                目录,
+                null,
+                $"state5-{模式}-确认方式门禁",
+                "",
+                new DateTimeOffset(2026, 8, 10, 11, 2, 30, TimeSpan.Zero),
+                Guid.Parse("92222222-aaaa-bbbb-cccc-222222222222"));
+            using var 宿主 = 模式 switch
+            {
+                "完整" => 建立完整表现正式回读宿主(模组, 旧扫描),
+                "快速" => 建立快速表现正式回读宿主(模组, 旧扫描),
+                _ => 兼容引擎游戏.建立无画面正式回读宿主(模组, 旧扫描, out _),
+            };
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+            var 事务 = 取得私有字段<State5扫描事务>(宿主, "State5扫描事务");
+
+            // 快速/无画面即使内部错误地进入了播放态，也不能伪报“已播放”；
+            // 这使测试真正约束宿主模式，而不只命中“尚未开始播放”门。
+            if (模式 != "完整")
+            {
+                调用私有方法(
+                    宿主,
+                    "开始播放State5瞬态表现",
+                    宿主.取得无画面宿主当前可保存规则状态(),
+                    事务);
+            }
+
+            var 拒绝前状态 = 宿主.取得无画面宿主当前可保存规则状态();
+            var 拒绝前JSON = 模组包Json.序列化(拒绝前状态);
+            var 拒绝前摘要 = 游戏状态比较器.生成摘要(拒绝前状态).状态SHA256;
+            var 错误方式 = 模式 == "完整"
+                ? 离场表现屏障确认方式.明确快跳
+                : 离场表现屏障确认方式.已播放;
+
+            Assert.Throws<InvalidOperationException>(() => 宿主.确认State5瞬态表现(
+                事务.BarrierRef,
+                错误方式,
+                事务.完整身份表));
+
+            var 拒绝后状态 = 宿主.取得无画面宿主当前可保存规则状态();
+            Assert.Equal(拒绝前JSON, 模组包Json.序列化(拒绝后状态));
+            Assert.Equal(拒绝前摘要, 游戏状态比较器.生成摘要(拒绝后状态).状态SHA256);
+            Assert.Same(事务, 取得私有字段<State5扫描事务>(宿主, "State5扫描事务"));
+
+            if (模式 == "完整")
+            {
+                调用私有方法(宿主, "开始播放State5瞬态表现", 拒绝后状态, 事务);
+                宿主.确认State5瞬态表现(
+                    事务.BarrierRef,
+                    离场表现屏障确认方式.已播放,
+                    事务.完整身份表);
+                Assert.Null(取得私有字段值(宿主, "State5扫描事务"));
+                Assert.Throws<InvalidOperationException>(() => 宿主.确认State5瞬态表现(
+                    事务.BarrierRef,
+                    离场表现屏障确认方式.已播放,
+                    事务.完整身份表));
+            }
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void State5新离场与候选持久Barrier同记录时提交前拒绝且旧宿主不变()
+    {
+        var (模组, _, 原候选) = 建立正式离场屏障();
+        var 旧扫描 = 建立State5旧4065扫描状态(模组, 原候选);
+        using var 宿主 = 建立完整表现正式回读宿主(模组, 旧扫描);
+        var 旧规则 = 模组包Json.序列化(
+            宿主.取得无画面宿主当前可保存规则状态());
+        var 旧状态机 = 取得私有字段<战斗表现批次状态机>(宿主, "战斗表现批次状态机");
+        var 冲突单位 = 原候选.战场.单位.Single(项 => 项.记录号 == 36) with
+        {
+            HP = 0,
+            在场 = true,
+            可以行动 = false,
+            原版活动类型 = 2,
+        };
+        var (宽, 高) = 模组.取得战场地图尺寸(原候选.战场.地图号);
+        var 冲突候选 = 原候选 with
+        {
+            战场 = 原候选.战场 with
+            {
+                单位 = 原候选.战场.单位.Select(项 => 项.记录号 == 36 ? 冲突单位 : 项).ToArray(),
+                原版地图占用表 = 原版战场占用表规则.写入(
+                    原候选.战场.原版地图占用表,
+                    宽,
+                    高,
+                    冲突单位.坐标,
+                    冲突单位.记录号,
+                    冲突单位.原版活动类型),
+            },
+        };
+        var 冲突输入 = 模组包Json.序列化(冲突候选);
+        var 旧收尾 = Assert.IsType<战场动作收尾状态>(旧扫描.战场.动作收尾);
+        var 来源 = new State5扫描来源(
+            Assert.IsType<Guid>(旧扫描.战场.实例ID),
+            旧收尾.生命周期ID);
+
+        var 异常 = Assert.Throws<InvalidDataException>(() => 调用私有方法(
+            宿主,
+            "建立State5读档交接计划",
+            冲突候选,
+            来源));
+
+        Assert.Contains("来源冲突", 异常.Message, StringComparison.Ordinal);
+        Assert.Equal(冲突输入, 模组包Json.序列化(冲突候选));
+        Assert.Equal(旧规则, 模组包Json.序列化(
+            宿主.取得无画面宿主当前可保存规则状态()));
+        Assert.Same(旧状态机, 取得私有字段<战斗表现批次状态机>(宿主, "战斗表现批次状态机"));
+        Assert.Null(取得私有字段值(宿主, "State5扫描事务"));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void State5瞬态结清后下一宿主步才按候选D19续点重派一次()
+    {
+        var (模组, _, 来源) = 建立正式离场屏障();
+        var 旧扫描 = 建立State5旧4065扫描状态(模组, 来源);
+        var 候选 = 建立State5清洁战斗状态(模组, 来源, 目标HP: 0);
+        候选 = 战场动作收尾器.发布特殊包装四零六五D九(候选);
+        var 候选D19 = 模组包Json.序列化(候选.战场.野球拳续执行状态);
+        var 候选动作尾 = 模组包Json.序列化(候选.战场.动作收尾);
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                候选,
+                模组,
+                目录,
+                null,
+                "state5候选D19重派",
+                "",
+                new DateTimeOffset(2026, 8, 10, 11, 3, 0, TimeSpan.Zero),
+                Guid.Parse("92222222-aaaa-bbbb-cccc-222222222222"));
+            using var 宿主 = 兼容引擎游戏.建立无画面正式回读宿主(
+                模组,
+                旧扫描,
+                out _);
+            Assert.True(调用正式读取存档(宿主, 写出.文件路径));
+
+            _ = 宿主.执行一次无画面宿主原子步();
+            var State5步 = 宿主.执行一次无画面宿主原子步();
+            var 结清后 = Assert.IsType<游戏状态>(State5步.步后可保存规则状态);
+            Assert.True(State5步.本次消费表现批次);
+            Assert.Equal(候选D19, 模组包Json.序列化(结清后.战场.野球拳续执行状态));
+            Assert.Equal(候选动作尾, 模组包Json.序列化(结清后.战场.动作收尾));
+            Assert.Equal(战斗结果.未结束, 结清后.战场.结果);
+            Assert.False(结清后.战场.胜利事件已发布);
+            Assert.False(结清后.战场.失败事件已发布);
+
+            var 重派步 = 宿主.执行一次无画面宿主原子步();
+            var 重派后 = Assert.IsType<游戏状态>(重派步.步后可保存规则状态);
+            Assert.False(重派步.本次消费表现批次);
+            Assert.True(重派步.必须结束当前宿主批次);
+            Assert.Equal(候选D19, 模组包Json.序列化(重派后.战场.野球拳续执行状态));
+            Assert.Equal(战场动作收尾入口.特殊包装四零六五D九, 重派后.战场.动作收尾?.入口);
+            Assert.Equal(战场动作收尾阶段.首次S事件扫描, 重派后.战场.动作收尾?.阶段);
+            Assert.True(重派后.战场.事件扫描中);
+            Assert.True(
+                重派后.剧本解释器.正在执行
+                || 重派后.剧本解释器.等待类型 != 剧本等待类型.无);
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 旧完整普通批次播放中正式读入新Barrier必须原子替换表现任务()
     {
         var (模组, _, 旧规则真相) = 建立正式离场屏障();
@@ -1020,6 +1444,140 @@ public sealed class MonoGame运行外壳测试
         }
     }
 
+    private static bool 调用保存当前游戏(兼容引擎游戏 宿主, string 原因)
+    {
+        var 方法 = typeof(兼容引擎游戏).GetMethod(
+            "保存当前游戏",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("没有找到正式手动保存入口。");
+        return Assert.IsType<bool>(方法.Invoke(宿主, [原因, ""]));
+    }
+
+    private static bool 调用保存自动快照(
+        兼容引擎游戏 宿主,
+        游戏状态 状态,
+        string 原因)
+    {
+        var 方法 = typeof(兼容引擎游戏).GetMethod(
+            "保存自动快照",
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("没有找到正式自动快照入口。");
+        return Assert.IsType<bool>(方法.Invoke(宿主, [状态, 原因]));
+    }
+
+    private static object? 调用私有方法(
+        兼容引擎游戏 宿主,
+        string 方法名,
+        params object?[] 参数)
+    {
+        var 方法 = typeof(兼容引擎游戏).GetMethod(
+            方法名,
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"没有找到宿主方法：{方法名}");
+        try
+        {
+            return 方法.Invoke(宿主, 参数);
+        }
+        catch (TargetInvocationException 异常) when (异常.InnerException is not null)
+        {
+            throw 异常.InnerException;
+        }
+    }
+
+    private static 游戏状态 建立State5旧4065扫描状态(
+        只读模组包 模组,
+        游戏状态 来源,
+        int 旧目标HP = 100)
+    {
+        var 清洁 = 建立State5清洁战斗状态(模组, 来源, 旧目标HP);
+        var 已发布 = 战场动作收尾器.发布特殊包装四零六五D九(清洁);
+        return 战场动作收尾器.开始当前S事件扫描(已发布).状态;
+    }
+
+    private static 游戏状态 建立State5清洁战斗状态(
+        只读模组包 模组,
+        游戏状态 来源,
+        int 目标HP)
+    {
+        var 目标 = 来源.战场.单位.Single(项 => 项.记录号 == 36) with
+        {
+            HP = 目标HP,
+            在场 = true,
+            可以行动 = true,
+            原版活动类型 = 2,
+        };
+        var 施术者 = 来源.战场.单位.Single(项 => 项.记录号 == 0) with
+        {
+            原版AI分类 = 7,
+        };
+        var (宽, 高) = 模组.取得战场地图尺寸(来源.战场.地图号);
+        var 占用表 = 原版战场占用表规则.建立空表();
+        foreach (var 单位 in new[] { 施术者, 目标 })
+        {
+            占用表 = 原版战场占用表规则.写入(
+                占用表,
+                宽,
+                高,
+                单位.坐标,
+                单位.记录号,
+                单位.原版活动类型);
+        }
+        return 来源 with
+        {
+            战场 = 来源.战场 with
+            {
+                单位 = [施术者, 目标],
+                原版地图占用表 = 占用表,
+                表现事件 = [],
+                离场表现屏障 = null,
+                动作收尾 = null,
+                事件扫描中 = false,
+                事件扫描下一段 = 1,
+                结果 = 战斗结果.未结束,
+                野球拳续执行状态 = new 野球拳续执行状态(
+                    72,
+                    checked((byte)施术者.记录号),
+                    2,
+                    0,
+                    1,
+                    checked((byte)目标.记录号),
+                    byte.MaxValue,
+                    野球拳续执行点.目标后四零六五D九,
+                    来源.随机数.随机消耗序号,
+                    false),
+                当前选择记录号 = 施术者.记录号,
+                当前目标记录号 = 目标.记录号,
+                玩家待执行动作 = 玩家战斗动作类型.招式.ToString(),
+                玩家待执行编号 = 72,
+            },
+        };
+    }
+
+    private static 游戏状态 追加State5零HP单位(
+        只读模组包 模组,
+        游戏状态 状态,
+        int 记录号,
+        int 人物号,
+        坐标 坐标)
+    {
+        var 单位 = 建立单位(记录号, 人物号, 战场阵营.敌军, 2, 0, 坐标);
+        var (宽, 高) = 模组.取得战场地图尺寸(状态.战场.地图号);
+        return 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                单位 = 状态.战场.单位.Append(单位).ToArray(),
+                原版地图占用表 = 原版战场占用表规则.写入(
+                    状态.战场.原版地图占用表,
+                    宽,
+                    高,
+                    单位.坐标,
+                    单位.记录号,
+                    单位.原版活动类型),
+            },
+        };
+    }
+
     private static 兼容引擎游戏 建立完整表现正式回读宿主(
         只读模组包 模组,
         游戏状态 状态)
@@ -1027,6 +1585,22 @@ public sealed class MonoGame运行外壳测试
         var 宿主 = new 兼容引擎游戏(new 兼容引擎运行配置(
             模组包目录: 模组.根目录,
             战斗表现模式: 战斗表现模式.完整));
+        设置私有字段(宿主, "资源库", new 模组表现资源库(模组.根目录));
+        设置私有字段(
+            宿主,
+            "战斗常量",
+            模组.读取已核对Json<当前版本战斗常量>("数据/当前版本战斗常量.json"));
+        _ = 宿主.接管已有状态(状态);
+        return 宿主;
+    }
+
+    private static 兼容引擎游戏 建立快速表现正式回读宿主(
+        只读模组包 模组,
+        游戏状态 状态)
+    {
+        var 宿主 = new 兼容引擎游戏(new 兼容引擎运行配置(
+            模组包目录: 模组.根目录,
+            战斗表现模式: 战斗表现模式.快速));
         设置私有字段(宿主, "资源库", new 模组表现资源库(模组.根目录));
         设置私有字段(
             宿主,
@@ -1045,6 +1619,15 @@ public sealed class MonoGame运行外壳测试
             BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(宿主);
 
     private static void 设置私有字段<T>(兼容引擎游戏 宿主, string 名称, T 值) where T : class
+    {
+        var 字段 = typeof(兼容引擎游戏).GetField(
+            名称,
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"没有找到宿主字段：{名称}");
+        字段.SetValue(宿主, 值);
+    }
+
+    private static void 设置私有字段值(兼容引擎游戏 宿主, string 名称, object? 值)
     {
         var 字段 = typeof(兼容引擎游戏).GetField(
             名称,

@@ -639,6 +639,23 @@ public sealed class S战场事件派发器
         return 推进动作收尾(已发布);
     }
 
+    /// <summary>
+    /// 成功读档已经把候选状态提交为规则真相以后，替旧4065D9调用栈完成
+    /// 唯一必要后缀。它不发布动作尾，不进入普通胜负奖励，也不交还旧D19
+    /// 生产者；0x08只作为宿主顶层重派标志返回，不写入游戏状态。
+    /// </summary>
+    public State5四零六五D九特殊后缀结果 执行State5四零六五D九特殊后缀(
+        游戏状态 候选状态)
+    {
+        ArgumentNullException.ThrowIfNull(候选状态);
+        var 确认 = 动作收尾器.确认State5交接零HP(候选状态);
+        return new State5四零六五D九特殊后缀结果(
+            确认.状态,
+            确认.正式离场记录号,
+            确认.瞬态事件切片,
+            0x08);
+    }
+
     private 第一阶段战斗控制器 建立当前战场控制器(游戏状态 状态) =>
         new(解释器.取得模组包(), 状态.战场.地图号);
 
@@ -953,6 +970,12 @@ public sealed record 战场动作收尾公开推进结果(
     public 游戏状态 状态 => 剧本结果.状态;
     public 剧本推进结果类型 类型 => 剧本结果.类型;
 }
+
+public sealed record State5四零六五D九特殊后缀结果(
+    游戏状态 状态,
+    IReadOnlyList<int> 正式离场记录号,
+    IReadOnlyList<战场离场表现事件切片状态> 瞬态事件切片,
+    byte 顶层重派标志);
 
 public enum 离场表现屏障确认方式
 {

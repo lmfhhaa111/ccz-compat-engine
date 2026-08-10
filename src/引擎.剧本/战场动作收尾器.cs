@@ -229,6 +229,22 @@ public sealed class 战场动作收尾器
             屏障);
     }
 
+    /// <summary>
+    /// state5在旧4065D9调用栈返回后的独立0x43BC2A后缀。候选存档已经是
+    /// 唯一规则真相；这里只把批量离场规则写回候选单位、占用和队伍，
+    /// 新产生的退场事件作为瞬态切片返回，绝不写入候选持久FIFO或Barrier。
+    /// 恰好一次门禁和表现身份由宿主私有state5事务负责。
+    /// </summary>
+    public 战场State5零HP确认结果 确认State5交接零HP(游戏状态 候选状态)
+    {
+        ArgumentNullException.ThrowIfNull(候选状态);
+        var 批次 = 建立未处理击倒退场(候选状态, 写入正式表现队列: false);
+        return new 战场State5零HP确认结果(
+            批次.状态,
+            批次.正式离场记录号,
+            批次.新事件切片);
+    }
+
     public static 游戏状态 完成离场表现(游戏状态 状态)
     {
         var 收尾 = 要求收尾(状态);
@@ -374,7 +390,9 @@ public sealed class 战场动作收尾器
         return 生产状态;
     }
 
-    private 战场零HP确认批次 建立未处理击倒退场(游戏状态 状态)
+    private 战场零HP确认批次 建立未处理击倒退场(
+        游戏状态 状态,
+        bool 写入正式表现队列 = true)
     {
         var 待退场 = 原版战场离场规则.取得零HP确认记录(状态.战场.单位);
         if (待退场.Count == 0)
@@ -388,7 +406,7 @@ public sealed class 战场动作收尾器
         var 结果 = new 原版战场离场结果(
             状态.队伍与人物,
             状态.战场.单位,
-            状态.战场.表现事件,
+            写入正式表现队列 ? 状态.战场.表现事件 : [],
             状态.战场.原版地图占用表,
             false);
         var 正式离场记录号 = new List<int>(待退场.Count);
@@ -443,7 +461,9 @@ public sealed class 战场动作收尾器
             战场 = 状态.战场 with
             {
                 单位 = 结果.单位,
-                表现事件 = 结果.表现事件,
+                表现事件 = 写入正式表现队列
+                    ? 结果.表现事件
+                    : 状态.战场.表现事件,
                 原版地图占用表 = 结果.地图占用表,
             },
         };
@@ -471,6 +491,11 @@ public sealed record 战场零HP确认结果(
     bool 需要等待离场表现,
     战场离场表现屏障引用? BarrierRef,
     战场离场表现屏障状态? 屏障);
+
+public sealed record 战场State5零HP确认结果(
+    游戏状态 状态,
+    IReadOnlyList<int> 正式离场记录号,
+    IReadOnlyList<战场离场表现事件切片状态> 瞬态事件切片);
 
 internal sealed record 战场零HP确认批次(
     游戏状态 状态,
