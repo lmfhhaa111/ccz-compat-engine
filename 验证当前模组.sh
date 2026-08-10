@@ -9,7 +9,24 @@ else
   dotnet="dotnet"
 fi
 
-mod_dir="${1:-<原始MOD目录>}"
+local_source_file="$root_dir/.local/原始模组目录.txt"
+if [[ -n "${1:-}" ]]; then
+  mod_dir="$1"
+elif [[ -n "${CCZ_MOD_SOURCE_DIR:-}" ]]; then
+  mod_dir="$CCZ_MOD_SOURCE_DIR"
+elif [[ -f "$local_source_file" ]]; then
+  IFS= read -r mod_dir < "$local_source_file"
+  mod_dir="${mod_dir%$'\r'}"
+else
+  mod_dir=""
+fi
+
+if [[ -z "$mod_dir" ]]; then
+  echo "用法：bash ./验证当前模组.sh <原始MOD目录>" >&2
+  echo "也可以设置CCZ_MOD_SOURCE_DIR，或写入.local/原始模组目录.txt。" >&2
+  exit 2
+fi
+
 if [[ ! -f "$mod_dir/DATA.E5" || ! -f "$mod_dir/ITEM.E5" ]]; then
   echo "当前模组目录缺少DATA.E5或ITEM.E5：$mod_dir" >&2
   exit 1
