@@ -4,12 +4,29 @@ using 引擎.核心.状态;
 
 namespace 引擎.战斗;
 
+internal sealed record 原版功勋阈值兑换项(
+    int 战场记录号,
+    int 静态人物号,
+    int 能力位置,
+    byte 原能力,
+    byte 新能力,
+    ushort 原功勋,
+    ushort 新功勋,
+    ushort 新长期能力);
+
+internal sealed record 原版功勋阈值扫描结果(
+    IReadOnlyList<人物运行状态> 人物,
+    IReadOnlyList<战场单位状态> 单位,
+    IReadOnlyList<原版功勋阈值兑换项> 兑换项);
+
 /// <summary>
-/// 对应原版0x44EEC5 -&gt; 0x44EBF9 -&gt; 0x42A9C4/0x42AB8E。
-/// 这里只落可序列化的功勋结果，不负责胜利画面和人物资料窗。
+/// 对应原版0x42AB32/0x42AC7F的战中功勋阈值兑换，以及
+/// 0x44EEC5 -&gt; 0x44EBF9 -&gt; 0x42A9C4/0x42AB8E的胜利功勋累加。
+/// 这里只落可序列化的功勋与能力结果，不负责胜利画面。
 /// </summary>
 public sealed class 第一阶段功勋规则
 {
+    private static readonly byte[] 功勋扫描映射 = [0, 3, 4, 1, 3];
     private const string 最大回合数名称 = "最大回合数";
     private const string 原版查找范围模式名称 = "原版模式505FDC";
     private const string 已结算实例前缀 = "胜利剩余回合功勋已结算实例";
@@ -89,6 +106,180 @@ public sealed class 第一阶段功勋规则
                     战场实例),
             },
         };
+    }
+
+    /// <summary>
+    /// 原版0x42AB32/0x42AC7F。模式参数只看低BYTE：零扫描行动者
+    /// [0,3,4]，非零扫描本轮当前目标[1,3]。调用者负责把记录号绑定到
+    /// 0x4064F1上下文的行动者或0x405966当前目标，本规则不检查HP、活动
+    /// 类型或离场状态，也不消费随机数。
+    /// </summary>
+    internal 原版功勋阈值扫描结果 结算战斗功勋阈值(
+        IReadOnlyList<人物运行状态> 原人物,
+        IReadOnlyList<战场单位状态> 原单位,
+        int 战场记录号,
+        int 模式参数,
+        int 功勋兑换开关)
+    {
+        ArgumentNullException.ThrowIfNull(原人物);
+        ArgumentNullException.ThrowIfNull(原单位);
+        var 人物 = 原人物.ToArray();
+        var 单位 = 原单位.ToArray();
+        var 兑换项 = new List<原版功勋阈值兑换项>(3);
+        if (unchecked((byte)功勋兑换开关) == 0)
+        {
+            return new 原版功勋阈值扫描结果(人物, 单位, 兑换项);
+        }
+
+        var 单位位置 = Array.FindIndex(单位, 项 => 项.记录号 == 战场记录号);
+        if (单位位置 < 0)
+        {
+            return new 原版功勋阈值扫描结果(人物, 单位, 兑换项);
+        }
+        var 人物号 = 单位[单位位置].静态人物号;
+        if (人物号 is < 0 or > 102)
+        {
+            return new 原版功勋阈值扫描结果(人物, 单位, 兑换项);
+        }
+        var 人物位置 = Array.FindIndex(人物, 项 => 项.静态人物号 == 人物号);
+        if (人物位置 < 0 || 人物[人物位置].加入状态 != 人物加入状态.已加入)
+        {
+            return new 原版功勋阈值扫描结果(人物, 单位, 兑换项);
+        }
+
+        var 开始 = unchecked((byte)模式参数) == 0 ? 0 : 3;
+        var 结束 = unchecked((byte)模式参数) == 0 ? 3 : 5;
+        for (var 映射位置 = 开始; 映射位置 < 结束; 映射位置 += 1)
+        {
+            var 能力位置 = 功勋扫描映射[映射位置];
+            var 当前人物 = 人物[人物位置];
+            if (当前人物.五维功勋.Count != 5)
+            {
+                throw new InvalidDataException($"人物{人物号}的五维功勋不是5个WORD。");
+            }
+            var 原能力 = 读取基本能力BYTE(当前人物, 能力位置);
+            if (原能力 >= 55)
+            {
+                continue;
+            }
+            var 原功勋 = unchecked((ushort)当前人物.五维功勋[能力位置]);
+            var 阈值 = 原能力 < 40
+                ? 100
+                : 100 + 40 * (原能力 - 40);
+            if (原功勋 < 阈值)
+            {
+                continue;
+            }
+
+            var 新能力 = unchecked((byte)(原能力 + 1));
+            var 新功勋 = unchecked((ushort)(原功勋 - 阈值));
+            var 功勋 = 当前人物.五维功勋.ToArray();
+            功勋[能力位置] = 新功勋;
+            当前人物 = 写入基本能力BYTE(当前人物, 能力位置, 新能力) with
+            {
+                五维功勋 = 功勋,
+            };
+            var 新长期能力 = 重新计算长期能力WORD(当前人物, 能力位置);
+            当前人物 = 当前人物 with
+            {
+                专属剧情状态 = 写命名整数状态(
+                    当前人物.专属剧情状态,
+                    $"人物属性:{能力位置}",
+                    新长期能力),
+            };
+            人物[人物位置] = 当前人物;
+            单位[单位位置] = 单位[单位位置] with
+            {
+                临时状态 = 写命名整数状态(
+                    单位[单位位置].临时状态,
+                    $"{人物长期能力计算器.状态名称前缀}{能力位置}",
+                    新长期能力),
+            };
+            兑换项.Add(new 原版功勋阈值兑换项(
+                战场记录号,
+                人物号,
+                能力位置,
+                原能力,
+                新能力,
+                原功勋,
+                新功勋,
+                新长期能力));
+        }
+
+        return new 原版功勋阈值扫描结果(人物, 单位, 兑换项);
+    }
+
+    private ushort 重新计算长期能力WORD(人物运行状态 人物, int 能力位置)
+    {
+        if (人物.五维剧情修正WORD.Count != 5)
+        {
+            throw new InvalidDataException($"人物{人物.静态人物号}缺少0x508000五维剧情修正WORD。");
+        }
+        var 职业号 = unchecked((byte)人物.职业号);
+        if (职业号 >= 模组.DATA.职业详细.Count)
+        {
+            throw new InvalidDataException($"人物{人物.静态人物号}的职业号{职业号}越界。");
+        }
+        var 基本值 = 读取基本能力BYTE(人物, 能力位置);
+        // 0x4072F2以有符号BYTE选资质档；正常兑换值不超过55，但仍保留
+        // 原版宽度，避免异常存档被按无符号最高档解释。
+        var 有符号基本值 = unchecked((sbyte)基本值);
+        var 资质档 = 有符号基本值 switch
+        {
+            < 35 => 1,
+            < 40 => 2,
+            < 45 => 3,
+            < 50 => 4,
+            _ => 5,
+        };
+        var 职业成长档 = 模组.DATA.职业详细[职业号].五项能力成长等级[能力位置];
+        var 每级成长 = unchecked((byte)(职业成长档 + 资质档)) >> 1;
+        var 修正 = unchecked((ushort)人物.五维剧情修正WORD[能力位置]);
+        var 原版WORD = unchecked((ushort)(
+            基本值
+            + unchecked((byte)人物.等级) * 每级成长
+            + 修正));
+        return (ushort)Math.Min(9999, (int)原版WORD);
+    }
+
+    private static byte 读取基本能力BYTE(人物运行状态 人物, int 能力位置) =>
+        unchecked((byte)(能力位置 switch
+        {
+            0 => 人物.武力,
+            1 => 人物.统帅,
+            2 => 人物.智力,
+            3 => 人物.敏捷,
+            4 => 人物.士气,
+            _ => throw new ArgumentOutOfRangeException(nameof(能力位置)),
+        }));
+
+    private static 人物运行状态 写入基本能力BYTE(
+        人物运行状态 人物,
+        int 能力位置,
+        byte 值) =>
+        能力位置 switch
+        {
+            0 => 人物 with { 武力 = 值 },
+            1 => 人物 with { 统帅 = 值 },
+            2 => 人物 with { 智力 = 值 },
+            3 => 人物 with { 敏捷 = 值 },
+            4 => 人物 with { 士气 = 值 },
+            _ => throw new ArgumentOutOfRangeException(nameof(能力位置)),
+        };
+
+    private static 命名整数状态[] 写命名整数状态(
+        IReadOnlyList<命名整数状态> 原状态,
+        string 名称,
+        int 值)
+    {
+        var 状态 = 原状态.ToArray();
+        var 位置 = Array.FindIndex(状态, 项 => 项.名称 == 名称);
+        if (位置 >= 0)
+        {
+            状态[位置] = 状态[位置] with { 值 = 值 };
+            return 状态;
+        }
+        return [.. 状态, new 命名整数状态(名称, 值)];
     }
 
     private static bool 已结算过当前实例(
