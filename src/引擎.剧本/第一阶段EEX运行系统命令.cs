@@ -2106,6 +2106,9 @@ public sealed partial class 第一阶段EEX解释器
         {
             写命名值(临时, $"能力档:{位置}", 3);
         }
+        // 0x442808把战场记录+0x1E的异常BYTE清零；这和+0x0D的
+        // 行动状态BYTE是两套字段，后者在整条复活链中原样保留。
+        写命名值(临时, "异常状态位", 0);
         for (var 位置 = 0; 位置 < 5; 位置 += 1)
         {
             写命名值(
@@ -2114,7 +2117,7 @@ public sealed partial class 第一阶段EEX解释器
                 人物长期能力计算器.读取人物长期值(人物, 位置));
         }
 
-        return 原单位 with
+        var 复活单位 = 原单位 with
         {
             阵营 = 原单位.原版阵营分类 switch
             {
@@ -2130,11 +2133,15 @@ public sealed partial class 第一阶段EEX解释器
             经验 = 人物.经验,
             HP = 特殊效果.计算最大HP(原单位, 人物),
             MP = 特殊效果.计算最大MP(原单位, 人物),
-            可以行动 = true,
             坐标 = 坐标,
-            朝向 = 朝向,
+            // 0x415A1F至0x415A27把EEX WORD FFFF规范为方向2；其余
+            // 方向仍按传给0x4591A1的低BYTE写入。
+            朝向 = unchecked((ushort)朝向) == ushort.MaxValue
+                ? 2
+                : unchecked((byte)朝向),
             临时状态 = 临时,
         };
+        return 原版行动状态位规则.投影(复活单位);
     }
 
     private static int 计算当前队伍平均等级(游戏状态 状态)

@@ -1886,7 +1886,7 @@ public sealed class 第一阶段EEX解释器测试
             位置 => Assert.Equal(
                 3,
                 复活后.临时状态.Single(项 => 项.名称 == $"能力档:{位置}").值));
-        Assert.Equal(4, 复活后.临时状态.Single(项 => 项.名称 == "异常状态位").值);
+        Assert.Equal(0, 复活后.临时状态.Single(项 => 项.名称 == "异常状态位").值);
 
         var 现役单位 = 复活后 with { HP = 1, MP = 2, 坐标 = new 坐标(3, 3) };
         var 重复状态 = 结果.状态 with
