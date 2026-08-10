@@ -474,6 +474,7 @@ internal sealed record 无画面宿主原子步结果(
     游戏状态? 步后可保存规则状态,
     剧本推进结果? 剧本结果,
     bool 本次消费表现批次,
+    战斗表现消费轨迹项? 本次P1轨迹,
     bool 必须结束当前宿主批次,
     bool 宿主状态已释放);
 
@@ -486,10 +487,14 @@ internal sealed record 无画面宿主批次结果(
     游戏状态 最后可观察可保存规则状态,
     bool 首次必须结束标志,
     int? 首次必须结束步号,
-    无画面宿主原子步结果? 首次必须结束原子步);
+    无画面宿主原子步结果? 首次必须结束原子步,
+    战斗表现消费轨迹项? 首次P1轨迹,
+    bool 已达到512原子步上限);
 
 public sealed class 兼容引擎游戏 : Game
 {
+    internal const int 无画面宿主每批最大原子步数 = 512;
+
     internal static bool 尝试推进无表现总循环(
         游戏状态 状态,
         Func<游戏状态, 剧本推进结果> 推进,
@@ -749,6 +754,9 @@ public sealed class 兼容引擎游戏 : Game
     private string? 自动验收上次状态签名;
     private int 自动验收相同状态次数;
     private bool 本次无画面宿主消费表现批次;
+    private 战斗表现消费轨迹项? 本次宿主P1轨迹;
+    private bool 模式中立宿主原子步正在执行;
+    private bool 模式中立原子步禁止绘制;
     private bool 正式读档接管后必须结束当前输入帧;
     private State5扫描事务? State5扫描事务;
     private bool State5瞬态表现正在播放;
@@ -863,6 +871,69 @@ public sealed class 兼容引擎游戏 : Game
             "数据/当前版本战斗常量.json");
         接管结果 = 宿主.接管已有状态(正式存档回读状态);
         return 宿主;
+    }
+
+    internal static 兼容引擎游戏 建立正式存档回读宿主(
+        只读模组包 模组,
+        string 存档路径,
+        战斗表现宿主模式 模式,
+        out bool 读档成功)
+    {
+        ArgumentNullException.ThrowIfNull(模组);
+        ArgumentException.ThrowIfNullOrWhiteSpace(存档路径);
+        if (!Enum.IsDefined(模式))
+        {
+            throw new ArgumentOutOfRangeException(nameof(模式));
+        }
+
+        var 是无画面 = 模式 == 战斗表现宿主模式.无画面;
+        var 宿主 = new 兼容引擎游戏(new 兼容引擎运行配置(
+            模组包目录: 模组.根目录,
+            验收自动完整路线: 是无画面,
+            存档目录: Path.GetDirectoryName(Path.GetFullPath(存档路径)),
+            战斗表现模式: 模式 == 战斗表现宿主模式.完整
+                ? 战斗表现模式.完整
+                : 战斗表现模式.快速));
+        宿主.资源库 = new 模组表现资源库(模组.根目录);
+        宿主.战斗常量 = 模组.读取已核对Json<当前版本战斗常量>(
+            "数据/当前版本战斗常量.json");
+        读档成功 = 宿主.读取存档(存档路径);
+        return 宿主;
+    }
+
+    internal static 兼容引擎游戏 建立模式中立规则状态宿主(
+        只读模组包 模组,
+        游戏状态 状态,
+        战斗表现宿主模式 模式,
+        string? 存档目录,
+        out 剧本推进结果 接管结果)
+    {
+        ArgumentNullException.ThrowIfNull(模组);
+        ArgumentNullException.ThrowIfNull(状态);
+        if (!Enum.IsDefined(模式))
+        {
+            throw new ArgumentOutOfRangeException(nameof(模式));
+        }
+
+        var 宿主 = new 兼容引擎游戏(new 兼容引擎运行配置(
+            模组包目录: 模组.根目录,
+            验收自动完整路线: 模式 == 战斗表现宿主模式.无画面,
+            存档目录: 存档目录,
+            战斗表现模式: 模式 == 战斗表现宿主模式.完整
+                ? 战斗表现模式.完整
+                : 战斗表现模式.快速));
+        宿主.资源库 = new 模组表现资源库(模组.根目录);
+        宿主.战斗常量 = 模组.读取已核对Json<当前版本战斗常量>(
+            "数据/当前版本战斗常量.json");
+        接管结果 = 宿主.接管已有状态(状态);
+        return 宿主;
+    }
+
+    internal bool 正式保存当前规则状态(string 原因, out string? 存档路径)
+    {
+        var 成功 = 保存当前游戏(原因);
+        存档路径 = 成功 ? 最后保存路径 : null;
+        return 成功;
     }
 
     internal 游戏状态 取得无画面宿主当前可保存规则状态() =>
@@ -1109,7 +1180,7 @@ public sealed class 兼容引擎游戏 : Game
             S战场派发器
                 ?? throw new InvalidOperationException("S战场派发器没有初始化。"),
             状态);
-        本次无画面宿主消费表现批次 |= 步骤.本次消费批次 is not null;
+        登记本次P1轨迹(步骤);
         剧本结果 = 步骤.剧本结果
             ?? 无新结果策略 switch
             {
@@ -1126,6 +1197,25 @@ public sealed class 兼容引擎游戏 : Game
                 _ => throw new ArgumentOutOfRangeException(nameof(无新结果策略)),
             };
         return 步骤;
+    }
+
+    private void 登记本次P1轨迹(战斗表现屏障步骤结果 步骤)
+    {
+        if (步骤.本次消费批次 is not { } 轨迹)
+        {
+            return;
+        }
+        本次无画面宿主消费表现批次 = true;
+        if (!模式中立宿主原子步正在执行)
+        {
+            return;
+        }
+        if (本次宿主P1轨迹 is not null)
+        {
+            throw new InvalidOperationException("一个宿主原子步不得消费多个表现批次。");
+        }
+
+        本次宿主P1轨迹 = 轨迹;
     }
 
     internal 无画面宿主批次结果 执行一次无画面宿主批次()
@@ -1145,7 +1235,7 @@ public sealed class 兼容引擎游戏 : Game
         var 最后可观察可保存规则状态 = 步前;
         int? 首次必须结束步号 = null;
         无画面宿主原子步结果? 首次必须结束原子步 = null;
-        const int 每批逻辑步数 = 512;
+        const int 每批逻辑步数 = 无画面宿主每批最大原子步数;
         for (var i = 0; i < 每批逻辑步数; i += 1)
         {
             var 原子步 = 执行一次无画面宿主原子步();
@@ -1179,7 +1269,9 @@ public sealed class 兼容引擎游戏 : Game
             最后可观察可保存规则状态,
             首次必须结束步号 is not null,
             首次必须结束步号,
-            首次必须结束原子步);
+            首次必须结束原子步,
+            首次必须结束原子步?.本次P1轨迹,
+            实际原子步数 == 每批逻辑步数 && 首次必须结束步号 is null);
     }
 
     internal 无画面宿主原子步结果 执行一次无画面宿主原子步()
@@ -1188,70 +1280,128 @@ public sealed class 兼容引擎游戏 : Game
         {
             throw new InvalidOperationException("只有无画面自动验收宿主可以执行该原子步。");
         }
+        var 结果 = 执行一次模式中立战斗宿主原子步();
+        return new 无画面宿主原子步结果(
+            结果.步前可保存规则状态,
+            结果.步后可保存规则状态,
+            结果.剧本结果,
+            结果.本次P1轨迹 is not null,
+            结果.本次P1轨迹,
+            结果.必须结束当前宿主原子步,
+            结果.宿主状态已释放);
+    }
+
+    internal 战斗表现宿主原子步结果 执行一次模式中立战斗宿主原子步()
+    {
         if (当前游戏 is null)
         {
-            throw new InvalidOperationException("无画面宿主没有可推进的正式游戏状态。");
+            throw new InvalidOperationException("宿主没有可推进的正式游戏状态。");
         }
         if (剧本解释器 is null
             || S战场派发器 is null
             || 战场回合协调器 is null
             || 战斗控制器 is null)
         {
-            throw new InvalidOperationException("无画面宿主的正式剧本或战斗服务没有完整建立。");
+            throw new InvalidOperationException("宿主的正式剧本或战斗服务没有完整建立。");
         }
 
+        var 模式 = 是无画面自动验收
+            ? 战斗表现宿主模式.无画面
+            : 配置.战斗表现模式 == 战斗表现模式.快速
+                ? 战斗表现宿主模式.快速
+                : 战斗表现宿主模式.完整;
+        var 步前 = 取得可保存规则状态(当前游戏.当前状态);
         if (正式读档接管后必须结束当前输入帧)
         {
-            var 当帧状态 = 取得可保存规则状态(当前游戏.当前状态);
             正式读档接管后必须结束当前输入帧 = false;
-            return new 无画面宿主原子步结果(
-                当帧状态,
-                当帧状态,
-                null,
-                false,
-                true,
-                false);
+            return new 战斗表现宿主原子步结果(
+                模式, 步前, 步前, null, null, true, false, true);
         }
 
-        var 步前 = 取得可保存规则状态(当前游戏.当前状态);
-        var 步前剧本结果 = 剧本结果;
-        本次无画面宿主消费表现批次 = false;
-        自动验收逻辑步数 += 1;
-        var 签名 = 建立自动验收状态签名(当前游戏.当前状态);
-        if (string.Equals(签名, 自动验收上次状态签名, StringComparison.Ordinal))
+        模式中立宿主原子步正在执行 = true;
+        try
         {
-            自动验收相同状态次数 += 1;
-            if (自动验收相同状态次数 >= 4_096)
+            var 步前剧本结果 = 剧本结果;
+            本次无画面宿主消费表现批次 = false;
+            本次宿主P1轨迹 = null;
+            自动验收逻辑步数 += 1;
+            if (模式 == 战斗表现宿主模式.完整)
             {
-                自动完整路线停止原因 = $"自动路线连续4096步没有任何状态变化：{签名}";
-                Console.WriteLine($"[自动路线] {自动完整路线停止原因}");
-                return 建立无画面宿主原子步结果(步前, 步前剧本结果);
-            }
-        }
-        else
-        {
-            自动验收上次状态签名 = 签名;
-            自动验收相同状态次数 = 0;
-        }
-
-        if (!验收路线已经到达稳定结局() && !游戏内菜单.已打开)
-        {
-            if (应进入更新战斗(当前游戏.当前状态))
-            {
-                更新战斗();
+                已更新帧数 += 1;
+                模式中立原子步禁止绘制 = true;
+                try
+                {
+                    var 表现占用 = 更新战斗表现();
+                    if (!表现占用)
+                    {
+                        表现占用 = 更新雷具表现();
+                    }
+                    if (!表现占用
+                        && 本次宿主P1轨迹 is null
+                        && !战斗表现正在播放
+                        && !雷具表现正在播放
+                        && !验收路线已经到达稳定结局()
+                        && !游戏内菜单.已打开)
+                    {
+                        if (应进入更新战斗(当前游戏.当前状态))
+                        {
+                            更新战斗();
+                        }
+                        else
+                        {
+                            更新剧情();
+                        }
+                    }
+                }
+                finally
+                {
+                    模式中立原子步禁止绘制 = false;
+                }
             }
             else
             {
-                更新剧情();
+                var 签名 = 建立自动验收状态签名(当前游戏.当前状态);
+                if (string.Equals(签名, 自动验收上次状态签名, StringComparison.Ordinal))
+                {
+                    自动验收相同状态次数 += 1;
+                    if (自动验收相同状态次数 >= 4_096)
+                    {
+                        自动完整路线停止原因 = $"自动路线连续4096步没有任何状态变化：{签名}";
+                        Console.WriteLine($"[自动路线] {自动完整路线停止原因}");
+                        return 建立模式中立宿主原子步结果(模式, 步前, 步前剧本结果);
+                    }
+                }
+                else
+                {
+                    自动验收上次状态签名 = 签名;
+                    自动验收相同状态次数 = 0;
+                }
+
+                if (!验收路线已经到达稳定结局() && !游戏内菜单.已打开)
+                {
+                    if (应进入更新战斗(当前游戏.当前状态))
+                    {
+                        更新战斗();
+                    }
+                    else
+                    {
+                        更新剧情();
+                    }
+
+                    检查剧情推进停止点();
+                }
             }
 
-            检查剧情推进停止点();
+            return 建立模式中立宿主原子步结果(模式, 步前, 步前剧本结果);
         }
-
-        return 建立无画面宿主原子步结果(步前, 步前剧本结果);
+        finally
+        {
+            模式中立宿主原子步正在执行 = false;
+        }
     }
 
-    private 无画面宿主原子步结果 建立无画面宿主原子步结果(
+    private 战斗表现宿主原子步结果 建立模式中立宿主原子步结果(
+        战斗表现宿主模式 模式,
         游戏状态 步前,
         剧本推进结果? 步前剧本结果)
     {
@@ -1273,17 +1423,21 @@ public sealed class 兼容引擎游戏 : Game
             || 步后?.战场.野球拳续执行状态?.续点
                 == 野球拳续执行点.单场交锋;
         var 必须结束 = 本次无画面宿主消费表现批次
+            || 模式 == 战斗表现宿主模式.完整
+                && (战斗表现正在播放 || 雷具表现正在播放)
             || 外部等待
             || PhaseS等待
             || 动作发布
             || 野球拳单场原子边界;
-        return new 无画面宿主原子步结果(
+        return new 战斗表现宿主原子步结果(
+            模式,
             步前,
             步后,
             本步剧本结果,
-            本次无画面宿主消费表现批次,
+            本次宿主P1轨迹,
             必须结束,
-            宿主状态已释放);
+            宿主状态已释放,
+            false);
     }
 
     private void 检查剧情推进停止点()
@@ -5426,7 +5580,9 @@ public sealed class 兼容引擎游戏 : Game
 
     private void 更新当前雷具效果纹理()
     {
-        if (资源库 is null || 当前雷具表现事件 is not { } 事件)
+        if (模式中立原子步禁止绘制
+            || 资源库 is null
+            || 当前雷具表现事件 is not { } 事件)
         {
             return;
         }
@@ -5549,6 +5705,7 @@ public sealed class 兼容引擎游戏 : Game
 
         var 最终 = 雷具表现最终状态 ?? 当前游戏.当前状态;
         var 完成 = 战斗表现屏障接口.完成已播放雷具批次(最终);
+        登记本次P1轨迹(完成);
         var 状态 = 完成.可保存规则状态;
         雷具表现最终状态 = null;
         当前游戏.替换(状态);
@@ -6142,7 +6299,9 @@ public sealed class 兼容引擎游戏 : Game
 
     private void 更新战斗效果表现()
     {
-        if (资源库 is null || 当前战斗表现事件 is not { } 事件)
+        if (模式中立原子步禁止绘制
+            || 资源库 is null
+            || 当前战斗表现事件 is not { } 事件)
         {
             return;
         }
@@ -6414,6 +6573,7 @@ public sealed class 兼容引擎游戏 : Game
                 ?? throw new InvalidOperationException("S战场派发器没有初始化。"),
             战斗表现批次状态机,
             规则真相);
+        登记本次P1轨迹(批次完成);
         var 是离场分批 = 批次完成.本次消费批次?.普通批次类型
             != 战斗表现批次类型.普通FIFO;
         var 状态 = 批次完成.可保存规则状态;
@@ -8166,7 +8326,7 @@ public sealed class 兼容引擎游戏 : Game
 
     private void 同步音频和背景()
     {
-        if (是无画面自动验收)
+        if (是无画面自动验收 || 模式中立原子步禁止绘制)
         {
             return;
         }
@@ -8335,7 +8495,7 @@ public sealed class 兼容引擎游戏 : Game
 
     private void 刷新战场画面()
     {
-        if (是无画面自动验收)
+        if (是无画面自动验收 || 模式中立原子步禁止绘制)
         {
             return;
         }

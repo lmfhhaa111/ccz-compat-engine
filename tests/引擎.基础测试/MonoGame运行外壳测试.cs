@@ -614,16 +614,75 @@ public sealed class MonoGame运行外壳测试
 
             var 读档当帧 = 宿主.执行一次无画面宿主原子步();
             Assert.False(读档当帧.本次消费表现批次);
+            Assert.Null(读档当帧.本次P1轨迹);
             var 雷具步 = 宿主.执行一次无画面宿主原子步();
             var 雷具后 = Assert.IsType<游戏状态>(雷具步.步后可保存规则状态);
             Assert.True(雷具步.本次消费表现批次);
+            Assert.Equal(战斗表现消费队列类型.雷具, 雷具步.本次P1轨迹?.队列);
             Assert.Empty(雷具后.战场.雷具表现事件);
             Assert.NotEmpty(雷具后.战场.表现事件);
             Assert.NotNull(雷具后.战场.离场表现屏障);
 
             var 普通步 = 宿主.执行一次无画面宿主原子步();
             Assert.True(普通步.本次消费表现批次);
+            Assert.Equal(战斗表现消费队列类型.普通, 普通步.本次P1轨迹?.队列);
             Assert.Null(普通步.步后可保存规则状态?.战场.离场表现屏障);
+        }
+        finally
+        {
+            安全删除正式读档测试目录(目录);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [Trait("类别", "真实模组")]
+    public void 正式存档销毁新宿主读档当帧不消费且下一原子步给出具体P1轨迹(
+        int 模式值)
+    {
+        var 模式 = (战斗表现宿主模式)模式值;
+        var (模组, _, 状态) = 建立正式离场屏障();
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎正式读档测试-{Guid.NewGuid():N}");
+        try
+        {
+            string 存档路径;
+            using (var 旧宿主 = 兼容引擎游戏.建立模式中立规则状态宿主(
+                       模组,
+                       状态,
+                       模式,
+                       目录,
+                       out _))
+            {
+                Assert.True(旧宿主.正式保存当前规则状态(
+                    "PERF-P2正式生命周期",
+                    out var 保存路径));
+                存档路径 = Assert.IsType<string>(保存路径);
+            }
+
+            using var 新宿主 = 兼容引擎游戏.建立正式存档回读宿主(
+                模组,
+                存档路径,
+                模式,
+                out var 读档成功);
+            Assert.True(读档成功);
+
+            var 读档帧 = 新宿主.执行一次模式中立战斗宿主原子步();
+            Assert.True(读档帧.是正式读档接管帧);
+            Assert.Null(读档帧.本次P1轨迹);
+            Assert.True(读档帧.必须结束当前宿主原子步);
+
+            战斗表现宿主原子步结果? 消费步 = null;
+            for (var i = 0; i < 2_048 && 消费步?.本次P1轨迹 is null; i += 1)
+            {
+                消费步 = 新宿主.执行一次模式中立战斗宿主原子步();
+            }
+            var 已消费 = Assert.IsType<战斗表现宿主原子步结果>(消费步);
+            Assert.NotNull(已消费.本次P1轨迹);
+            Assert.True(已消费.必须结束当前宿主原子步);
         }
         finally
         {
