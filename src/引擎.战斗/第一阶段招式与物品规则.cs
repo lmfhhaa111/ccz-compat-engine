@@ -1201,7 +1201,7 @@ public sealed class 第一阶段招式与物品规则
                 效果说明 = "解除禁咒";
                 break;
             case 77:
-                目标 = 清除异常状态(目标);
+                目标 = 清除物品核心异常状态(目标);
                 效果说明 = "解除混乱、麻痹、禁咒和中毒";
                 break;
             case >= 78 and <= 82:
@@ -2110,6 +2110,17 @@ public sealed class 第一阶段招式与物品规则
                 && !项.名称.StartsWith("异常倒数:", StringComparison.Ordinal))
             .ToList();
         写命名值(临时, "异常状态位", 0);
+        return 目标 with { 临时状态 = 临时 };
+    }
+
+    private static 战场单位状态 清除物品核心异常状态(战场单位状态 目标)
+    {
+        var 临时 = 目标.临时状态
+            .Where(项 => 项.名称 is not (
+                "异常倒数:2" or "异常倒数:4" or "异常倒数:8" or "异常倒数:16"))
+            .ToList();
+        var 原值 = 临时.FirstOrDefault(项 => 项.名称 == "异常状态位")?.值 ?? 0;
+        写命名值(临时, "异常状态位", 原值 & ~0x1E);
         return 目标 with { 临时状态 = 临时 };
     }
 
