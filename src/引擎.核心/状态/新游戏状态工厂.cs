@@ -43,8 +43,6 @@ public static class 新游戏状态工厂
             .OrderBy(项 => 项.人物号)
             .Select(项 => 建立人物(
                 项,
-                模组.DATA.职业详细[项.职业号],
-                模组.DATA,
                 五维修正.GetValueOrDefault(项.人物号)))
             .ToArray();
         var 状态 = new 游戏状态(
@@ -212,14 +210,12 @@ public static class 新游戏状态工厂
 
     private static 人物运行状态 建立人物(
         DATA人物 人物,
-        DATA职业详细 职业,
-        DATA字段表 数据,
         IReadOnlyList<int>? 五维修正) =>
         new(
             人物.人物号,
             人物加入状态.未加入,
             人物.姓名,
-            人物.初始级别,
+            人物.初始级别 == 0 ? 1 : 人物.初始级别,
             人物.初始经验,
             人物.职业号,
             0,
@@ -228,23 +224,24 @@ public static class 新游戏状态工厂
             人物.智力,
             人物.敏捷,
             人物.士气,
-            Math.Min(ushort.MaxValue, 人物.初始HP + 人物.初始级别 * 职业.HP成长),
-            Math.Min(ushort.MaxValue, 人物.初始MP + 人物.初始级别 * 职业.MP成长),
+            Math.Min((int)人物.初始HP, 500),
+            Math.Min((int)人物.初始MP, 250),
             [],
-            建立DATA装备(数据, 人物.初始武器号, 人物.初始级别),
-            建立DATA装备(数据, 人物.初始防具号, 人物.初始级别),
-            建立DATA装备(数据, 人物.初始辅助物品号, 人物.初始级别),
+            建立静态武器或防具(人物.初始武器号),
+            建立静态武器或防具(人物.初始防具号),
+            建立静态辅助(人物.初始辅助物品号),
             Enumerable.Range(0, 5)
                 .Select(位置 => new 命名整数状态(
                     $"人物属性:{位置}",
-                    人物长期能力计算器.计算正常值(
-                        人物,
-                        职业,
-                        人物.初始级别,
-                        位置)
-                    + (五维修正 is not null && 位置 < 五维修正.Count
-                        ? 五维修正[位置]
-                        : 0)))
+                    位置 switch
+                    {
+                        0 => 人物.武力,
+                        1 => 人物.统帅,
+                        2 => 人物.智力,
+                        3 => 人物.敏捷,
+                        4 => 人物.士气,
+                        _ => throw new ArgumentOutOfRangeException(nameof(位置)),
+                    }))
                 .ToArray())
         {
             // 0x0044EE89只允许人物号0..102读0x508000。
@@ -254,16 +251,16 @@ public static class 新游戏状态工厂
                 : [0, 0, 0, 0, 0],
         };
 
-    private static 装备运行状态 建立DATA装备(
-        DATA字段表 数据,
-        byte 物品号,
-        int 人物等级) =>
+    private static 装备运行状态 建立静态武器或防具(byte 物品号) =>
         物品号 == byte.MaxValue
             ? 当前版本装备生成规则.空槽()
-            : 当前版本装备生成规则.建立指定装备(
-                数据.基础物品[物品号],
-                人物等级,
-                0);
+            : new 装备运行状态(物品号, 2, 1);
+
+    private static 装备运行状态 建立静态辅助(byte 物品号) =>
+        // 当前nullable状态没有“空辅助但元数据仍为FF/FF”的承载位；空槽沿用null/0/0。
+        物品号 == byte.MaxValue
+            ? 当前版本装备生成规则.空槽()
+            : new 装备运行状态(物品号, byte.MaxValue, byte.MaxValue);
 
     private static IEnumerable<EEX命令> 遍历命令(EEX剧本 剧本)
     {
