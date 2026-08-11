@@ -150,16 +150,36 @@ internal static class 原版重复职业进阶与装备复核规则
         DATA人物 人物,
         int 职业号,
         int 人物等级,
-        int 位置)
+        int 位置) =>
+        计算重建累计成长(
+            模组,
+            [人物.武力, 人物.统帅, 人物.智力, 人物.敏捷, 人物.士气],
+            职业号,
+            人物等级,
+            位置,
+            基础BYTE按有符号解释: false);
+
+    internal static int 计算重建累计成长(
+        只读模组包 模组,
+        IReadOnlyList<int> 当前基础五维BYTE,
+        int 职业号,
+        int 人物等级,
+        int 位置,
+        bool 基础BYTE按有符号解释)
     {
+        if (当前基础五维BYTE.Count != 5)
+        {
+            throw new ArgumentException("原版重建累计成长需要五个当前基础BYTE。", nameof(当前基础五维BYTE));
+        }
         var 原版职业号 = unchecked((byte)职业号);
         var 原版等级 = unchecked((byte)人物等级);
         if (unchecked((sbyte)原版职业号) > 0 || 原版职业号 % 3 == 0)
         {
             return 原版等级 * 计算每级成长(
-                人物,
+                当前基础五维BYTE[位置],
                 读取运行时职业(模组, 原版职业号),
-                位置);
+                位置,
+                基础BYTE按有符号解释);
         }
 
         if (原版职业号 % 3 == 1)
@@ -167,47 +187,55 @@ internal static class 原版重复职业进阶与装备复核规则
             var 前段等级 = Math.Min((int)原版等级, 60);
             var 后段等级 = Math.Max(0, 原版等级 - 60);
             return 前段等级 * 计算每级成长(
-                    人物,
+                    当前基础五维BYTE[位置],
                     读取运行时职业(模组, unchecked((byte)(原版职业号 - 1))),
-                    位置)
+                    位置,
+                    基础BYTE按有符号解释)
                 + 后段等级 * 计算每级成长(
-                    人物,
+                    当前基础五维BYTE[位置],
                     读取运行时职业(模组, 原版职业号),
-                    位置);
+                    位置,
+                    基础BYTE按有符号解释);
         }
 
         if (原版等级 < 60)
         {
             return 原版等级 * 计算每级成长(
-                人物,
+                当前基础五维BYTE[位置],
                 读取运行时职业(模组, 原版职业号),
-                位置);
+                位置,
+                基础BYTE按有符号解释);
         }
 
         if (原版等级 < 120)
         {
             return 60 * 计算每级成长(
-                    人物,
+                    当前基础五维BYTE[位置],
                     读取运行时职业(模组, unchecked((byte)(原版职业号 - 1))),
-                    位置)
+                    位置,
+                    基础BYTE按有符号解释)
                 + (原版等级 - 60) * 计算每级成长(
-                    人物,
+                    当前基础五维BYTE[位置],
                     读取运行时职业(模组, 原版职业号),
-                    位置);
+                    位置,
+                    基础BYTE按有符号解释);
         }
 
         return 60 * 计算每级成长(
-                人物,
+                当前基础五维BYTE[位置],
                 读取运行时职业(模组, unchecked((byte)(原版职业号 - 1))),
-                位置)
+                位置,
+                基础BYTE按有符号解释)
             + 60 * 计算每级成长(
-                人物,
+                当前基础五维BYTE[位置],
                 读取运行时职业(模组, unchecked((byte)(原版职业号 - 2))),
-                位置)
+                位置,
+                基础BYTE按有符号解释)
             + (原版等级 - 120) * 计算每级成长(
-                人物,
+                当前基础五维BYTE[位置],
                 读取运行时职业(模组, 原版职业号),
-                位置);
+                位置,
+                基础BYTE按有符号解释);
     }
 
     private static (战场单位状态 单位, 人物运行状态 人物) 升一级(
@@ -396,8 +424,18 @@ internal static class 原版重复职业进阶与装备复核规则
         ?? throw new InvalidDataException($"人物{人物号}没有DATA静态记录。");
 
     private static int 计算每级成长(DATA人物 人物, DATA职业详细 职业, int 位置)
+        => 计算每级成长(读取静态五维(人物, 位置), 职业, 位置);
+
+    private static int 计算每级成长(
+        int 基础BYTE,
+        DATA职业详细 职业,
+        int 位置,
+        bool 基础BYTE按有符号解释 = false)
     {
-        var 资质档 = 读取静态五维(人物, 位置) switch
+        var 资质值 = 基础BYTE按有符号解释
+            ? unchecked((sbyte)(byte)基础BYTE)
+            : 基础BYTE;
+        var 资质档 = 资质值 switch
         {
             < 35 => 1,
             < 40 => 2,
