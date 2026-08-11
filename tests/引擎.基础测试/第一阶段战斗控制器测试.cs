@@ -3576,6 +3576,7 @@ public sealed class 第一阶段战斗控制器测试
         var 概率表 = Enumerable.Repeat(100, 200).ToArray();
         概率表[0] = 1;
         概率表[1] = 1;
+        概率表[2] = 1;
         概率表[3] = 1;
         概率表[6] = 1;
         状态 = 状态 with
@@ -3601,12 +3602,59 @@ public sealed class 第一阶段战斗控制器测试
 
         var 结果主角 = 结果.战场.单位[主角位置];
         var 结果镖师 = 结果.战场.单位[镖师位置];
-        Assert.Equal(495, 结果主角.HP);
-        Assert.Equal(344, 结果镖师.HP);
-        Assert.Equal(78, 结果镖师.SP);
-        Assert.Equal(1, 结果主角.SP);
+        var 普通物理事件 = 结果.战场.表现事件
+            .Where(项 => 项.类型 == 战斗表现事件类型.普通物理)
+            .ToArray();
+        Assert.Collection(
+            普通物理事件,
+            第一轮 =>
+            {
+                Assert.Equal(普通攻击表现类别.主动攻击, 第一轮.类别);
+                Assert.Equal(0, 第一轮.攻击轮次);
+                Assert.True(第一轮.命中);
+                Assert.True(第一轮.重击);
+                Assert.Equal(45, 第一轮.HP伤害);
+                Assert.Equal(500, 第一轮.目标.HP);
+                Assert.Equal(455, 第一轮.目标结算后.HP);
+            },
+            第二轮 =>
+            {
+                Assert.Equal(普通攻击表现类别.主动攻击, 第二轮.类别);
+                Assert.Equal(1, 第二轮.攻击轮次);
+                Assert.True(第二轮.命中);
+                Assert.False(第二轮.重击);
+                Assert.Equal(25, 第二轮.HP伤害);
+                Assert.Equal(455, 第二轮.目标.HP);
+                Assert.Equal(430, 第二轮.目标结算后.HP);
+            },
+            反击 =>
+            {
+                Assert.Equal(普通攻击表现类别.反击, 反击.类别);
+                Assert.Equal(0, 反击.攻击轮次);
+                Assert.True(反击.命中);
+                Assert.False(反击.重击);
+                Assert.Equal(23, 反击.HP伤害);
+                Assert.Equal(500, 反击.目标.HP);
+                Assert.Equal(477, 反击.目标结算后.HP);
+            });
+        Assert.DoesNotContain(
+            普通物理事件,
+            项 => 项.类别 == 普通攻击表现类别.反击 && 项.攻击轮次 == 1);
+        Assert.DoesNotContain(
+            普通物理事件,
+            项 => 项.类别 == 普通攻击表现类别.反击后反击);
+        Assert.Equal(477, 结果主角.HP);
+        Assert.Equal(430, 结果镖师.HP);
+        Assert.Equal(3596950572u, 结果.随机数.全局随机状态);
+        Assert.Equal(概率表, 结果.随机数.当前回合概率表);
         Assert.Equal(8, 结果.随机数.我方表位置);
-        Assert.Equal(3, 结果.随机数.随机消耗序号);
+        Assert.Equal(0, 结果.随机数.敌方表位置);
+        Assert.Equal(战场阵营.我军, 结果.随机数.当前使用方);
+        Assert.Equal(4, 结果.随机数.随机消耗序号);
+        Assert.Equal("反击第一轮后连续判定", 结果.随机数.当前动作);
+        Assert.Equal(0, 结果.随机数.攻击轮次);
+        Assert.Null(结果.随机数.目标位置);
+        Assert.Equal((byte)0, 结果.随机数.概率来源阶段);
         Assert.Equal(0, 结果主角.朝向);
         Assert.Equal(2, 结果镖师.朝向);
     }
