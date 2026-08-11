@@ -13,6 +13,14 @@ namespace 引擎.基础测试;
 /// </summary>
 public sealed class 原版战斗物品十七项正式账本与保存恢复测试
 {
+    public static TheoryData<int, int> 九转还魂丹原版非法资格边界 => new()
+    {
+        { 255, 60 },
+        { 0, 59 },
+        { 59, 99 },
+        { 58, 99 },
+    };
+
     public static TheoryData<int, string, int, int> 当前模组十七项物品 => new()
     {
         { 87, "玉真散", 71, 80 },
@@ -70,6 +78,36 @@ public sealed class 原版战斗物品十七项正式账本与保存恢复测试
         断言库存行动尾与表现(前态, 结果, 物品号);
         断言随机完整不变(前随机, 前态.随机数);
         断言随机完整不变(前随机, 结果.随机数);
+    }
+
+    [Theory]
+    [MemberData(nameof(九转还魂丹原版非法资格边界))]
+    [Trait("类别", "真实模组")]
+    public void 九转还魂丹非法职业等级在正式玩家入口效果前拒绝且输入完整不变(int 职业号, int 等级)
+    {
+        var 模组 = 打开真实模组包();
+        var 前态 = 改写九转还魂丹人物(建立正式物品前态(模组, 97), 职业号, 等级);
+        var 前态Json = 模组包Json.序列化(前态);
+        var 前随机 = 冻结随机(前态.随机数);
+        var 前库存 = Assert.Single(前态.背包和金钱.物品);
+        var 行动者 = 取得行动者(前态);
+
+        var 异常 = Assert.Throws<InvalidOperationException>(() =>
+            new 第一阶段战斗控制器(模组, 0).执行玩家动作(
+                前态,
+                new 玩家战斗动作(
+                    行动者.记录号,
+                    行动者.坐标,
+                    玩家战斗动作类型.物品,
+                    行动者.记录号,
+                    物品号: 97)));
+
+        Assert.Contains("不能使用九转还魂丹", 异常.Message, StringComparison.Ordinal);
+        Assert.Equal(前态Json, 模组包Json.序列化(前态));
+        Assert.Equal((97, 2), (前库存.物品号, 前库存.数量));
+        Assert.Null(前态.战场.动作收尾);
+        Assert.Empty(前态.战场.表现事件);
+        断言随机完整不变(前随机, 前态.随机数);
     }
 
     [Theory]
@@ -384,6 +422,31 @@ public sealed class 原版战斗物品十七项正式账本与保存恢复测试
                 概率来源阶段 = 7,
             },
             界面与输入 = 状态.界面与输入 with { 战场光标 = 行动者.坐标 },
+        };
+    }
+
+    private static 游戏状态 改写九转还魂丹人物(游戏状态 状态, int 职业号, int 等级)
+    {
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with
+        {
+            职业号 = 职业号,
+            等级 = 等级,
+            经验 = 0,
+        };
+        var 单位 = 状态.战场.单位.ToArray();
+        var 位置 = Array.FindIndex(单位, 项 => 项.记录号 == 0);
+        Assert.True(位置 >= 0);
+        单位[位置] = 单位[位置] with
+        {
+            职业号 = 职业号,
+            等级 = 等级,
+            经验 = 0,
+        };
+        return 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            战场 = 状态.战场 with { 单位 = 单位 },
         };
     }
 
