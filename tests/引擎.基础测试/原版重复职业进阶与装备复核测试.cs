@@ -1,16 +1,170 @@
+using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
+using 引擎.数据.模组包;
 using 引擎.战斗;
 
 namespace 引擎.基础测试;
 
 /// <summary>
 /// 0x00408950 -> 0x00465EFE -> 0x004D02F0的正式type83效果入口。
-/// 职业255经完整控制器会被移动力职业表前置阻断；该包外合同不在本批放宽，
-/// 因此正向门直接调用41DC40/type83的正式效果生产者<see cref="第一阶段招式与物品规则.使用物品"/>。
+/// 同时核对职业255经完整控制器进入41DC40/type83的正式生产链。
 /// </summary>
 public sealed class 原版重复职业进阶与装备复核测试
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [Trait("类别", "真实模组")]
+    public void 职业二五五经完整玩家控制器同格使用天王保命丹进入正式重复进阶链(int 整数四零八一)
+    {
+        var 模组 = 打开真实模组包();
+        var 状态 = 建立职业二五五跨两级状态(模组, 103, 整数四零八一);
+        var 输入JSON = 模组包Json.序列化(状态);
+        var 行动者 = Assert.Single(状态.战场.单位);
+        游戏状态? 结果;
+
+        try
+        {
+            结果 = new 第一阶段战斗控制器(模组).执行玩家动作(
+                状态,
+                new 玩家战斗动作(
+                    行动者.记录号,
+                    行动者.坐标,
+                    玩家战斗动作类型.物品,
+                    目标记录号: 行动者.记录号,
+                    物品号: 103));
+        }
+        catch (ArgumentOutOfRangeException 异常)
+        {
+            Assert.Equal(输入JSON, 模组包Json.序列化(状态));
+            throw new Xunit.Sdk.XunitException(
+                $"旧实现仍在完整控制器的80条移动力职业表索引处拒绝职业255：{异常.Message}");
+        }
+
+        游戏状态? 完成状态 = Assert.IsType<游戏状态>(结果);
+        var 新单位 = Assert.Single(完成状态.战场.单位);
+        var 新人物 = 完成状态.队伍与人物.人物[0];
+        Assert.Equal((1, 41, 0), (新单位.职业号, 新单位.等级, 新单位.经验));
+        Assert.Equal((1, 41, 0), (新人物.职业号, 新人物.等级, 新人物.经验));
+        Assert.Equal(1, Assert.Single(完成状态.背包和金钱.物品).数量);
+        var 动作收尾 = Assert.IsType<战场动作收尾状态>(完成状态.战场.动作收尾);
+        Assert.Equal(战场动作收尾入口.玩家动作完成, 动作收尾.入口);
+        Assert.Equal(战场动作收尾阶段.首次S事件扫描, 动作收尾.阶段);
+        Assert.Equal(0, 动作收尾.主行动者记录号);
+        Assert.Equal(10, 新单位.武器号);
+        Assert.Equal((5, byte.MaxValue), (新单位.武器等级, 新单位.武器经验));
+        Assert.Equal(58, 新单位.防具号);
+        Assert.Equal((5, byte.MaxValue), (新单位.防具等级, 新单位.防具经验));
+        Assert.Equal(60, 新单位.辅助号);
+        Assert.Equal((2, 17), (新单位.辅助等级, 新单位.辅助经验));
+        断言随机完整不变(状态.随机数, 完成状态.随机数);
+
+        var 期望快照 = 模组包Json.序列化(完成状态);
+        var 写出前对象 = new WeakReference<游戏状态>(完成状态);
+        var (存档文件, 临时目录) = 正式写出(
+            完成状态,
+            模组,
+            $"职业255完整物品入口4081={整数四零八一}");
+        结果 = null;
+        完成状态 = null;
+        游戏状态 回读;
+        try
+        {
+            回读 = 正式读取(存档文件, 模组);
+        }
+        finally
+        {
+            清理正式存档临时目录(临时目录);
+        }
+        if (写出前对象.TryGetTarget(out var 写出前状态))
+        {
+            Assert.NotSame(写出前状态, 回读);
+        }
+        Assert.False(
+            写出前对象.TryGetTarget(out var 弱引用目标)
+                && ReferenceEquals(弱引用目标, 回读));
+        var 期望回读 = 模组包Json.反序列化<游戏状态>(期望快照);
+        Assert.True(游戏状态比较器.比较(期望回读, 回读).完全一致);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业零至七十九基础移动力与DATA正式八十条逐项相等()
+    {
+        var 模组 = 打开真实模组包();
+        var 原单位 = Assert.Single(建立职业二五五跨两级状态(模组, 103, 0).战场.单位);
+        var 规则 = new 第一阶段移动规则(模组);
+
+        for (var 职业号 = 0; 职业号 < 80; 职业号++)
+        {
+            var 单位 = 原单位 with
+            {
+                职业号 = 职业号,
+                武器号 = -1,
+                防具号 = -1,
+                辅助号 = -1,
+                临时状态 = 原单位.临时状态
+                    .Where(项 => 项.名称 != "异常状态位" && 项.名称 != "能力档:5")
+                    .Append(new 命名整数状态("能力档:5", 3))
+                    .ToArray(),
+            };
+            Assert.Equal(模组.DATA.职业详细[职业号].移动力, 规则.取得最终移动力(单位));
+        }
+    }
+
+    [Theory]
+    [InlineData(80, 10)]
+    [InlineData(127, 10)]
+    [InlineData(128, 10)]
+    [InlineData(148, 2)]
+    [InlineData(149, 0)]
+    [InlineData(255, 0)]
+    [Trait("类别", "真实模组")]
+    public void 高职业基础移动力逐BYTE读取当前正式运行窗口(int 职业号, int 预期移动力)
+    {
+        var 模组 = 打开真实模组包();
+        var 原单位 = Assert.Single(建立职业二五五跨两级状态(模组, 103, 0).战场.单位);
+        var 单位 = 原单位 with
+        {
+            职业号 = 职业号,
+            武器号 = -1,
+            防具号 = -1,
+            辅助号 = -1,
+            临时状态 = 原单位.临时状态
+                .Where(项 => 项.名称 != "异常状态位" && 项.名称 != "能力档:5")
+                .Append(new 命名整数状态("能力档:5", 3))
+                .ToArray(),
+        };
+
+        Assert.Equal(预期移动力, new 第一阶段移动规则(模组).取得最终移动力(单位));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 移动力仍按麻痹优先装备加成后能力档正负二的顺序结算()
+    {
+        var 模组 = 打开真实模组包();
+        var 原单位 = Assert.Single(建立职业二五五跨两级状态(模组, 103, 0).战场.单位)
+            with { 职业号 = 0 };
+        var 基础 = 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 0).移动力;
+        var 装备加成 = new 当前版本特殊效果规则(模组).取得装备效果值(原单位, 0x28);
+        var 规则 = new 第一阶段移动规则(模组);
+
+        战场单位状态 写状态(int 档, int 异常位 = 0) => 原单位 with
+        {
+            临时状态 = 原单位.临时状态
+                .Where(项 => 项.名称 != "异常状态位" && 项.名称 != "能力档:5")
+                .Append(new 命名整数状态("能力档:5", 档))
+                .Append(new 命名整数状态("异常状态位", 异常位))
+                .ToArray(),
+        };
+
+        Assert.Equal(Math.Max(0, 基础 + 装备加成 - 2), 规则.取得最终移动力(写状态(2)));
+        Assert.Equal(Math.Min(byte.MaxValue, 基础 + 装备加成 + 2), 规则.取得最终移动力(写状态(4)));
+        Assert.Equal(0, 规则.取得最终移动力(写状态(4, 0x02)));
+    }
+
     [Theory]
     [InlineData(0, 1021, 104, 104, 104, 104, 105, 103)]
     [InlineData(1, 407, 112, 163, 163, 163, 163, 122)]
@@ -333,7 +487,19 @@ public sealed class 原版重复职业进阶与装备复核测试
             战场 = 状态.战场 with
             {
                 进行中 = true,
+                实例ID = Guid.Parse("4d02f000-0000-0000-0000-000000000003"),
                 单位 = [单位],
+                原版地图占用表 = 原版战场占用表规则.写入(
+                    原版战场占用表规则.建立空表(),
+                    1,
+                    1,
+                    单位.坐标,
+                    单位.记录号,
+                    单位.原版活动类型),
+                临时全局值 = 状态.战场.临时全局值
+                    .Where(项 => 项.名称 != "天气类别")
+                    .Append(new 命名整数状态("天气类别", 0))
+                    .ToArray(),
             },
             背包和金钱 = 状态.背包和金钱 with
             {
@@ -351,7 +517,15 @@ public sealed class 原版重复职业进阶与装备复核测试
             随机数 = 状态.随机数 with
             {
                 全局随机状态 = 0x4d02f0,
-                当前回合概率表 = [2, 7, 1, 8, 2, 8],
+                当前回合概率表 = Enumerable.Range(0, 200)
+                    .Select(位置 => 位置 % 6 switch
+                    {
+                        0 or 4 => 2,
+                        1 => 7,
+                        2 => 1,
+                        _ => 8,
+                    })
+                    .ToArray(),
                 我方表位置 = 3,
                 敌方表位置 = 5,
                 当前使用方 = 战场阵营.敌军,
@@ -395,6 +569,47 @@ public sealed class 原版重复职业进阶与装备复核测试
         Assert.Equal(预期.攻击轮次, 实际.攻击轮次);
         Assert.Equal(预期.目标位置, 实际.目标位置);
         Assert.Equal(预期.概率来源阶段, 实际.概率来源阶段);
+    }
+
+    private static (string 文件路径, string 临时目录) 正式写出(
+        游戏状态 状态,
+        只读模组包 模组,
+        string 保存原因)
+    {
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"career255-movement-window-r1-{Guid.NewGuid():N}");
+        var 写出 = 新引擎存档写入器.保存(
+            状态,
+            模组,
+            目录,
+            null,
+            保存原因,
+            "",
+            new DateTimeOffset(2026, 8, 11, 18, 0, 0, TimeSpan.Zero),
+            Guid.Parse("4d02f000-0000-0000-0000-000000000004"));
+        return (写出.文件路径, 目录);
+    }
+
+    private static 游戏状态 正式读取(string 文件路径, 只读模组包 模组)
+    {
+        var 读取 = 新引擎存档读取器.尝试读取(文件路径, 模组);
+        Assert.True(读取.成功, 读取.错误?.说明);
+        return Assert.IsType<游戏状态>(读取.状态);
+    }
+
+    private static void 清理正式存档临时目录(string 目录)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 临时根 = Path.GetFullPath(Path.GetTempPath());
+        if (Directory.Exists(完整目录)
+            && 完整目录.StartsWith(临时根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(
+                "career255-movement-window-r1-",
+                StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
     }
 
     private static 只读模组包 打开真实模组包()
