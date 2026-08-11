@@ -2851,6 +2851,73 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void S00正式终局保存销毁读回后精确请求R01且与直线路线全等()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var (首次等待, 初始随机序号) = 建立S00段9战利品等待状态(模组);
+        var 回读 = 存档回归工具.写出销毁并读回(
+            首次等待.状态,
+            模组,
+            "S00正式终局交接R01");
+        Assert.True(游戏状态比较器.比较(首次等待.状态, 回读).完全一致);
+
+        var 直线 = 推进S00胜利终局到剧本请求(模组, 首次等待);
+        var 恢复 = 推进S00胜利终局到剧本请求(
+            模组,
+            首次等待 with { 状态 = 回读 });
+        var 期望请求 = new 剧本请求(剧本类别.R剧情, 1);
+
+        Assert.Equal(剧本推进结果类型.请求切换剧本, 直线.类型);
+        Assert.Equal(期望请求, 直线.状态.全局剧情.下一剧本);
+        Assert.Equal(期望请求, 直线.状态.剧本解释器.下一剧本);
+        Assert.Equal(期望请求, 恢复.状态.全局剧情.下一剧本);
+        Assert.Equal(期望请求, 恢复.状态.剧本解释器.下一剧本);
+        Assert.True(游戏状态比较器.比较(直线.状态, 恢复.状态).完全一致);
+        Assert.Equal(初始随机序号, 直线.状态.随机数.随机消耗序号);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void S00正式终局缺失精确R01时不得跳到仍存在的R02()
+    {
+        var 原模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 临时模组目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"曹操传兼容引擎E5精确R交接测试-{Guid.NewGuid():N}");
+        try
+        {
+            复制目录(原模组.根目录, 临时模组目录);
+            var 模组 = 删除精确R01并更新清单(临时模组目录);
+            Assert.False(模组.包含剧本("R_01.EEX"));
+            Assert.True(模组.包含剧本("R_02.EEX"));
+            var (首次等待, _) = 建立S00段9战利品等待状态(模组);
+            var 回读 = 存档回归工具.写出销毁并读回(
+                首次等待.状态,
+                模组,
+                "S00缺失精确R01终局交接");
+            Assert.True(游戏状态比较器.比较(首次等待.状态, 回读).完全一致);
+
+            var 回读摘要 = 模组包Json.序列化(回读);
+            var 异常 = Assert.Throws<InvalidDataException>(() =>
+                推进S00胜利终局到剧本请求(
+                    模组,
+                    首次等待 with { 状态 = 回读 }));
+
+            Assert.Contains("R_01.EEX", 异常.Message, StringComparison.Ordinal);
+            Assert.Contains("不能跳过", 异常.Message, StringComparison.Ordinal);
+            Assert.Equal(回读摘要, 模组包Json.序列化(回读));
+            Assert.True(回读.战场.进行中);
+            Assert.Null(回读.全局剧情.下一剧本);
+            Assert.Null(回读.剧本解释器.下一剧本);
+        }
+        finally
+        {
+            安全删除复制模组目录(临时模组目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void T1阶段S完成边界正式建立可保存终局续播并由协调器清场()
     {
         var 模组 = 打开真实模组包();
@@ -3576,6 +3643,7 @@ public sealed class 第一阶段战斗控制器测试
         var 概率表 = Enumerable.Repeat(100, 200).ToArray();
         概率表[0] = 1;
         概率表[1] = 1;
+        概率表[2] = 1;
         概率表[3] = 1;
         概率表[6] = 1;
         状态 = 状态 with
@@ -3601,12 +3669,59 @@ public sealed class 第一阶段战斗控制器测试
 
         var 结果主角 = 结果.战场.单位[主角位置];
         var 结果镖师 = 结果.战场.单位[镖师位置];
-        Assert.Equal(495, 结果主角.HP);
-        Assert.Equal(344, 结果镖师.HP);
-        Assert.Equal(78, 结果镖师.SP);
-        Assert.Equal(1, 结果主角.SP);
+        var 普通物理事件 = 结果.战场.表现事件
+            .Where(项 => 项.类型 == 战斗表现事件类型.普通物理)
+            .ToArray();
+        Assert.Collection(
+            普通物理事件,
+            第一轮 =>
+            {
+                Assert.Equal(普通攻击表现类别.主动攻击, 第一轮.类别);
+                Assert.Equal(0, 第一轮.攻击轮次);
+                Assert.True(第一轮.命中);
+                Assert.True(第一轮.重击);
+                Assert.Equal(45, 第一轮.HP伤害);
+                Assert.Equal(500, 第一轮.目标.HP);
+                Assert.Equal(455, 第一轮.目标结算后.HP);
+            },
+            第二轮 =>
+            {
+                Assert.Equal(普通攻击表现类别.主动攻击, 第二轮.类别);
+                Assert.Equal(1, 第二轮.攻击轮次);
+                Assert.True(第二轮.命中);
+                Assert.False(第二轮.重击);
+                Assert.Equal(25, 第二轮.HP伤害);
+                Assert.Equal(455, 第二轮.目标.HP);
+                Assert.Equal(430, 第二轮.目标结算后.HP);
+            },
+            反击 =>
+            {
+                Assert.Equal(普通攻击表现类别.反击, 反击.类别);
+                Assert.Equal(0, 反击.攻击轮次);
+                Assert.True(反击.命中);
+                Assert.False(反击.重击);
+                Assert.Equal(23, 反击.HP伤害);
+                Assert.Equal(500, 反击.目标.HP);
+                Assert.Equal(477, 反击.目标结算后.HP);
+            });
+        Assert.DoesNotContain(
+            普通物理事件,
+            项 => 项.类别 == 普通攻击表现类别.反击 && 项.攻击轮次 == 1);
+        Assert.DoesNotContain(
+            普通物理事件,
+            项 => 项.类别 == 普通攻击表现类别.反击后反击);
+        Assert.Equal(477, 结果主角.HP);
+        Assert.Equal(430, 结果镖师.HP);
+        Assert.Equal(3596950572u, 结果.随机数.全局随机状态);
+        Assert.Equal(概率表, 结果.随机数.当前回合概率表);
         Assert.Equal(8, 结果.随机数.我方表位置);
-        Assert.Equal(3, 结果.随机数.随机消耗序号);
+        Assert.Equal(0, 结果.随机数.敌方表位置);
+        Assert.Equal(战场阵营.我军, 结果.随机数.当前使用方);
+        Assert.Equal(4, 结果.随机数.随机消耗序号);
+        Assert.Equal("反击第一轮后连续判定", 结果.随机数.当前动作);
+        Assert.Equal(0, 结果.随机数.攻击轮次);
+        Assert.Null(结果.随机数.目标位置);
+        Assert.Equal((byte)0, 结果.随机数.概率来源阶段);
         Assert.Equal(0, 结果主角.朝向);
         Assert.Equal(2, 结果镖师.朝向);
     }
@@ -8743,6 +8858,22 @@ public sealed class 第一阶段战斗控制器测试
         return 结果;
     }
 
+    private static 剧本推进结果 推进S00胜利终局到剧本请求(
+        只读模组包 模组,
+        剧本推进结果 结果)
+    {
+        for (var i = 0; i < 2000 && 结果.类型 == 剧本推进结果类型.等待; i += 1)
+        {
+            结果 = new 第一阶段战场回合协调器(
+                new 第一阶段EEX解释器(模组)).推进(
+                    结果.状态,
+                    建立战场扫描测试输入(结果.等待!));
+        }
+
+        Assert.NotEqual(剧本推进结果类型.等待, 结果.类型);
+        return 结果;
+    }
+
     private static string 战斗终局摘要(游戏状态 状态) =>
         $"结果={状态.战场.结果},回合={状态.战场.回合};"
         + string.Join(
@@ -10786,6 +10917,68 @@ public sealed class 第一阶段战斗控制器测试
         return 只读模组包.打开(模组目录);
     }
 
+    private static 只读模组包 删除精确R01并更新清单(string 模组目录)
+    {
+        const string 原始相对路径 = "R_01.EEX";
+        const string 数据相对路径 = "数据/剧本/R_01.json";
+        var 清单路径 = Path.Combine(模组目录, 模组包协议.清单文件名);
+        var 清单 = 模组包Json.反序列化<模组包清单>(
+            File.ReadAllBytes(清单路径));
+        Assert.Contains(清单.原始文件, 项 => 项.相对路径 == 原始相对路径);
+        Assert.Contains(清单.转换数据, 项 => 项.相对路径 == 数据相对路径);
+        Assert.Contains(清单.转换数据, 项 => 项.相对路径 == "数据/剧本/R_02.json");
+
+        var 原始文件 = 清单.原始文件
+            .Where(项 => 项.相对路径 != 原始相对路径)
+            .ToArray();
+        var 转换数据 = 清单.转换数据
+            .Where(项 => 项.相对路径 != 数据相对路径)
+            .ToArray();
+        File.Delete(Path.Combine(
+            模组目录,
+            数据相对路径.Replace('/', Path.DirectorySeparatorChar)));
+        var 新清单 = 清单 with
+        {
+            原始文件 = 原始文件,
+            转换数据 = 转换数据,
+            模组内容SHA256 = 计算模组内容摘要(清单, 原始文件),
+        };
+        File.WriteAllBytes(清单路径, 模组包Json.序列化(新清单));
+        return 只读模组包.打开(模组目录);
+    }
+
+    private static string 计算模组内容摘要(
+        模组包清单 清单,
+        IEnumerable<原始文件清单项> 原始文件)
+    {
+        using var 哈希 = System.Security.Cryptography.IncrementalHash.CreateHash(
+            System.Security.Cryptography.HashAlgorithmName.SHA256);
+        添加字符串(模组包协议.协议名称);
+        添加字符串(清单.引擎规则版本);
+        添加字符串(清单.格式适配器版本);
+        添加字符串(清单.导入器版本);
+        Span<byte> 整数字节 = stackalloc byte[sizeof(long)];
+        foreach (var 文件 in 原始文件.OrderBy(项 => 项.相对路径, StringComparer.Ordinal))
+        {
+            添加字符串(文件.相对路径);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(整数字节, 文件.字节数);
+            哈希.AppendData(整数字节);
+            添加字符串(文件.SHA256);
+            添加字符串(文件.职责);
+        }
+
+        return Convert.ToHexStringLower(哈希.GetHashAndReset());
+
+        void 添加字符串(string 值)
+        {
+            var 字节 = System.Text.Encoding.UTF8.GetBytes(值);
+            Span<byte> 长度 = stackalloc byte[sizeof(int)];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(长度, 字节.Length);
+            哈希.AppendData(长度);
+            哈希.AppendData(字节);
+        }
+    }
+
     private static void 复制目录(string 来源目录, string 目标目录)
     {
         foreach (var 来源文件 in Directory.EnumerateFiles(
@@ -10810,11 +11003,15 @@ public sealed class 第一阶段战斗控制器测试
         var 完整路径 = Path.GetFullPath(目录);
         var 临时根 = Path.GetFullPath(Path.GetTempPath())
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        const string 允许前缀 = "曹操传兼容引擎AI模式0职业绝技9测试-";
+        string[] 允许前缀 =
+        [
+            "曹操传兼容引擎AI模式0职业绝技9测试-",
+            "曹操传兼容引擎E5精确R交接测试-",
+        ];
         if (Directory.Exists(完整路径)
-            && 完整路径.StartsWith(
-                $"{临时根}{Path.DirectorySeparatorChar}{允许前缀}",
-                StringComparison.OrdinalIgnoreCase))
+            && 允许前缀.Any(前缀 => 完整路径.StartsWith(
+                $"{临时根}{Path.DirectorySeparatorChar}{前缀}",
+                StringComparison.OrdinalIgnoreCase)))
         {
             Directory.Delete(完整路径, recursive: true);
         }
