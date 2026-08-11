@@ -1,10 +1,13 @@
 using 引擎.核心.模组;
+using 引擎.核心.存档;
 using 引擎.核心.状态;
 using 引擎.剧本;
 using 引擎.数据.当前版本;
 using 引擎.数据.模组包;
 using 引擎.战斗;
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace 引擎.基础测试;
@@ -2375,6 +2378,343 @@ public sealed class 第一阶段EEX解释器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void 兵种改变正式单命令保留职业二五五且失败原子()
+    {
+        var 原模组 = 打开真实模组包()!;
+        var (模组, 场景号, 段号, 命令) = 建立受控兵种改变模组(原模组, 0, byte.MaxValue);
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.R剧情, 0),
+            "真实0x52模板上的受控职业255协议边界");
+        状态 = 定位到命令(状态, 场景号, 段号, 命令);
+        var 输入JSON = 模组包Json.序列化(状态);
+        var 输入随机 = 状态.随机数;
+
+        var 结果 = 解释器.执行当前已装入命令(状态);
+
+        if (结果.错误 is not null)
+        {
+            Assert.Contains("当前MOD只有", 结果.错误, StringComparison.Ordinal);
+            Assert.Equal(输入JSON, 模组包Json.序列化(结果.状态));
+            Assert.Equal(输入随机, 结果.状态.随机数);
+        }
+        Assert.Null(结果.错误);
+        Assert.Equal(0x52, 结果.命令.指令号);
+        Assert.Equal(byte.MaxValue, 结果.状态.队伍与人物.人物[0].职业号);
+        Assert.Equal(输入随机, 结果.状态.随机数);
+    }
+
+    [Theory]
+    [InlineData(80, 80)]
+    [InlineData(255, 255)]
+    [InlineData(0x0101, 1)]
+    [Trait("类别", "真实模组")]
+    public void 兵种改变正式单命令按WORD取参和低BYTE写入且不改人物长期账本(
+        int 输入职业号,
+        int 期望职业号)
+    {
+        var 原模组 = 打开真实模组包()!;
+        var (模组, 场景号, 段号, 命令) = 建立受控兵种改变模组(原模组, 0, 输入职业号);
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.R剧情, 0),
+            "真实0x52模板上的职业BYTE边界");
+        状态 = 定位到命令(状态, 场景号, 段号, 命令);
+        var 原人物 = 状态.队伍与人物.人物[0];
+        var 原队伍 = 状态.队伍与人物.当前队伍人物号.ToArray();
+        var 原长期五维 = Enumerable.Range(0, 5)
+            .Select(位置 => 人物长期能力计算器.读取人物长期值(原人物, 位置))
+            .ToArray();
+        var 原随机 = 状态.随机数;
+
+        var 结果 = 解释器.执行当前已装入命令(状态);
+
+        Assert.Null(结果.错误);
+        var 新人物 = 结果.状态.队伍与人物.人物[0];
+        Assert.Equal(期望职业号, 新人物.职业号);
+        Assert.Equal(原人物.等级, 新人物.等级);
+        Assert.Equal(原人物.经验, 新人物.经验);
+        Assert.Equal(原人物.长期HP, 新人物.长期HP);
+        Assert.Equal(原人物.长期MP, 新人物.长期MP);
+        Assert.Equal(原人物.加入状态, 新人物.加入状态);
+        Assert.Equal(原人物.已学招式, 新人物.已学招式);
+        Assert.Equal(原队伍, 结果.状态.队伍与人物.当前队伍人物号);
+        Assert.Equal(
+            原长期五维,
+            Enumerable.Range(0, 5)
+                .Select(位置 => 人物长期能力计算器.读取人物长期值(新人物, 位置))
+                .ToArray());
+        断言完整随机相等(原随机, 结果.状态.随机数);
+    }
+
+    [Theory]
+    [InlineData(80)]
+    [InlineData(148)]
+    [InlineData(255)]
+    [Trait("类别", "真实模组")]
+    public void 高职业兵种改变按运行窗口复核三槽并同步活动单位且可保存(int 职业号)
+    {
+        var 原模组 = 打开真实模组包()!;
+        var (模组, _, _, _) = 建立受控兵种改变模组(原模组, 0, 职业号);
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 运行职业 = 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 职业号);
+        var 旧武器物品 = 职业号 == 80
+            ? 模组.DATA.基础物品.First(物品 =>
+                当前版本装备与商店规则.取得装备槽位(物品) == 装备槽位.武器
+                && 当前版本装备与商店规则.可以装备(运行职业, 物品))
+            : 模组.DATA.基础物品[43];
+        var 旧防具物品 = 职业号 == 80
+            ? 模组.DATA.基础物品.First(物品 =>
+                当前版本装备与商店规则.取得装备槽位(物品) == 装备槽位.防具
+                && 当前版本装备与商店规则.可以装备(运行职业, 物品))
+            : 模组.DATA.基础物品[57];
+        var 旧辅助物品 = 模组.DATA.基础物品[84];
+        Assert.Equal(装备槽位.武器, 当前版本装备与商店规则.取得装备槽位(旧武器物品));
+        Assert.Equal(装备槽位.防具, 当前版本装备与商店规则.取得装备槽位(旧防具物品));
+        Assert.Equal(装备槽位.辅助, 当前版本装备与商店规则.取得装备槽位(旧辅助物品));
+        var 旧武器 = new 装备运行状态(旧武器物品.物品号, 4, 77);
+        var 旧防具 = new 装备运行状态(旧防具物品.物品号, 3, 55);
+        var 旧辅助 = new 装备运行状态(旧辅助物品.物品号, byte.MaxValue, byte.MaxValue);
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        var 原人物 = 人物[0] with
+        {
+            等级 = 25,
+            武器 = 旧武器,
+            防具 = 旧防具,
+            辅助 = 旧辅助,
+            SP = 73,
+        };
+        人物[0] = 原人物;
+        var 单位 = new 战场单位状态(
+            0, 0, 战场阵营.我军, new 坐标(5, 5), 0, true, 100, 20, true,
+            原人物.职业号, 原人物.等级,
+            旧武器物品.物品号, 旧防具物品.物品号, 旧辅助物品.物品号,
+            "原脚本方针0", null, null, 0, 原人物.SP, 原人物.经验, [],
+            武器等级: 旧武器.等级, 武器经验: 旧武器.经验,
+            防具等级: 旧防具.等级, 防具经验: 旧防具.经验,
+            辅助等级: 旧辅助.等级, 辅助经验: 旧辅助.经验,
+            原版活动类型: 2);
+        var (地图宽, 地图高) = 模组.取得战场地图尺寸(状态.战场.地图号);
+        var 占用表 = 原版战场占用表规则.写入(
+            原版战场占用表规则.建立空表(),
+            地图宽,
+            地图高,
+            单位.坐标,
+            单位.记录号,
+            单位.原版活动类型);
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("52520148-0000-0000-0000-000000000001"),
+                单位 = [单位],
+                原版地图占用表 = 占用表,
+                临时全局值 = [new 命名整数状态("天气类别", 0)],
+            },
+        };
+        var 期望武器 = 职业号 == 148 ? new 装备运行状态(1, 1, 0) : 旧武器;
+        var 期望防具 = 职业号 == 148 ? new 装备运行状态(61, 1, 0) : 旧防具;
+        var 期望辅助 = 旧辅助;
+        if (职业号 == 148)
+        {
+            Assert.False(当前版本装备与商店规则.可以装备(运行职业, 旧武器物品));
+            Assert.False(当前版本装备与商店规则.可以装备(运行职业, 旧防具物品));
+            Assert.Equal(2, 运行职业.装备许可[0]);
+            Assert.Equal(0, 运行职业.装备许可[19]);
+            Assert.Equal(0, 运行职业.装备许可[20]);
+            Assert.Equal(12, 运行职业.装备许可[23]);
+        }
+        else if (职业号 == 80)
+        {
+            Assert.True(当前版本装备与商店规则.可以装备(运行职业, 旧武器物品));
+            Assert.True(当前版本装备与商店规则.可以装备(运行职业, 旧防具物品));
+        }
+        else
+        {
+            Assert.All(运行职业.装备许可, 值 => Assert.Equal(0, 值));
+        }
+        Assert.Equal(旧辅助, 期望辅助);
+        var 原长期五维 = Enumerable.Range(0, 5)
+            .Select(位置 => 人物长期能力计算器.读取人物长期值(原人物, 位置))
+            .ToArray();
+        var 原随机 = 状态.随机数;
+
+        var 结果 = 解释器.应用0x52兵种改变(状态, 0, 职业号);
+
+        var 新人物 = 结果.队伍与人物.人物[0];
+        var 新单位 = Assert.Single(结果.战场.单位);
+        Assert.Equal(职业号, 新人物.职业号);
+        Assert.Equal(期望武器, 新人物.武器);
+        Assert.Equal(期望防具, 新人物.防具);
+        Assert.Equal(期望辅助, 新人物.辅助);
+        Assert.Equal((职业号, 期望武器.物品号, 期望武器.等级, 期望武器.经验),
+            (新单位.职业号, (int?)新单位.武器号, 新单位.武器等级, 新单位.武器经验));
+        Assert.Equal((期望防具.物品号, 期望防具.等级, 期望防具.经验),
+            ((int?)新单位.防具号, 新单位.防具等级, 新单位.防具经验));
+        Assert.Equal((期望辅助.物品号, 期望辅助.等级, 期望辅助.经验),
+            ((int?)新单位.辅助号, 新单位.辅助等级, 新单位.辅助经验));
+        Assert.Equal((原人物.等级, 原人物.经验, 原人物.长期HP, 原人物.长期MP, 原人物.SP),
+            (新人物.等级, 新人物.经验, 新人物.长期HP, 新人物.长期MP, 新人物.SP));
+        Assert.Equal(原人物.已学招式, 新人物.已学招式);
+        Assert.Equal(原长期五维, Enumerable.Range(0, 5)
+            .Select(位置 => 人物长期能力计算器.读取人物长期值(新人物, 位置)).ToArray());
+        断言完整随机相等(原随机, 结果.随机数);
+
+        if (职业号 == 148)
+        {
+            var (文件路径, 临时目录, 期望JSON, 旧状态) =
+                正式职业一四八兵种改变并写出(解释器, 状态, 模组);
+            强制确认旧兵种改变状态已释放(旧状态);
+            try
+            {
+                var 读取 = 新引擎存档读取器.尝试读取(文件路径, 模组);
+                Assert.True(读取.成功, 读取.错误?.说明);
+                var 回读 = Assert.IsType<游戏状态>(读取.状态);
+                Assert.False(旧状态.TryGetTarget(out var 旧根) && ReferenceEquals(旧根, 回读));
+                var 期望 = 模组包Json.反序列化<游戏状态>(期望JSON);
+                Assert.NotSame(期望, 回读);
+                Assert.True(游戏状态比较器.比较(期望, 回读).完全一致);
+                var 回读人物 = 回读.队伍与人物.人物[0];
+                var 回读单位 = Assert.Single(回读.战场.单位);
+                Assert.Equal(148, 回读人物.职业号);
+                Assert.Equal(期望武器, 回读人物.武器);
+                Assert.Equal(期望防具, 回读人物.防具);
+                Assert.Equal(期望辅助, 回读人物.辅助);
+                Assert.Equal((148, 1, 1, 0, 61, 1, 0, 84, byte.MaxValue, byte.MaxValue),
+                    (回读单位.职业号, 回读单位.武器号, 回读单位.武器等级, 回读单位.武器经验,
+                        回读单位.防具号, 回读单位.防具等级, 回读单位.防具经验,
+                        回读单位.辅助号, 回读单位.辅助等级, 回读单位.辅助经验));
+                断言完整随机相等(期望.随机数, 回读.随机数);
+            }
+            finally
+            {
+                清理兵种改变存档目录(临时目录);
+                Assert.False(Directory.Exists(Path.GetFullPath(临时目录)));
+            }
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 兵种改变三个特殊选择器失败原子而合法活动单位同步职业()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 原人物 = 状态.队伍与人物.人物[12];
+        var 单位 = new 战场单位状态(
+            0,
+            12,
+            战场阵营.我军,
+            new 坐标(5, 5),
+            0,
+            true,
+            100,
+            20,
+            true,
+            原人物.职业号,
+            原人物.等级,
+            原人物.武器.物品号 ?? -1,
+            原人物.防具.物品号 ?? -1,
+            原人物.辅助.物品号 ?? -1,
+            "原脚本方针0",
+            null,
+            null,
+            0,
+            原人物.SP,
+            原人物.经验,
+            [],
+            原版活动类型: 2);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                原版当前战场对象人物号 = 12,
+                单位 = [单位],
+            },
+        };
+        var 原随机 = 状态.随机数;
+
+        foreach (var 选择器 in new[] { 0x400, 0x401, 0x402 })
+        {
+            var 活动一 = 状态 with
+            {
+                战场 = 状态.战场 with
+                {
+                    单位 = [单位 with { 原版活动类型 = 1 }],
+                },
+            };
+            Assert.Same(活动一, 解释器.应用0x52兵种改变(活动一, 选择器, 80));
+
+            var 活动三 = 状态 with
+            {
+                战场 = 状态.战场 with
+                {
+                    单位 = [单位 with { 原版活动类型 = 3 }],
+                },
+            };
+            Assert.Same(活动三, 解释器.应用0x52兵种改变(活动三, 选择器, 80));
+
+            var 零HP = 状态 with
+            {
+                战场 = 状态.战场 with { 单位 = [单位 with { HP = 0 }] },
+            };
+            Assert.Same(零HP, 解释器.应用0x52兵种改变(零HP, 选择器, 80));
+
+            var 无匹配 = 状态 with
+            {
+                战场 = 状态.战场 with { 单位 = [单位 with { 静态人物号 = 13 }] },
+            };
+            Assert.Same(无匹配, 解释器.应用0x52兵种改变(无匹配, 选择器, 80));
+
+            var 首条非法 = 状态 with
+            {
+                战场 = 状态.战场 with
+                {
+                    单位 =
+                    [
+                        单位 with { 原版活动类型 = 1 },
+                        单位 with { 记录号 = 1, 原版活动类型 = 2 },
+                    ],
+                },
+            };
+            Assert.Same(首条非法, 解释器.应用0x52兵种改变(首条非法, 选择器, 80));
+
+            foreach (var 有效HP in new[] { 1, int.MinValue, -1 })
+            {
+                var 有效状态 = 状态 with
+                {
+                    战场 = 状态.战场 with { 单位 = [单位 with { HP = 有效HP }] },
+                };
+                var 有效结果 = 解释器.应用0x52兵种改变(有效状态, 选择器, 80);
+                Assert.Equal(80, 有效结果.队伍与人物.人物[12].职业号);
+                Assert.Equal(80, Assert.Single(有效结果.战场.单位).职业号);
+                断言完整随机相等(原随机, 有效结果.随机数);
+            }
+
+            断言完整随机相等(原随机, 活动一.随机数);
+            断言完整随机相等(原随机, 活动三.随机数);
+            断言完整随机相等(原随机, 零HP.随机数);
+            断言完整随机相等(原随机, 无匹配.随机数);
+            断言完整随机相等(原随机, 首条非法.随机数);
+        }
+
+        var 合法 = 解释器.应用0x52兵种改变(状态, 0x400, 80);
+        Assert.Equal(80, 合法.队伍与人物.人物[12].职业号);
+        Assert.Equal(80, Assert.Single(合法.战场.单位).职业号);
+        断言完整随机相等(原随机, 合法.随机数);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 兵种改变按BYTE写入复核装备并立即同步战场单位()
     {
         var 模组 = 打开真实模组包()!;
@@ -2521,6 +2861,62 @@ public sealed class 第一阶段EEX解释器测试
 
         throw new Xunit.Sdk.XunitException($"{剧本.文件}没有找到目标命令。");
     }
+
+    private static (只读模组包 模组, int 场景号, int 段号, EEX命令 命令)
+        建立受控兵种改变模组(只读模组包 原模组, int 人物号, int 职业号)
+    {
+        var 原剧本 = 原模组.取得剧本("R_00.EEX");
+        var 原位置 = 查找真实命令(原剧本, 命令 => 命令.指令号 == 0x52 && 命令.参数.Count == 2);
+        var 原命令 = 原位置.命令;
+        var 数值 = new[] { 人物号, 职业号 };
+        var 受控命令 = 原命令 with
+        {
+            参数 = 原命令.参数.Select((参数, 位置) => 参数 with { 数值 = 数值[位置] }).ToArray(),
+        };
+        var 剧本 = 原剧本 with
+        {
+            场景 = 原剧本.场景.Select(场景 => 场景 with
+            {
+                段 = 场景.段.Select(段 => 段 with
+                {
+                    命令 = 段.命令.Select(命令 => 替换受控命令(命令, 原命令.全局序号, 受控命令)).ToArray(),
+                }).ToArray(),
+            }).ToArray(),
+        };
+        var 剧本索引 = 原模组.剧本文件.ToDictionary(
+            文件 => 文件,
+            原模组.取得剧本,
+            StringComparer.OrdinalIgnoreCase);
+        剧本索引[剧本.文件] = 剧本;
+        var 构造器 = typeof(只读模组包)
+            .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single();
+        var 模组 = (只读模组包)构造器.Invoke([
+            原模组.根目录,
+            原模组.清单,
+            原模组.身份,
+            原模组.DATA,
+            原模组.职业兼容窗口,
+            原模组.物品,
+            剧本索引,
+        ]);
+        return (模组, 原位置.场景号, 原位置.段号, 受控命令);
+    }
+
+    private static EEX命令 替换受控命令(EEX命令 命令, int 全局序号, EEX命令 受控命令) =>
+        命令.全局序号 == 全局序号
+            ? 受控命令
+            : 命令.子块 is null
+                ? 命令
+                : 命令 with
+                {
+                    子块 = 命令.子块 with
+                    {
+                        命令 = 命令.子块.命令
+                            .Select(子命令 => 替换受控命令(子命令, 全局序号, 受控命令))
+                            .ToArray(),
+                    },
+                };
 
     private static IEnumerable<EEX命令> 展平命令(IEnumerable<EEX命令> 命令)
     {
@@ -2725,6 +3121,53 @@ public sealed class 第一阶段EEX解释器测试
             $"{用途}{人物号}没有出现。当前场所：{状态.R剧情场景.场所名}；可点对象：{string.Join(',', 实际)}");
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    private static (string 文件路径, string 临时目录, byte[] 期望JSON, WeakReference<游戏状态> 旧状态)
+        正式职业一四八兵种改变并写出(
+            第一阶段EEX解释器 解释器,
+            游戏状态 状态,
+            只读模组包 模组)
+    {
+        var 兵种改变后 = 解释器.应用0x52兵种改变(状态, 0, 148);
+        var 期望JSON = 模组包Json.序列化(兵种改变后);
+        var 旧状态 = new WeakReference<游戏状态>(兵种改变后);
+        var 临时目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"career-high-eex-52-r1-{Guid.NewGuid():N}");
+        var 写出 = 新引擎存档写入器.保存(
+            兵种改变后,
+            模组,
+            临时目录,
+            null,
+            "0x52职业148三槽账本",
+            "",
+            固定时间,
+            Guid.Parse("52520148-0000-0000-0000-000000000052"));
+        return (写出.文件路径, 临时目录, 期望JSON, 旧状态);
+    }
+
+    private static void 强制确认旧兵种改变状态已释放(WeakReference<游戏状态> 旧状态)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        Assert.False(旧状态.TryGetTarget(out _));
+    }
+
+    private static void 清理兵种改变存档目录(string 临时目录)
+    {
+        var 完整目录 = Path.GetFullPath(临时目录);
+        var 临时根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        var 父目录 = Path.GetDirectoryName(完整目录);
+        var 目录名 = Path.GetFileName(完整目录);
+        if (Directory.Exists(完整目录)
+            && string.Equals(父目录, 临时根, StringComparison.OrdinalIgnoreCase)
+            && 目录名.StartsWith("career-high-eex-52-r1-", StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
+    }
+
     private static IReadOnlyList<byte> 建立占用表(
         只读模组包 模组,
         游戏状态 状态,
@@ -2781,5 +3224,20 @@ public sealed class 第一阶段EEX解释器测试
                     .ToArray(),
             },
         };
+    }
+
+    private static void 断言完整随机相等(随机数状态 期望, 随机数状态 实际)
+    {
+        Assert.Equal(期望.全局随机状态, 实际.全局随机状态);
+        Assert.Equal(期望.当前回合概率表, 实际.当前回合概率表);
+        Assert.Equal(200, 实际.当前回合概率表.Length);
+        Assert.Equal(期望.我方表位置, 实际.我方表位置);
+        Assert.Equal(期望.敌方表位置, 实际.敌方表位置);
+        Assert.Equal(期望.当前使用方, 实际.当前使用方);
+        Assert.Equal(期望.随机消耗序号, 实际.随机消耗序号);
+        Assert.Equal(期望.当前动作, 实际.当前动作);
+        Assert.Equal(期望.攻击轮次, 实际.攻击轮次);
+        Assert.Equal(期望.目标位置, 实际.目标位置);
+        Assert.Equal(期望.概率来源阶段, 实际.概率来源阶段);
     }
 }

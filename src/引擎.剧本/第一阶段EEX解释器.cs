@@ -1408,11 +1408,6 @@ public sealed partial class 第一阶段EEX解释器
 
         检查人物(状态, 人物号);
         var 新职业号 = unchecked((byte)新职业号原值);
-        if (新职业号 >= 模组.DATA.职业详细.Count)
-        {
-            throw new InvalidOperationException(
-                $"兵种改变得到职业{新职业号}，当前MOD只有{模组.DATA.职业详细.Count}项职业定义。");
-        }
 
         // 0x00414CE8在职业写入后会可选调用0x00414E1F重建七项长期数值。
         // 这个开关在当前MOD为0；非0分支没有完整承载前必须明确停止，不能只改职业冒充正确。
@@ -1422,7 +1417,7 @@ public sealed partial class 第一阶段EEX解释器
                 "兵种改变触发了原版0x00414E1F七项长期数值重建，该分支尚未完整实现。");
         }
 
-        var 职业 = 模组.DATA.职业详细[新职业号];
+        var 职业 = 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 新职业号);
         var 人物 = 状态.队伍与人物.人物.ToArray();
         var 原人物 = 人物[人物号];
         var 新人物 = 原人物 with { 职业号 = 新职业号 };
@@ -1465,7 +1460,7 @@ public sealed partial class 第一阶段EEX解释器
         装备运行状态 装备)
     {
         if (装备.物品号 is not int 物品号
-            || 当前版本装备与商店规则.可以装备(模组.DATA, 职业.职业号, 物品号))
+            || 当前版本装备与商店规则.可以装备(职业, 模组.物品[物品号]))
         {
             return 装备;
         }
