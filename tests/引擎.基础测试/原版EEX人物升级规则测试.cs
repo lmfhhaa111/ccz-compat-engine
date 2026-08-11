@@ -1,6 +1,10 @@
+using System.Runtime.CompilerServices;
 using 引擎.剧本;
+using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
+using 引擎.数据.当前版本;
+using 引擎.数据.模组包;
 using 引擎.战斗;
 
 namespace 引擎.基础测试;
@@ -9,6 +13,116 @@ public sealed class 原版EEX人物升级规则测试
 {
     private static readonly Guid 本局ID = Guid.Parse("7bdb0be5-77e1-4c2c-b6d0-6b39d7933f48");
     private static readonly DateTimeOffset 建立时间 = new(2026, 8, 8, 12, 0, 0, TimeSpan.Zero);
+
+    public static TheoryData<int, int> 运行职业边界 => new()
+    {
+        { 79, 59 },
+        { 80, 59 },
+        { 127, 59 },
+        { 128, 119 },
+        { 255, 119 },
+    };
+
+    [Theory]
+    [MemberData(nameof(运行职业边界))]
+    [Trait("类别", "真实模组")]
+    public void 正式EEX零三九公开入口支持完整BYTE职业窗口且失败不部分提交(int 职业号, int 原等级)
+    {
+        var 模组 = 打开真实模组包();
+        var 状态 = 新游戏状态工厂.建立(模组, 本局ID, 建立时间);
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        var 原人物 = 人物[0] with
+        {
+            职业号 = 职业号,
+            等级 = 原等级,
+            经验 = 17,
+        };
+        人物[0] = 原人物;
+        var 原单位 = 建立单位(35, 原人物, 100, 30);
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                单位 = [原单位],
+                原版地图占用表 = 原版战场占用表规则.建立空表(),
+            },
+        };
+        var 输入JSON = 模组包Json.序列化(状态);
+        var 原随机 = 状态.随机数;
+        游戏状态? 结果 = null;
+
+        // 这是第一阶段EEX解释器0x39唯一调用的公开正式规则入口；当前真实
+        // MOD没有自然0x39样本，因此只受控生产高职业状态，不伪造剧情命令。
+        var 异常 = Record.Exception(() => 结果 = 原版EEX人物升级规则.执行(
+            状态,
+            模组,
+            0,
+            1,
+            1,
+            0));
+
+        if (异常 is not null)
+        {
+            Assert.IsType<ArgumentOutOfRangeException>(异常);
+            Assert.Equal(输入JSON, 模组包Json.序列化(状态));
+            断言完整随机相等(原随机, 状态.随机数);
+            Assert.Null(结果);
+        }
+        Assert.Null(异常);
+        var 新状态 = Assert.IsType<游戏状态>(结果);
+        var 新人物 = 新状态.队伍与人物.人物[0];
+        var 新单位 = Assert.Single(新状态.战场.单位);
+        var 运行职业 = 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 职业号);
+        Assert.Equal(原等级 + 1, 新人物.等级);
+        Assert.Equal(职业号, 新人物.职业号);
+        Assert.Equal(Math.Min(ushort.MaxValue, 原人物.长期HP + 运行职业.HP成长), 新人物.长期HP);
+        Assert.Equal(Math.Min(byte.MaxValue, 原人物.长期MP + 运行职业.MP成长), 新人物.长期MP);
+        for (var 位置 = 0; 位置 < 5; 位置 += 1)
+        {
+            var 预期长期值 = Math.Min(
+                9999,
+                人物长期能力计算器.读取人物长期值(原人物, 位置)
+                    + 计算零三九每级成长(原人物, 运行职业, 位置));
+            Assert.Equal(预期长期值, 人物长期能力计算器.读取人物长期值(新人物, 位置));
+            Assert.Equal(
+                预期长期值,
+                新单位.临时状态.Single(项 => 项.名称 == $"{人物长期能力计算器.状态名称前缀}{位置}").值);
+        }
+        Assert.Equal(新人物.等级, 新单位.等级);
+        Assert.Equal(新人物.职业号, 新单位.职业号);
+        断言完整随机相等(原随机, 新状态.随机数);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业二五五升级终态经正式写出销毁读回与直线全等()
+    {
+        var 模组 = 打开真实模组包();
+        var (文件路径, 临时目录, 期望JSON, 旧状态) = 正式升级并写出(模组);
+        强制确认旧状态已释放(旧状态);
+        try
+        {
+            var 读取 = 新引擎存档读取器.尝试读取(文件路径, 模组);
+            Assert.True(读取.成功, 读取.错误?.说明);
+            var 回读 = Assert.IsType<游戏状态>(读取.状态);
+            Assert.False(
+                旧状态.TryGetTarget(out var 弱引用目标)
+                    && ReferenceEquals(弱引用目标, 回读));
+            var 期望 = 模组包Json.反序列化<游戏状态>(期望JSON);
+
+            Assert.NotSame(期望, 回读);
+            Assert.True(游戏状态比较器.比较(期望, 回读).完全一致);
+            Assert.Equal(120, 回读.队伍与人物.人物[0].等级);
+            Assert.Equal(byte.MaxValue, 回读.队伍与人物.人物[0].职业号);
+            断言完整随机相等(期望.随机数, 回读.随机数);
+        }
+        finally
+        {
+            清理正式存档临时目录(临时目录);
+        }
+    }
 
     [Fact]
     [Trait("类别", "真实模组")]
@@ -234,5 +348,93 @@ public sealed class 原版EEX人物升级规则测试
         }
 
         return 只读模组包.打开(路径);
+    }
+
+    private static void 断言完整随机相等(随机数状态 期望, 随机数状态 实际)
+    {
+        Assert.Equal(期望.全局随机状态, 实际.全局随机状态);
+        Assert.Equal(期望.当前回合概率表, 实际.当前回合概率表);
+        Assert.Equal(200, 实际.当前回合概率表.Length);
+        Assert.Equal(期望.我方表位置, 实际.我方表位置);
+        Assert.Equal(期望.敌方表位置, 实际.敌方表位置);
+        Assert.Equal(期望.当前使用方, 实际.当前使用方);
+        Assert.Equal(期望.随机消耗序号, 实际.随机消耗序号);
+        Assert.Equal(期望.当前动作, 实际.当前动作);
+        Assert.Equal(期望.攻击轮次, 实际.攻击轮次);
+        Assert.Equal(期望.目标位置, 实际.目标位置);
+        Assert.Equal(期望.概率来源阶段, 实际.概率来源阶段);
+    }
+
+    private static int 计算零三九每级成长(人物运行状态 人物, DATA职业详细 职业, int 位置)
+    {
+        var 基础BYTE = 位置 switch
+        {
+            0 => 人物.武力,
+            1 => 人物.统帅,
+            2 => 人物.智力,
+            3 => 人物.敏捷,
+            4 => 人物.士气,
+            _ => throw new ArgumentOutOfRangeException(nameof(位置)),
+        };
+        var 资质档 = unchecked((sbyte)(byte)基础BYTE) switch
+        {
+            < 35 => 1,
+            < 40 => 2,
+            < 45 => 3,
+            < 50 => 4,
+            _ => 5,
+        };
+        return unchecked((byte)(职业.五项能力成长等级[位置] + 资质档)) >> 1;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    private static (string 文件路径, string 临时目录, byte[] 期望JSON, WeakReference<游戏状态> 旧状态)
+        正式升级并写出(只读模组包 模组)
+    {
+        var 状态 = 新游戏状态工厂.建立(模组, 本局ID, 建立时间);
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with { 职业号 = byte.MaxValue, 等级 = 119, 经验 = 17 };
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+        };
+        var 升级后 = 原版EEX人物升级规则.执行(状态, 模组, 0, 1, 0, 0);
+        var 期望JSON = 模组包Json.序列化(升级后);
+        var 旧状态 = new WeakReference<游戏状态>(升级后);
+        var 临时目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"career-high-eex-upgrade-r1-{Guid.NewGuid():N}");
+        var 写出 = 新引擎存档写入器.保存(
+            升级后,
+            模组,
+            临时目录,
+            null,
+            "EEX 0x39职业255升级终态",
+            "",
+            建立时间,
+            Guid.Parse("e0392550-0000-0000-0000-000000000001"));
+        return (写出.文件路径, 临时目录, 期望JSON, 旧状态);
+    }
+
+    private static void 强制确认旧状态已释放(WeakReference<游戏状态> 旧状态)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        Assert.False(旧状态.TryGetTarget(out _));
+    }
+
+    private static void 清理正式存档临时目录(string 临时目录)
+    {
+        var 完整目录 = Path.GetFullPath(临时目录);
+        var 临时根 = Path.GetFullPath(Path.GetTempPath());
+        if (Directory.Exists(完整目录)
+            && 完整目录.StartsWith(临时根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(
+                "career-high-eex-upgrade-r1-",
+                StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
     }
 }
