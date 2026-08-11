@@ -6464,6 +6464,66 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void 职业八十无范围装备经正式玩家入口生产模板十普通攻击目标()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 基础 = 建立S00首回合状态(模组);
+        var 地图 = 第一阶段战场地图.读取(模组, 基础.战场.地图号);
+        var 行动者 = 基础.战场.单位
+            .First(项 => 战场阵营关系.属于我方(项.阵营)) with
+        {
+            职业号 = 80,
+            坐标 = new 坐标(1, 1),
+            武器号 = -1,
+            防具号 = -1,
+            辅助号 = -1,
+            可以行动 = true,
+            临时状态 = [new 命名整数状态("异常状态位", 0x02)],
+        };
+        var 目标 = 基础.战场.单位
+            .First(项 => 战场阵营关系.属于敌方(项.阵营)) with
+        {
+            坐标 = new 坐标(地图.宽 - 2, 地图.高 - 2),
+            在场 = true,
+            HP = 100,
+        };
+        var 单位 = new[] { 行动者, 目标 };
+        var 状态 = 基础 with
+        {
+            战场 = 基础.战场 with
+            {
+                单位 = 单位,
+                当前阵营 = 战场阵营.我军,
+                原版地图占用表 = 建立正式占用表(地图, 单位),
+                战场回合阶段S = null,
+            },
+        };
+        var 输入JSON = 模组包Json.序列化(状态);
+        var 随机前 = 状态.随机数;
+        Assert.Equal(10, 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 80).攻击范围模板号);
+
+        var 动作 = new 第一阶段战斗控制器(模组).取得全部合法玩家动作(状态);
+
+        var 普通攻击 = 动作.Where(项 => 项.类型 == 玩家战斗动作类型.普通攻击).ToArray();
+        var 尾动作 = Assert.Single(普通攻击);
+        Assert.Equal(行动者.记录号, 尾动作.行动者记录号);
+        Assert.Equal(行动者.坐标, 尾动作.落点);
+        Assert.Equal(目标.记录号, 尾动作.目标记录号);
+        Assert.Equal(输入JSON, 模组包Json.序列化(状态));
+        Assert.Equal(随机前.全局随机状态, 状态.随机数.全局随机状态);
+        Assert.Equal(随机前.我方表位置, 状态.随机数.我方表位置);
+        Assert.Equal(随机前.敌方表位置, 状态.随机数.敌方表位置);
+        Assert.Equal(随机前.当前使用方, 状态.随机数.当前使用方);
+        Assert.Equal(随机前.随机消耗序号, 状态.随机数.随机消耗序号);
+        Assert.Equal(随机前.当前动作, 状态.随机数.当前动作);
+        Assert.Equal(随机前.攻击轮次, 状态.随机数.攻击轮次);
+        Assert.Equal(随机前.目标位置, 状态.随机数.目标位置);
+        Assert.Equal(随机前.概率来源阶段, 状态.随机数.概率来源阶段);
+        Assert.Equal(随机前.当前回合概率表, 状态.随机数.当前回合概率表);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 当前八十个职业的普通攻击范围都有真实模板可用()
     {
         var 模组 = 打开真实模组包();
@@ -6476,10 +6536,20 @@ public sealed class 第一阶段战斗控制器测试
         var AI = new 第一阶段敌方行动选择(
             模组,
             第一阶段战场地图.读取(模组, 0));
+        var 样本单位 = 建立S00首回合状态(模组).战场.单位[0] with
+        {
+            武器号 = -1,
+            防具号 = -1,
+            辅助号 = -1,
+        };
         var 攻击点 = new 坐标(20, 20);
         for (var 职业号 = 0; 职业号 < 模组.DATA.职业详细.Count; 职业号 += 1)
         {
             var 模板号 = 模组.DATA.职业详细[职业号].攻击范围模板号;
+            Assert.Equal(
+                模板号,
+                原版重复职业进阶与装备复核规则.读取运行时职业(模组, 职业号).攻击范围模板号);
+            Assert.Equal(模板号, AI.取得普通攻击范围模板号(样本单位 with { 职业号 = 职业号 }));
             var 偏移 = 第一阶段攻击范围模板
                 .取得原生写格偏移(模板号)
                 .Distinct();
@@ -6503,6 +6573,123 @@ public sealed class 第一阶段战斗控制器测试
             }
             Assert.False(AI.在普通攻击范围(职业号, 攻击点, 攻击点));
         }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业八十普通攻击模板从运行窗口读取() =>
+        断言高职业普通攻击模板(80, 10, 模板合法: true);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业一二七普通攻击模板从运行窗口读取() =>
+        断言高职业普通攻击模板(127, 10, 模板合法: true);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业一二八普通攻击模板从运行窗口读取() =>
+        断言高职业普通攻击模板(128, 10, 模板合法: true);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业一四八原始模板二五五被范围消费者拒绝() =>
+        断言高职业普通攻击模板(148, 255, 模板合法: false);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业一四九普通攻击模板从运行窗口读取() =>
+        断言高职业普通攻击模板(149, 0, 模板合法: true);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业二五五普通攻击模板从运行窗口读取() =>
+        断言高职业普通攻击模板(255, 0, 模板合法: true);
+
+    private static void 断言高职业普通攻击模板(
+        int 职业号,
+        int 期望原始模板,
+        bool 模板合法)
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 运行时职业 = 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 职业号);
+        var 单位 = 建立S00首回合状态(模组).战场.单位[0] with
+        {
+            职业号 = 职业号,
+            武器号 = -1,
+            防具号 = -1,
+            辅助号 = -1,
+        };
+        var AI = new 第一阶段敌方行动选择(
+            模组,
+            第一阶段战场地图.读取(模组, 0));
+        var 攻击点 = new 坐标(20, 20);
+        var 目标点 = new 坐标(21, 20);
+
+        Assert.Equal(期望原始模板, 运行时职业.原始记录[1]);
+        Assert.Equal(期望原始模板, 运行时职业.攻击范围模板号);
+        Assert.Equal(期望原始模板, AI.取得普通攻击范围模板号(单位));
+        if (模板合法)
+        {
+            Assert.True(AI.在普通攻击范围(职业号, 攻击点, 目标点));
+            Assert.True(AI.在普通攻击范围(单位, 攻击点, 目标点));
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => AI.在普通攻击范围(职业号, 攻击点, 目标点));
+            Assert.Throws<InvalidDataException>(() => AI.在普通攻击范围(单位, 攻击点, 目标点));
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 普通攻击范围模板保持雪貂毒龙鞭专用宝物职业的覆盖顺序()
+    {
+        var 原始模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 受控物品 = 原始模组.物品.ToArray();
+        受控物品[90] = 受控物品[90] with
+        {
+            类型 = 0x48,
+            初始能力 = 1,
+            宝物图鉴标记 = 1,
+        };
+        var 构造器 = typeof(只读模组包).GetConstructors(
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Single();
+        var 剧本索引 = typeof(只读模组包).GetField(
+            "剧本索引",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(原始模组)!;
+        var 模组 = (只读模组包)构造器.Invoke(
+        [
+            原始模组.根目录,
+            原始模组.清单,
+            原始模组.身份,
+            原始模组.DATA,
+            原始模组.职业兼容窗口,
+            受控物品,
+            剧本索引,
+        ]);
+        var AI = new 第一阶段敌方行动选择(
+            模组,
+            第一阶段战场地图.读取(模组, 0));
+        var 特殊效果 = new 当前版本特殊效果规则(模组);
+        var 职业模板 = 建立S00首回合状态(模组).战场.单位[0] with
+        {
+            职业号 = 80,
+            武器号 = -1,
+            防具号 = -1,
+            辅助号 = -1,
+        };
+        var 专用宝物四八 = 职业模板 with { 防具号 = 90, 防具等级 = 1 };
+        var 毒龙鞭六D = 专用宝物四八 with { 武器号 = 44, 武器等级 = 1 };
+        var 雪貂三二 = 毒龙鞭六D with { 辅助号 = 150, 辅助等级 = 7 };
+
+        Assert.Equal(10, AI.取得普通攻击范围模板号(职业模板));
+        Assert.Equal(0, 特殊效果.取得装备效果值(专用宝物四八, 0x32));
+        Assert.Equal(0, 特殊效果.取得装备效果值(专用宝物四八, 0x6D));
+        Assert.NotEqual(0, 特殊效果.取得装备效果值(专用宝物四八, 0x48));
+        Assert.Equal(1, AI.取得普通攻击范围模板号(专用宝物四八));
+        Assert.Equal(3, AI.取得普通攻击范围模板号(毒龙鞭六D));
+        Assert.Equal(4, AI.取得普通攻击范围模板号(雪貂三二));
     }
 
     [Fact]
