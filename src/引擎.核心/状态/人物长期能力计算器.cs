@@ -44,6 +44,41 @@ public static class 人物长期能力计算器
         return (人物资质档 + 职业成长档) / 2;
     }
 
+    /// <summary>
+    /// 按原版0x442890部署链计算每级成长。部署读取的是运行时职业记录中的
+    /// 原始BYTE，不套用编辑数据的1至5校验；相加后同样按BYTE回绕再右移一位。
+    /// </summary>
+    public static int 计算原版部署每级成长(
+        DATA人物 人物,
+        DATA职业详细 职业,
+        int 能力位置)
+    {
+        if (能力位置 is < 0 or > 4)
+        {
+            throw new ArgumentOutOfRangeException(nameof(能力位置));
+        }
+
+        var 基本值 = 能力位置 switch
+        {
+            0 => 人物.武力,
+            1 => 人物.统帅,
+            2 => 人物.智力,
+            3 => 人物.敏捷,
+            4 => 人物.士气,
+            _ => throw new ArgumentOutOfRangeException(nameof(能力位置)),
+        };
+        var 人物资质档 = 基本值 switch
+        {
+            < 35 => 1,
+            < 40 => 2,
+            < 45 => 3,
+            < 50 => 4,
+            _ => 5,
+        };
+        var 职业成长字节 = 职业.五项能力成长等级[能力位置];
+        return unchecked((byte)(人物资质档 + 职业成长字节)) >> 1;
+    }
+
     public static int 计算正常值(
         DATA人物 人物,
         DATA职业详细 职业,
@@ -68,6 +103,31 @@ public static class 人物长期能力计算器
         return Math.Max(
             0,
             基本值 + Math.Max(0, 等级) * 计算每级成长(人物, 职业, 能力位置));
+    }
+
+    public static int 计算原版部署正常值(
+        DATA人物 人物,
+        DATA职业详细 职业,
+        int 等级,
+        int 能力位置)
+    {
+        if (能力位置 is < 0 or > 4)
+        {
+            throw new ArgumentOutOfRangeException(nameof(能力位置));
+        }
+
+        var 基本值 = 能力位置 switch
+        {
+            0 => 人物.武力,
+            1 => 人物.统帅,
+            2 => 人物.智力,
+            3 => 人物.敏捷,
+            4 => 人物.士气,
+            _ => throw new ArgumentOutOfRangeException(nameof(能力位置)),
+        };
+        return Math.Max(
+            0,
+            基本值 + Math.Max(0, 等级) * 计算原版部署每级成长(人物, 职业, 能力位置));
     }
 
     public static int 读取人物长期值(人物运行状态 人物, int 能力位置)
