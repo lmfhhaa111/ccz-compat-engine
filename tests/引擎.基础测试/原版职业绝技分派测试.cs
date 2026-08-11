@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.数据.当前版本;
@@ -414,14 +415,27 @@ public sealed class 原版职业绝技分派测试
         };
         var 高等级同方 = 建立单位(51, 21, 职业号, new 坐标(9, 9), 1, 0) with { 等级 = 20 };
         var 状态 = 建立职业绝技状态(模组, [非队伍友军, 高等级同方]);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                临时全局值 = 状态.战场.临时全局值
+                    .Where(项 => 项.名称 != "天气类别")
+                    .Append(new 命名整数状态("天气类别", 0))
+                    .ToArray(),
+            },
+        };
+        Assert.Equal(
+            0,
+            Assert.Single(状态.战场.临时全局值, 项 => 项.名称 == "天气类别").值);
         Assert.DoesNotContain(静态人物号, 状态.队伍与人物.当前队伍人物号);
 
-        var 结果 = new 第一阶段战斗控制器(模组, 状态.战场.地图号).执行玩家动作(
+        游戏状态? 保存动作后 = new 第一阶段战斗控制器(模组, 状态.战场.地图号).执行玩家动作(
             状态,
             new 玩家战斗动作(非队伍友军.记录号, 非队伍友军.坐标, 玩家战斗动作类型.绝技, 绝技号: 5));
 
-        var 战场行动者 = 取得单位(结果, 非队伍友军.记录号);
-        var 长期人物 = 结果.队伍与人物.人物[静态人物号];
+        var 战场行动者 = 取得单位(保存动作后, 非队伍友军.记录号);
+        var 长期人物 = 保存动作后.队伍与人物.人物[静态人物号];
         Assert.Equal((10, 50, 1, 3), (
             战场行动者.等级,
             战场行动者.经验,
@@ -432,10 +446,43 @@ public sealed class 原版职业绝技分派测试
             长期人物.武器.等级,
             长期人物.武器.经验));
 
-        var 回读 = 存档回归工具.写出销毁并读回(结果, 模组, "职业绝技非队伍友军成长");
+        var 期望快照 = 模组包Json.反序列化<游戏状态>(模组包Json.序列化(保存动作后));
+        var 写出前对象 = new WeakReference<游戏状态>(保存动作后);
+        var (存档文件, 临时目录) = 正式写出职业绝技成长状态(保存动作后, 模组);
+        保存动作后 = null;
+        游戏状态 回读;
+        try
+        {
+            回读 = 正式读取职业绝技成长状态(存档文件, 模组);
+        }
+        finally
+        {
+            清理职业绝技成长存档目录(临时目录);
+        }
+        if (写出前对象.TryGetTarget(out var 写出前状态))
+        {
+            Assert.NotSame(写出前状态, 回读);
+        }
+        Assert.False(
+            写出前对象.TryGetTarget(out var 弱引用目标)
+                && ReferenceEquals(弱引用目标, 回读));
+        Assert.True(游戏状态比较器.比较(期望快照, 回读).完全一致);
+
+        var 期望战场行动者 = 取得单位(期望快照, 非队伍友军.记录号);
+        var 期望人物 = 期望快照.队伍与人物.人物[静态人物号];
+        var 回读战场行动者 = 取得单位(回读, 非队伍友军.记录号);
         var 回读人物 = 回读.队伍与人物.人物[静态人物号];
-        Assert.Equal((长期人物.等级, 长期人物.经验), (回读人物.等级, 回读人物.经验));
-        Assert.Equal((长期人物.武器.等级, 长期人物.武器.经验), (
+        Assert.Equal(
+            模组包Json.序列化(期望战场行动者),
+            模组包Json.序列化(回读战场行动者));
+        Assert.Equal(
+            模组包Json.序列化(期望人物),
+            模组包Json.序列化(回读人物));
+        Assert.Equal(
+            模组包Json.序列化(期望快照.随机数),
+            模组包Json.序列化(回读.随机数));
+        Assert.Equal((期望人物.等级, 期望人物.经验), (回读人物.等级, 回读人物.经验));
+        Assert.Equal((期望人物.武器.等级, 期望人物.武器.经验), (
             回读人物.武器.等级,
             回读人物.武器.经验));
     }
@@ -882,5 +929,45 @@ public sealed class 原版职业绝技分派测试
         var 标准化前 = 前 with { 当前回合概率表 = 前.当前回合概率表.ToArray(), 当前动作 = null };
         var 标准化后 = 后 with { 当前回合概率表 = 后.当前回合概率表.ToArray(), 当前动作 = null };
         Assert.Equal(模组包Json.序列化(标准化前), 模组包Json.序列化(标准化后));
+    }
+
+    private static (string 文件路径, string 临时目录) 正式写出职业绝技成长状态(
+        游戏状态 状态,
+        只读模组包 模组)
+    {
+        var 目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"ult-1-9-save-evidence-r1-{Guid.NewGuid():N}");
+        var 写出 = 新引擎存档写入器.保存(
+            状态,
+            模组,
+            目录,
+            null,
+            "职业绝技5非队伍友军成长",
+            "",
+            new DateTimeOffset(2026, 8, 11, 17, 0, 0, TimeSpan.Zero),
+            Guid.NewGuid());
+        return (写出.文件路径, 目录);
+    }
+
+    private static 游戏状态 正式读取职业绝技成长状态(string 文件路径, 只读模组包 模组)
+    {
+        var 读取 = 新引擎存档读取器.尝试读取(文件路径, 模组);
+        Assert.True(读取.成功, 读取.错误?.说明);
+        return Assert.IsType<游戏状态>(读取.状态);
+    }
+
+    private static void 清理职业绝技成长存档目录(string 目录)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 临时根 = Path.GetFullPath(Path.GetTempPath());
+        if (Directory.Exists(完整目录)
+            && 完整目录.StartsWith(临时根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(
+                "ult-1-9-save-evidence-r1-",
+                StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
     }
 }
