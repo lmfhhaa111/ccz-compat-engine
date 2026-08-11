@@ -71,6 +71,7 @@ public sealed class 第一阶段EEX解释器测试
         Guid.Parse("71111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset 固定时间 =
         new(2026, 7, 27, 18, 0, 0, TimeSpan.Zero);
+    private static readonly int[] S10库一战利品号 = [91, 99, 135];
 
     [Fact]
     public void 战场实例ID固定向量跨文化稳定且非法输入拒绝()
@@ -2131,6 +2132,111 @@ public sealed class 第一阶段EEX解释器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void S10真实子块以变量四零八零选择战利品库且等待回读后只发放一次()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.S战场, 10),
+            "S10真实0x77至0x59战利品库红门");
+        var 布尔变量 = 状态.全局剧情.布尔变量.ToArray();
+        布尔变量[0] = false;
+        布尔变量[28] = true;
+        布尔变量[33] = true;
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with { 加入状态 = 人物加入状态.已加入, 等级 = 12 };
+        状态 = 状态 with
+        {
+            全局剧情 = 状态.全局剧情 with { 布尔变量 = 布尔变量 },
+            队伍与人物 = 状态.队伍与人物 with
+            {
+                当前队伍人物号 = [0],
+                人物 = 人物,
+            },
+            战场 = 状态.战场 with
+            {
+                结果 = 战斗结果.未结束,
+                单位 = [],
+            },
+            随机数 = new 随机数状态(
+                0x40800001,
+                Enumerable.Range(0, 200).Select(值 => (值 * 37 + 11) % 101).ToArray(),
+                17,
+                29,
+                战场阵营.敌军,
+                408001,
+                "S10战利品库红门",
+                4,
+                new 坐标(8, 9),
+                7),
+        };
+        var 金钱前 = 状态.背包和金钱.金钱;
+        var 随机前 = JsonSerializer.SerializeToUtf8Bytes(状态.随机数);
+        int 持有数量(游戏状态 当前, int 物品号) =>
+            当前.背包和金钱.物品
+                .Where(项 => 项.物品号 == 物品号)
+                .Sum(项 => 项.数量)
+            + 当前.背包和金钱.装备实例.Count(项 => 项.物品号 == 物品号);
+        var 战利品前数量 = Enumerable.Range(0, 模组.物品.Count)
+            .Select(物品号 => 持有数量(状态, 物品号))
+            .ToArray();
+
+        状态 = 解释器.开始场景(状态, 2, 23, "正式执行S10场景2段23完整子块");
+        var 等待 = 解释器.推进(状态);
+
+        Assert.Equal(剧本推进结果类型.等待, 等待.类型);
+        Assert.Equal(0x59, 等待.等待?.指令号);
+        Assert.Equal("战利品", 等待.等待?.用途);
+        Assert.Equal(1, 读取扩展整数(等待.状态, 4080));
+        Assert.Equal(金钱前 + 500 + 700 + 1200, 等待.状态.背包和金钱.金钱);
+        var 实际新增物品号 = Enumerable.Range(0, 模组.物品.Count)
+            .SelectMany(物品号 => Enumerable.Repeat(
+                物品号,
+                持有数量(等待.状态, 物品号) - 战利品前数量[物品号]))
+            .ToArray();
+        Assert.Equal(S10库一战利品号, 实际新增物品号);
+        Assert.Equal(0, 持有数量(等待.状态, 31) - 持有数量(状态, 31));
+        Assert.Equal(1, 持有数量(等待.状态, 91) - 持有数量(状态, 91));
+        Assert.Equal(1, 持有数量(等待.状态, 99) - 持有数量(状态, 99));
+        Assert.Equal(200, 等待.状态.随机数.当前回合概率表.Length);
+        Assert.Equal(随机前, JsonSerializer.SerializeToUtf8Bytes(等待.状态.随机数));
+
+        var 回读 = 存档回归工具.写出销毁并读回(
+            等待.状态,
+            模组,
+            "S10变量4080战利品等待");
+        Assert.True(游戏状态比较器.比较(等待.状态, 回读).完全一致);
+        var 直接继续 = 解释器.推进(
+            等待.状态,
+            new 剧本输入(等待.等待!.任务ID, 已确认: true));
+        var 回读继续 = 解释器.推进(
+            回读,
+            new 剧本输入(回读.剧本解释器.等待任务ID!.Value, 已确认: true));
+
+        Assert.Equal(0, 读取扩展整数(直接继续.状态, 4080));
+        Assert.Equal(金钱前 + 500 + 700 + 1200, 直接继续.状态.背包和金钱.金钱);
+        Assert.Equal(随机前, JsonSerializer.SerializeToUtf8Bytes(直接继续.状态.随机数));
+        Assert.True(游戏状态比较器.比较(直接继续.状态, 回读继续.状态).完全一致);
+    }
+
+    [Fact]
+    public void 战利品库模式只读低BYTE并冻结二十五四十九五十边界()
+    {
+        Assert.Equal(25, 第一阶段EEX解释器.映射原版战利品库(25, 0x100));
+        Assert.Equal(49, 第一阶段EEX解释器.映射原版战利品库(49, 0x100));
+        Assert.Equal(50, 第一阶段EEX解释器.映射原版战利品库(50, 0x100));
+
+        Assert.Equal(25, 第一阶段EEX解释器.映射原版战利品库(25, 0x101));
+        Assert.Equal(153, 第一阶段EEX解释器.映射原版战利品库(49, 0x101));
+        Assert.Equal(50, 第一阶段EEX解释器.映射原版战利品库(50, 0x101));
+
+        Assert.Equal(153, 第一阶段EEX解释器.映射原版战利品库(49, 0x102));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 战利品装备零编码按原版两类成长式自动定级()
     {
         var 模组 = 打开真实模组包();
@@ -3225,4 +3331,11 @@ public sealed class 第一阶段EEX解释器测试
             },
         };
     }
+
+    private static int 读取扩展整数(游戏状态 状态, int 编号) =>
+        编号 < 状态.全局剧情.整数变量.Length
+            ? 状态.全局剧情.整数变量[编号]
+            : 状态.全局剧情.全局兼容状态
+                .LastOrDefault(项 => 项.名称 == $"整数变量:{编号}")?.值 ?? 0;
+
 }

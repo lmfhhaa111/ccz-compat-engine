@@ -2057,10 +2057,29 @@ public sealed partial class 第一阶段EEX解释器
                 []);
     }
 
+    internal static byte 映射原版战利品库(byte 原始物品, int 整数变量4080)
+    {
+        var 物品 = 原始物品;
+        var 映射次数 = unchecked((byte)整数变量4080);
+        for (var 代次 = 0; 代次 < 映射次数; 代次 += 1)
+        {
+            // 0x00416A5B至0x00416A7B按0x505FC0低BYTE逐次扫描：
+            // 25号和大于等于50号保持原号，其余BYTE物品号加104。
+            // 首次映射后编号已大于50，后续代次自然不再改变。
+            if (物品 != 25 && 物品 < 50)
+            {
+                物品 = unchecked((byte)(物品 + 104));
+            }
+        }
+
+        return 物品;
+    }
+
     private 单步结果 发放战利品(游戏状态 状态, EEX命令 命令)
     {
         要求参数数(命令, 8);
         var 平均等级 = 计算当前队伍平均等级(状态);
+        var 战利品库整数变量 = 读取整数变量(状态, 4080);
         var 脚本金钱 = 数值(命令, 0);
         var 结算金钱 = unchecked(脚本金钱 + 700 + 100 * 平均等级);
         var 到账后金钱 = unchecked(状态.背包和金钱.金钱 + 结算金钱);
@@ -2077,11 +2096,15 @@ public sealed partial class 第一阶段EEX解释器
         for (var 槽位 = 0; 槽位 < 3; 槽位 += 1)
         {
             var 参数位置 = 1 + 槽位 * 2;
-            var 物品 = 数值(命令, 参数位置);
-            if (物品 < 0)
+            var 原始物品 = 数值(命令, 参数位置);
+            if (原始物品 < 0)
             {
                 continue;
             }
+
+            var 物品 = 映射原版战利品库(
+                unchecked((byte)原始物品),
+                战利品库整数变量);
 
             if (物品 >= 模组.物品.Count)
             {
