@@ -4,6 +4,7 @@ using 引擎.剧本;
 using 引擎.数据.当前版本;
 using 引擎.数据.模组包;
 using 引擎.战斗;
+using System.Security.Cryptography;
 using System.Globalization;
 using System.Text.Json;
 
@@ -70,6 +71,7 @@ public sealed class 第一阶段EEX解释器测试
         Guid.Parse("71111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset 固定时间 =
         new(2026, 7, 27, 18, 0, 0, TimeSpan.Zero);
+    private static readonly int[] S10库一战利品号 = [91, 99, 135];
 
     [Fact]
     public void 战场实例ID固定向量跨文化稳定且非法输入拒绝()
@@ -1886,7 +1888,7 @@ public sealed class 第一阶段EEX解释器测试
             位置 => Assert.Equal(
                 3,
                 复活后.临时状态.Single(项 => 项.名称 == $"能力档:{位置}").值));
-        Assert.Equal(4, 复活后.临时状态.Single(项 => 项.名称 == "异常状态位").值);
+        Assert.Equal(0, 复活后.临时状态.Single(项 => 项.名称 == "异常状态位").值);
 
         var 现役单位 = 复活后 with { HP = 1, MP = 2, 坐标 = new 坐标(3, 3) };
         var 重复状态 = 结果.状态 with
@@ -1963,6 +1965,123 @@ public sealed class 第一阶段EEX解释器测试
             相对复活后.坐标);
     }
 
+    [Theory]
+    [Trait("类别", "真实模组")]
+    [InlineData(false, 0, 0)]
+    [InlineData(true, 0, 0)]
+    [InlineData(true, 0x100, 0)]
+    [InlineData(true, 1, 173)]
+    [InlineData(true, 0x101, 173)]
+    public void EEX零五五按整数变量四零九五低BYTE清零或保留人物共享SP并保持RNG(
+        bool 写入四零九五,
+        int 四零九五值,
+        int 期望SP)
+    {
+        var 模组 = 打开真实模组包()!;
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var (场景号, 段号, 命令) = 查找真实命令(
+            模组.取得剧本("S_02.EEX"),
+            项 => 项.指令号 == 0x55 && 项.参数[0].数值 == 0);
+        var (状态, 目标人物号, 其他人物号) = 建立共享SP复活状态(
+            模组,
+            解释器,
+            2,
+            场景号,
+            段号,
+            命令,
+            写入四零九五 ? 四零九五值 : null,
+            目标活动类型: 3,
+            包含目标: true,
+            相对复活: false);
+        var 保存后 = JsonSerializer.Deserialize<游戏状态>(
+            JsonSerializer.SerializeToUtf8Bytes(状态))!;
+        var 原随机 = 模组包Json.序列化(保存后.随机数);
+
+        var 结果 = 解释器.推进(保存后, 最大命令数: 1);
+
+        Assert.Equal(
+            期望SP,
+            人物共享SP规则.读取(结果.状态.队伍与人物, 目标人物号));
+        Assert.All(
+            结果.状态.战场.单位.Where(项 => 项.静态人物号 == 目标人物号),
+            项 => Assert.Equal(期望SP, 项.SP));
+        Assert.Equal(
+            91,
+            人物共享SP规则.读取(结果.状态.队伍与人物, 其他人物号));
+        Assert.Equal(原随机, 模组包Json.序列化(结果.状态.随机数));
+    }
+
+    [Theory]
+    [Trait("类别", "真实模组")]
+    [InlineData(0, 0)]
+    [InlineData(1, 173)]
+    public void EEX零六D复活分支同样消费四零九五并同步同人物双槽(int 四零九五值, int 期望SP)
+    {
+        var 模组 = 打开真实模组包()!;
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var (场景号, 段号, 命令) = 查找真实命令(
+            模组.取得剧本("S_21.EEX"),
+            项 => 项.指令号 == 0x6D && 项.参数[7].数值 != 0);
+        var (状态, 目标人物号, _) = 建立共享SP复活状态(
+            模组,
+            解释器,
+            21,
+            场景号,
+            段号,
+            命令,
+            四零九五值,
+            目标活动类型: 3,
+            包含目标: true,
+            相对复活: true);
+        var 保存后 = JsonSerializer.Deserialize<游戏状态>(
+            JsonSerializer.SerializeToUtf8Bytes(状态))!;
+        var 原随机 = 模组包Json.序列化(保存后.随机数);
+
+        var 结果 = 解释器.推进(保存后, 最大命令数: 1);
+
+        Assert.Equal(
+            期望SP,
+            人物共享SP规则.读取(结果.状态.队伍与人物, 目标人物号));
+        Assert.All(
+            结果.状态.战场.单位.Where(项 => 项.静态人物号 == 目标人物号),
+            项 => Assert.Equal(期望SP, 项.SP));
+        Assert.Equal(原随机, 模组包Json.序列化(结果.状态.随机数));
+    }
+
+    [Theory]
+    [Trait("类别", "真实模组")]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void EEX零五五在活动类型不为三或找不到记录时不得提前清人物共享SP(
+        int 目标活动类型,
+        bool 包含目标)
+    {
+        var 模组 = 打开真实模组包()!;
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var (场景号, 段号, 命令) = 查找真实命令(
+            模组.取得剧本("S_02.EEX"),
+            项 => 项.指令号 == 0x55 && 项.参数[0].数值 == 0);
+        var (状态, 目标人物号, _) = 建立共享SP复活状态(
+            模组,
+            解释器,
+            2,
+            场景号,
+            段号,
+            命令,
+            0,
+            checked((byte)目标活动类型),
+            包含目标,
+            相对复活: false);
+        var 原随机 = 模组包Json.序列化(状态.随机数);
+
+        var 结果 = 解释器.推进(状态, 最大命令数: 1);
+
+        Assert.Equal(
+            173,
+            人物共享SP规则.读取(结果.状态.队伍与人物, 目标人物号));
+        Assert.Equal(原随机, 模组包Json.序列化(结果.状态.随机数));
+    }
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void 战利品按脚本金钱加基础奖和队伍平均等级结算并封顶()
@@ -2009,6 +2128,111 @@ public sealed class 第一阶段EEX解释器测试
         Assert.DoesNotContain(
             结果.状态.全局剧情.全局兼容状态,
             项 => 项.名称 == "大结局提示");
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void S10真实子块以变量四零八零选择战利品库且等待回读后只发放一次()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.S战场, 10),
+            "S10真实0x77至0x59战利品库红门");
+        var 布尔变量 = 状态.全局剧情.布尔变量.ToArray();
+        布尔变量[0] = false;
+        布尔变量[28] = true;
+        布尔变量[33] = true;
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with { 加入状态 = 人物加入状态.已加入, 等级 = 12 };
+        状态 = 状态 with
+        {
+            全局剧情 = 状态.全局剧情 with { 布尔变量 = 布尔变量 },
+            队伍与人物 = 状态.队伍与人物 with
+            {
+                当前队伍人物号 = [0],
+                人物 = 人物,
+            },
+            战场 = 状态.战场 with
+            {
+                结果 = 战斗结果.未结束,
+                单位 = [],
+            },
+            随机数 = new 随机数状态(
+                0x40800001,
+                Enumerable.Range(0, 200).Select(值 => (值 * 37 + 11) % 101).ToArray(),
+                17,
+                29,
+                战场阵营.敌军,
+                408001,
+                "S10战利品库红门",
+                4,
+                new 坐标(8, 9),
+                7),
+        };
+        var 金钱前 = 状态.背包和金钱.金钱;
+        var 随机前 = JsonSerializer.SerializeToUtf8Bytes(状态.随机数);
+        int 持有数量(游戏状态 当前, int 物品号) =>
+            当前.背包和金钱.物品
+                .Where(项 => 项.物品号 == 物品号)
+                .Sum(项 => 项.数量)
+            + 当前.背包和金钱.装备实例.Count(项 => 项.物品号 == 物品号);
+        var 战利品前数量 = Enumerable.Range(0, 模组.物品.Count)
+            .Select(物品号 => 持有数量(状态, 物品号))
+            .ToArray();
+
+        状态 = 解释器.开始场景(状态, 2, 23, "正式执行S10场景2段23完整子块");
+        var 等待 = 解释器.推进(状态);
+
+        Assert.Equal(剧本推进结果类型.等待, 等待.类型);
+        Assert.Equal(0x59, 等待.等待?.指令号);
+        Assert.Equal("战利品", 等待.等待?.用途);
+        Assert.Equal(1, 读取扩展整数(等待.状态, 4080));
+        Assert.Equal(金钱前 + 500 + 700 + 1200, 等待.状态.背包和金钱.金钱);
+        var 实际新增物品号 = Enumerable.Range(0, 模组.物品.Count)
+            .SelectMany(物品号 => Enumerable.Repeat(
+                物品号,
+                持有数量(等待.状态, 物品号) - 战利品前数量[物品号]))
+            .ToArray();
+        Assert.Equal(S10库一战利品号, 实际新增物品号);
+        Assert.Equal(0, 持有数量(等待.状态, 31) - 持有数量(状态, 31));
+        Assert.Equal(1, 持有数量(等待.状态, 91) - 持有数量(状态, 91));
+        Assert.Equal(1, 持有数量(等待.状态, 99) - 持有数量(状态, 99));
+        Assert.Equal(200, 等待.状态.随机数.当前回合概率表.Length);
+        Assert.Equal(随机前, JsonSerializer.SerializeToUtf8Bytes(等待.状态.随机数));
+
+        var 回读 = 存档回归工具.写出销毁并读回(
+            等待.状态,
+            模组,
+            "S10变量4080战利品等待");
+        Assert.True(游戏状态比较器.比较(等待.状态, 回读).完全一致);
+        var 直接继续 = 解释器.推进(
+            等待.状态,
+            new 剧本输入(等待.等待!.任务ID, 已确认: true));
+        var 回读继续 = 解释器.推进(
+            回读,
+            new 剧本输入(回读.剧本解释器.等待任务ID!.Value, 已确认: true));
+
+        Assert.Equal(0, 读取扩展整数(直接继续.状态, 4080));
+        Assert.Equal(金钱前 + 500 + 700 + 1200, 直接继续.状态.背包和金钱.金钱);
+        Assert.Equal(随机前, JsonSerializer.SerializeToUtf8Bytes(直接继续.状态.随机数));
+        Assert.True(游戏状态比较器.比较(直接继续.状态, 回读继续.状态).完全一致);
+    }
+
+    [Fact]
+    public void 战利品库模式只读低BYTE并冻结二十五四十九五十边界()
+    {
+        Assert.Equal(25, 第一阶段EEX解释器.映射原版战利品库(25, 0x100));
+        Assert.Equal(49, 第一阶段EEX解释器.映射原版战利品库(49, 0x100));
+        Assert.Equal(50, 第一阶段EEX解释器.映射原版战利品库(50, 0x100));
+
+        Assert.Equal(25, 第一阶段EEX解释器.映射原版战利品库(25, 0x101));
+        Assert.Equal(153, 第一阶段EEX解释器.映射原版战利品库(49, 0x101));
+        Assert.Equal(50, 第一阶段EEX解释器.映射原版战利品库(50, 0x101));
+
+        Assert.Equal(153, 第一阶段EEX解释器.映射原版战利品库(49, 0x102));
     }
 
     [Fact]
@@ -2482,6 +2706,600 @@ public sealed class 第一阶段EEX解释器测试
                 1));
     }
 
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 协议六合成零五四经公开解释器冻结空操作与零HP批量离场()
+    {
+        const string 期望清单SHA =
+            "82d240b25c9adfc31c4b93e4b66b3c7178982f375ec0b362b97ca20feb5f13d3";
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_EEX54_PACKAGE_DIR");
+        Assert.False(string.IsNullOrWhiteSpace(路径));
+        var 清单路径 = Path.Combine(路径!, "模组清单.json");
+        Assert.Equal(
+            期望清单SHA,
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(清单路径))));
+
+        var 模组 = 只读模组包.打开(路径!);
+        var 剧本 = 模组.取得剧本("S_00.EEX");
+        var 场景 = Assert.Single(剧本.场景, 项 => 项.场景号 == 2);
+        var 段 = Assert.Single(场景.段, 项 => 项.段号 == 1);
+        var 命令 = Assert.Single(段.命令, 项 => 项.全局序号 == 54);
+        Assert.Equal(0x54, 命令.指令号);
+        Assert.Empty(命令.参数);
+        var 解释器 = new 第一阶段EEX解释器(模组);
+
+        游戏状态 装入合成命令(游戏状态 状态) => 解释器.开始场景(
+            解释器.装入剧本(
+                状态,
+                new 剧本请求(剧本类别.S战场, 0),
+                "协议6合成0x54正式消费者"),
+            2,
+            1,
+            "协议6合成0x54公开场景入口");
+
+        var 战场外 = 装入合成命令(新游戏状态工厂.建立(模组, 固定本局ID, 固定时间));
+        var 战场外规则前 = JsonSerializer.SerializeToUtf8Bytes(战场外.战场);
+        var 战场外随机前 = JsonSerializer.SerializeToUtf8Bytes(战场外.随机数);
+        var 战场外结果 = 解释器.推进(战场外);
+        Assert.True(
+            战场外结果.类型 != 剧本推进结果类型.错误,
+            战场外结果.状态.错误与诊断.最近错误说明);
+        Assert.Null(战场外结果.等待);
+        Assert.Equal(战场外规则前, JsonSerializer.SerializeToUtf8Bytes(战场外结果.状态.战场));
+        Assert.Equal(战场外随机前, JsonSerializer.SerializeToUtf8Bytes(战场外结果.状态.随机数));
+
+        static 战场单位状态 建立单位(
+            只读模组包 模组,
+            int 记录号,
+            byte 活动类型,
+            int HP,
+            坐标 坐标)
+        {
+            var 人物号 = 记录号 % 模组.DATA.人物.Count;
+            return new 战场单位状态(
+                记录号,
+                人物号,
+                战场阵营.我军,
+                坐标,
+                0,
+                活动类型 == 2,
+                HP,
+                37,
+                活动类型 == 2,
+                模组.DATA.人物[人物号].职业号,
+                12,
+                -1,
+                -1,
+                -1,
+                "协议6合成0x54",
+                null,
+                null,
+                0,
+                0,
+                0,
+                [new 命名整数状态("异常状态位", 0x1E)],
+                隐藏: 活动类型 != 2,
+                原版活动类型: 活动类型,
+                原版阵营分类: 0);
+        }
+
+        战场单位状态[] 单位 =
+        [
+            建立单位(模组, 90, 2, 0, new 坐标(1, 1)),
+            建立单位(模组, 1, 1, 0, new 坐标(2, 1)),
+            建立单位(模组, 114, 2, 0, new 坐标(3, 1)),
+            建立单位(模组, 9, 2, -1, new 坐标(4, 1)),
+            建立单位(模组, 5, 2, 0, new 坐标(5, 1)),
+            建立单位(模组, 2, 3, 0, new 坐标(6, 1)),
+            建立单位(模组, 3, 2, 1, new 坐标(7, 1)),
+        ];
+        IReadOnlyList<byte> 占用表 = 原版战场占用表规则.建立空表();
+        foreach (var 当前 in 单位)
+        {
+            占用表 = 原版战场占用表规则.写入(
+                占用表,
+                18,
+                24,
+                当前.坐标,
+                当前.记录号,
+                当前.原版活动类型);
+        }
+
+        var 战中 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间) with
+        {
+            战场 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间).战场 with
+            {
+                进行中 = true,
+                实例ID = 固定本局ID,
+                单位 = 单位,
+                原版地图占用表 = 占用表,
+                表现事件 = [],
+                临时全局值 =
+                [
+                    new 命名整数状态("天气类别", 0),
+                ],
+            },
+            随机数 = new 随机数状态(
+                0xEE540001,
+                Enumerable.Range(0, 200).Select(值 => (值 * 7 + 3) % 101).ToArray(),
+                17,
+                29,
+                战场阵营.敌军,
+                54001,
+                "协议6合成0x54",
+                4,
+                new 坐标(8, 9),
+                7),
+        };
+        战中 = 装入合成命令(战中);
+        var 随机前 = JsonSerializer.SerializeToUtf8Bytes(战中.随机数);
+        var 未处理前 = 战中.战场.单位
+            .Where(项 => 项.记录号 is 1 or 2 or 3 or 9)
+            .ToDictionary(项 => 项.记录号, 项 => JsonSerializer.SerializeToUtf8Bytes(项));
+
+        var 结果 = 解释器.推进(战中, 最大命令数: 1);
+
+        Assert.Equal(剧本推进结果类型.等待, 结果.类型);
+        var 等待 = Assert.IsType<剧本等待请求>(结果.等待);
+        Assert.Equal(剧本等待类型.战场, 等待.类型);
+        Assert.Equal(0x54, 等待.指令号);
+        Assert.Equal("战场撤退确认", 等待.用途);
+        Assert.Equal(等待.任务ID, 结果.状态.剧本解释器.等待任务ID);
+        Assert.Null(结果.状态.战场.离场表现屏障);
+        Assert.Equal([5, 90, 114], 结果.状态.战场.表现事件.Select(项 => 项.目标.记录号));
+        Assert.Equal([0L, 1L, 2L], 结果.状态.战场.表现事件.Select(项 => 项.序号));
+        Assert.All(结果.状态.战场.表现事件, 项 => Assert.Equal(战斗表现事件类型.退场, 项.类型));
+        foreach (var 记录号 in new[] { 5, 90, 114 })
+        {
+            var 已离场 = 结果.状态.战场.单位.Single(项 => 项.记录号 == 记录号);
+            Assert.Equal(3, 已离场.原版活动类型);
+            Assert.False(已离场.在场);
+            Assert.Equal(0, 已离场.HP);
+            Assert.Equal(
+                原版战场占用表规则.空记录,
+                原版战场占用表规则.读取(
+                    结果.状态.战场.原版地图占用表,
+                    18,
+                    24,
+                    已离场.坐标));
+        }
+
+        foreach (var 记录号 in new[] { 1, 2, 3, 9 })
+        {
+            var 原单位 = 战中.战场.单位.Single(项 => 项.记录号 == 记录号);
+            var 新单位 = 结果.状态.战场.单位.Single(项 => 项.记录号 == 记录号);
+            Assert.Equal(
+                未处理前[记录号],
+                JsonSerializer.SerializeToUtf8Bytes(新单位));
+            Assert.Equal(
+                原版战场占用表规则.读取(
+                    战中.战场.原版地图占用表,
+                    18,
+                    24,
+                    原单位.坐标),
+                原版战场占用表规则.读取(
+                    结果.状态.战场.原版地图占用表,
+                    18,
+                    24,
+                    新单位.坐标));
+        }
+
+        Assert.Equal(200, 结果.状态.随机数.当前回合概率表.Length);
+        Assert.Equal(随机前, JsonSerializer.SerializeToUtf8Bytes(结果.状态.随机数));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void S02真实零三一单人消失保留HP且等待可保存后不重复离场()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 剧本 = 模组.取得剧本("S_02.EEX");
+        var 入口 = 查找真实命令(剧本, 命令 => 命令.全局序号 == 122);
+        Assert.Equal(0x31, 入口.命令.指令号);
+        Assert.Equal([0, 0, 0, 0, 0, 0, 6], 入口.命令.参数.Select(项 => 项.数值));
+
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.S战场, 2),
+            "S02真实0x31单人消失公开解释器测试");
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with { 加入状态 = 人物加入状态.已加入, 撤退数 = 7 };
+        var 目标 = 建立脚本离场测试单位(
+            模组,
+            记录号: 12,
+            人物号: 0,
+            坐标: new 坐标(4, 5),
+            HP: 73,
+            阵营分类: 0);
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                实例ID = 固定本局ID,
+                单位 = [目标],
+                原版地图占用表 = 建立占用表(模组, 状态, [目标]),
+                表现事件 = [],
+                临时全局值 = [new 命名整数状态("天气类别", 0)],
+            },
+            随机数 = 建立脚本离场测试随机数("S02真实0x31"),
+        };
+        状态 = 定位到命令(状态, 入口.场景号, 入口.段号, 入口.命令);
+        var 随机前 = JsonSerializer.SerializeToUtf8Bytes(状态.随机数);
+
+        var 结果 = 解释器.推进(状态, 最大命令数: 1);
+
+        Assert.True(
+            结果.类型 != 剧本推进结果类型.错误,
+            结果.状态.错误与诊断.最近错误说明);
+        Assert.Equal(剧本推进结果类型.等待, 结果.类型);
+        var 等待 = Assert.IsType<剧本等待请求>(结果.等待);
+        Assert.Equal(剧本等待类型.战场, 等待.类型);
+        Assert.Equal(0x31, 等待.指令号);
+        Assert.Equal("武将消失", 等待.用途);
+        Assert.Equal(等待.任务ID, 结果.状态.剧本解释器.等待任务ID);
+        Assert.Null(结果.状态.战场.离场表现屏障);
+        var 离场后 = Assert.Single(结果.状态.战场.单位);
+        Assert.Equal(3, 离场后.原版活动类型);
+        Assert.False(离场后.在场);
+        Assert.Equal(73, 离场后.HP);
+        Assert.Equal(7, 结果.状态.队伍与人物.人物[0].撤退数);
+        Assert.Equal(
+            原版战场占用表规则.空记录,
+            原版战场占用表规则.读取(
+                结果.状态.战场.原版地图占用表,
+                模组.取得战场地图尺寸(状态.战场.地图号).宽,
+                模组.取得战场地图尺寸(状态.战场.地图号).高,
+                目标.坐标));
+        var 事件 = Assert.Single(结果.状态.战场.表现事件);
+        Assert.Equal(12, 事件.目标.记录号);
+        Assert.True(事件.使用消失退场表现);
+        Assert.Equal(200, 结果.状态.随机数.当前回合概率表.Length);
+        Assert.Equal(随机前, JsonSerializer.SerializeToUtf8Bytes(结果.状态.随机数));
+
+        核对脚本离场等待保存恢复不重复(
+            解释器,
+            模组,
+            结果,
+            期望事件数: 1,
+            期望撤退数: [7]);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void S10真实零五三矩形按Y后X离场且等待可保存后不重复撤退()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 剧本 = 模组.取得剧本("S_10.EEX");
+        var 入口 = 查找真实命令(剧本, 命令 => 命令.全局序号 == 365);
+        Assert.Equal(0x53, 入口.命令.指令号);
+        Assert.Equal(
+            [1, 1026, 0, 0, 15, 23, 5, 0],
+            入口.命令.参数.Select(项 => 项.数值));
+
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.S战场, 10),
+            "S10真实0x53矩形撤退公开解释器测试");
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        foreach (var 人物号 in Enumerable.Range(0, 6))
+        {
+            人物[人物号] = 人物[人物号] with
+            {
+                加入状态 = 人物加入状态.已加入,
+                撤退数 = 10 + 人物号,
+            };
+        }
+
+        战场单位状态[] 单位 =
+        [
+            建立脚本离场测试单位(模组, 30, 0, new 坐标(4, 2), 71, 2),
+            建立脚本离场测试单位(模组, 34, 4, new 坐标(16, 2), 75, 2),
+            建立脚本离场测试单位(模组, 31, 1, new 坐标(1, 1), 72, 3),
+            建立脚本离场测试单位(模组, 32, 2, new 坐标(0, 2), 73, 2),
+            建立脚本离场测试单位(模组, 33, 3, new 坐标(2, 1), 74, 0),
+            建立脚本离场测试单位(模组, 35, 5, new 坐标(3, 1), 76, 2, 活动类型: 3),
+        ];
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                实例ID = 固定本局ID,
+                单位 = 单位,
+                原版地图占用表 = 建立占用表(模组, 状态, 单位),
+                表现事件 = [],
+                临时全局值 = [new 命名整数状态("天气类别", 0)],
+            },
+            随机数 = 建立脚本离场测试随机数("S10真实0x53"),
+        };
+        状态 = 定位到命令(状态, 入口.场景号, 入口.段号, 入口.命令);
+        var 随机前 = JsonSerializer.SerializeToUtf8Bytes(状态.随机数);
+
+        var 结果 = 解释器.推进(状态, 最大命令数: 1);
+
+        Assert.True(
+            结果.类型 != 剧本推进结果类型.错误,
+            结果.状态.错误与诊断.最近错误说明);
+        Assert.Equal(剧本推进结果类型.等待, 结果.类型);
+        var 等待 = Assert.IsType<剧本等待请求>(结果.等待);
+        Assert.Equal(剧本等待类型.战场, 等待.类型);
+        Assert.Equal(0x53, 等待.指令号);
+        Assert.Equal("战场撤退", 等待.用途);
+        Assert.Equal(等待.任务ID, 结果.状态.剧本解释器.等待任务ID);
+        Assert.Null(结果.状态.战场.离场表现屏障);
+        Assert.Equal([31, 32, 30], 结果.状态.战场.表现事件.Select(项 => 项.目标.记录号));
+        Assert.All(结果.状态.战场.表现事件, 项 => Assert.Equal(战斗表现事件类型.退场, 项.类型));
+        foreach (var 记录号 in new[] { 30, 31, 32 })
+        {
+            var 原单位 = 状态.战场.单位.Single(项 => 项.记录号 == 记录号);
+            var 新单位 = 结果.状态.战场.单位.Single(项 => 项.记录号 == 记录号);
+            Assert.Equal(3, 新单位.原版活动类型);
+            Assert.False(新单位.在场);
+            Assert.Equal(原单位.HP, 新单位.HP);
+            Assert.Equal(
+                原版战场占用表规则.空记录,
+                原版战场占用表规则.读取(
+                    结果.状态.战场.原版地图占用表,
+                    模组.取得战场地图尺寸(状态.战场.地图号).宽,
+                    模组.取得战场地图尺寸(状态.战场.地图号).高,
+                    原单位.坐标));
+        }
+
+        foreach (var 记录号 in new[] { 33, 34, 35 })
+        {
+            Assert.Equal(
+                JsonSerializer.SerializeToUtf8Bytes(状态.战场.单位.Single(项 => 项.记录号 == 记录号)),
+                JsonSerializer.SerializeToUtf8Bytes(结果.状态.战场.单位.Single(项 => 项.记录号 == 记录号)));
+        }
+
+        Assert.Equal([11, 12, 13], Enumerable.Range(0, 3).Select(人物号 => 结果.状态.队伍与人物.人物[人物号].撤退数));
+        Assert.Equal(13, 结果.状态.队伍与人物.人物[3].撤退数);
+        Assert.Equal(14, 结果.状态.队伍与人物.人物[4].撤退数);
+        Assert.Equal(15, 结果.状态.队伍与人物.人物[5].撤退数);
+        Assert.Equal(200, 结果.状态.随机数.当前回合概率表.Length);
+        Assert.Equal(随机前, JsonSerializer.SerializeToUtf8Bytes(结果.状态.随机数));
+
+        核对脚本离场等待保存恢复不重复(
+            解释器,
+            模组,
+            结果,
+            期望事件数: 3,
+            期望撤退数: [11, 12, 13, 13, 14, 15]);
+    }
+
+    private static 战场单位状态 建立脚本离场测试单位(
+        只读模组包 模组,
+        int 记录号,
+        int 人物号,
+        坐标 坐标,
+        int HP,
+        byte 阵营分类,
+        byte 活动类型 = 2)
+    {
+        var 人物 = 模组.DATA.人物[人物号];
+        var 阵营 = 阵营分类 switch
+        {
+            0 => 战场阵营.我军,
+            1 => 战场阵营.友军,
+            2 => 战场阵营.敌军,
+            _ => 战场阵营.援军,
+        };
+        return new 战场单位状态(
+            记录号,
+            人物号,
+            阵营,
+            坐标,
+            0,
+            活动类型 == 2,
+            HP,
+            37,
+            活动类型 == 2,
+            人物.职业号,
+            Math.Max(1, (int)人物.初始级别),
+            -1,
+            -1,
+            -1,
+            "真实脚本离场测试",
+            null,
+            null,
+            0,
+            0,
+            0,
+            [new 命名整数状态("异常状态位", 0x1E)],
+            隐藏: 活动类型 != 2,
+            原版活动类型: 活动类型,
+            原版阵营分类: 阵营分类);
+    }
+
+    private static 随机数状态 建立脚本离场测试随机数(string 动作) =>
+        new(
+            0x31530001,
+            Enumerable.Range(0, 200).Select(值 => (值 * 11 + 5) % 101).ToArray(),
+            17,
+            29,
+            战场阵营.敌军,
+            315301,
+            动作,
+            4,
+            new 坐标(8, 9),
+            7);
+
+    private static void 核对脚本离场等待保存恢复不重复(
+        第一阶段EEX解释器 解释器,
+        只读模组包 模组,
+        剧本推进结果 等待结果,
+        int 期望事件数,
+        IReadOnlyList<int> 期望撤退数)
+    {
+        var 回读 = 存档回归工具.写出销毁并读回(
+            等待结果.状态,
+            模组,
+            $"真实0x{等待结果.等待!.指令号:X2}脚本离场等待");
+        Assert.True(游戏状态比较器.比较(等待结果.状态, 回读).完全一致);
+        var 输入 = new 剧本输入(等待结果.等待.任务ID, 外部任务已完成: true);
+        var 直接继续 = 解释器.推进(等待结果.状态, 输入, 最大命令数: 1);
+        var 回读继续 = 解释器.推进(
+            回读,
+            new 剧本输入(回读.剧本解释器.等待任务ID!.Value, 外部任务已完成: true),
+            最大命令数: 1);
+
+        Assert.True(游戏状态比较器.比较(直接继续.状态, 回读继续.状态).完全一致);
+        Assert.Equal(期望事件数, 直接继续.状态.战场.表现事件.Count);
+        Assert.Equal(
+            期望撤退数,
+            直接继续.状态.队伍与人物.人物.Take(期望撤退数.Count).Select(人物 => 人物.撤退数));
+    }
+
+    private static (游戏状态 状态, int 目标人物号, int 其他人物号) 建立共享SP复活状态(
+        只读模组包 模组,
+        第一阶段EEX解释器 解释器,
+        int S编号,
+        int 场景号,
+        int 段号,
+        EEX命令 命令,
+        int? 四零九五值,
+        byte 目标活动类型,
+        bool 包含目标,
+        bool 相对复活)
+    {
+        var 目标人物号 = 命令.参数[1].数值!.Value;
+        var 其他人物号 = 相对复活
+            ? 命令.参数[3].数值!.Value
+            : 目标人物号 == 0 ? 1 : 0;
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.S战场, S编号),
+            "0x481107人物共享SP规则红门");
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        var 目标人物位置 = Array.FindIndex(人物, 项 => 项.静态人物号 == 目标人物号);
+        var 其他人物位置 = Array.FindIndex(人物, 项 => 项.静态人物号 == 其他人物号);
+        Assert.True(目标人物位置 >= 0);
+        Assert.True(其他人物位置 >= 0);
+        人物[目标人物位置] = 人物[目标人物位置] with { SP = 173 };
+        人物[其他人物位置] = 人物[其他人物位置] with { SP = 91 };
+
+        var 单位 = new List<战场单位状态>();
+        if (包含目标)
+        {
+            var 目标记录号 = 命令.参数[0].数值 == 0
+                ? 7
+                : 命令.参数[2].数值!.Value;
+            单位.Add(建立共享SP测试单位(
+                模组,
+                目标记录号,
+                目标人物号,
+                new 坐标(1, 1),
+                目标活动类型,
+                173));
+            单位.Add(建立共享SP测试单位(
+                模组,
+                114,
+                目标人物号,
+                new 坐标(2, 2),
+                2,
+                173));
+        }
+
+        单位.Add(建立共享SP测试单位(
+            模组,
+            113,
+            其他人物号,
+            new 坐标(6, 6),
+            2,
+            91));
+        var 地图 = 第一阶段战场地图.读取(模组, 状态.战场.地图号);
+        IReadOnlyList<byte> 占用表 = 原版战场占用表规则.建立空表();
+        foreach (var 当前 in 单位.Where(项 => 项.原版活动类型 == 2))
+        {
+            占用表 = 原版战场占用表规则.写入(
+                占用表,
+                地图.宽,
+                地图.高,
+                当前.坐标,
+                当前.记录号,
+                当前.原版活动类型);
+        }
+
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                实例ID = 固定本局ID,
+                单位 = 单位,
+                原版地图占用表 = 占用表,
+                临时全局值 = 状态.战场.临时全局值
+                    .Where(项 => 项.名称 != "天气类别")
+                    .Append(new 命名整数状态("天气类别", 0))
+                    .ToArray(),
+            },
+            随机数 = 状态.随机数 with
+            {
+                全局随机状态 = 0x481107A5,
+                当前回合概率表 = Enumerable.Range(0, 200).Select(值 => (值 * 3 + 1) % 101).ToArray(),
+                我方表位置 = 17,
+                敌方表位置 = 29,
+                当前使用方 = 战场阵营.敌军,
+                随机消耗序号 = 481107,
+                当前动作 = "0x481107红门",
+                攻击轮次 = 4,
+                目标位置 = new 坐标(8, 9),
+                概率来源阶段 = 7,
+            },
+        };
+        if (四零九五值 is int 值)
+        {
+            状态 = 写扩展整数(状态, 4095, 值);
+        }
+
+        return (定位到命令(状态, 场景号, 段号, 命令), 目标人物号, 其他人物号);
+    }
+
+    private static 战场单位状态 建立共享SP测试单位(
+        只读模组包 模组,
+        int 记录号,
+        int 人物号,
+        坐标 坐标,
+        byte 活动类型,
+        int SP)
+    {
+        var 人物 = 模组.DATA.人物[人物号];
+        return new 战场单位状态(
+            记录号,
+            人物号,
+            战场阵营.我军,
+            坐标,
+            0,
+            活动类型 == 2,
+            活动类型 == 2 ? 100 : 0,
+            活动类型 == 2 ? 50 : 0,
+            false,
+            人物.职业号,
+            Math.Max(1, (int)人物.初始级别),
+            -1,
+            -1,
+            -1,
+            "原脚本方针0",
+            null,
+            null,
+            0,
+            SP,
+            0,
+            [new 命名整数状态("异常状态位", 0x1E)],
+            隐藏: 活动类型 != 2,
+            原版活动类型: 活动类型,
+            原版阵营分类: 0);
+    }
+
     private static 游戏状态 定位到命令(
         游戏状态 状态,
         int 场景号,
@@ -2782,4 +3600,11 @@ public sealed class 第一阶段EEX解释器测试
             },
         };
     }
+
+    private static int 读取扩展整数(游戏状态 状态, int 编号) =>
+        编号 < 状态.全局剧情.整数变量.Length
+            ? 状态.全局剧情.整数变量[编号]
+            : 状态.全局剧情.全局兼容状态
+                .LastOrDefault(项 => 项.名称 == $"整数变量:{编号}")?.值 ?? 0;
+
 }
