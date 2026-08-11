@@ -12,6 +12,126 @@ namespace 引擎.基础测试;
 /// </summary>
 public sealed class 原版重复职业进阶与装备复核测试
 {
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业二五五无升级物品动作经正式同步和保存恢复保持长期账本()
+    {
+        var 模组 = 打开真实模组包();
+        var 状态 = 建立职业二五五无升级物品状态(模组, 87);
+        var 输入JSON = 模组包Json.序列化(状态);
+        var 原单位 = Assert.Single(状态.战场.单位);
+        var 原人物 = 状态.队伍与人物.人物[0];
+        var 原随机 = 捕获随机快照(状态.随机数);
+        游戏状态? 完成状态;
+
+        try
+        {
+            完成状态 = new 第一阶段战斗控制器(模组).执行玩家动作(
+                状态,
+                new 玩家战斗动作(
+                    原单位.记录号,
+                    原单位.坐标,
+                    玩家战斗动作类型.物品,
+                    目标记录号: 原单位.记录号,
+                    物品号: 87));
+        }
+        catch (ArgumentOutOfRangeException 异常)
+        {
+            Assert.Equal(输入JSON, 模组包Json.序列化(状态));
+            断言随机完整不变(原随机, 状态.随机数);
+            throw new Xunit.Sdk.XunitException(
+                $"旧实现仍在同步人物成长的80条职业表索引处拒绝职业255：{异常.Message}");
+        }
+
+        var 新单位 = Assert.Single(完成状态.战场.单位);
+        var 新人物 = 完成状态.队伍与人物.人物[0];
+        Assert.Equal(81, 新单位.HP);
+        Assert.Equal(原单位.MP, 新单位.MP);
+        Assert.Equal((255, 39, 0), (新单位.职业号, 新单位.等级, 新单位.经验));
+        Assert.Equal((255, 39, 0), (新人物.职业号, 新人物.等级, 新人物.经验));
+        Assert.Equal((原人物.长期HP, 原人物.长期MP), (新人物.长期HP, 新人物.长期MP));
+        Assert.Equal(原人物.五维功勋, 新人物.五维功勋);
+        Assert.Equal(原人物.五维剧情修正WORD, 新人物.五维剧情修正WORD);
+        Assert.Equal(原人物.专属剧情状态, 新人物.专属剧情状态);
+        Assert.Equal((原人物.武器, 原人物.防具, 原人物.辅助), (新人物.武器, 新人物.防具, 新人物.辅助));
+        Assert.Equal(1, Assert.Single(完成状态.背包和金钱.物品).数量);
+        var 动作收尾 = Assert.IsType<战场动作收尾状态>(完成状态.战场.动作收尾);
+        Assert.Equal(战场动作收尾入口.玩家动作完成, 动作收尾.入口);
+        Assert.Equal(战场动作收尾阶段.首次S事件扫描, 动作收尾.阶段);
+        Assert.Equal(0, 动作收尾.主行动者记录号);
+        Assert.Single(完成状态.战场.表现事件);
+        断言随机完整不变(原随机, 完成状态.随机数);
+
+        var 期望快照 = 模组包Json.序列化(完成状态);
+        var 写出前对象 = new WeakReference<游戏状态>(完成状态);
+        var (存档文件, 临时目录) = 正式写出(
+            完成状态,
+            模组,
+            "职业255无升级物品动作同步");
+        完成状态 = null;
+        游戏状态 回读;
+        try
+        {
+            回读 = 正式读取(存档文件, 模组);
+        }
+        finally
+        {
+            清理正式存档临时目录(临时目录);
+        }
+        if (写出前对象.TryGetTarget(out var 写出前状态))
+        {
+            Assert.NotSame(写出前状态, 回读);
+        }
+        Assert.False(
+            写出前对象.TryGetTarget(out var 弱引用目标)
+                && ReferenceEquals(弱引用目标, 回读));
+        var 期望回读 = 模组包Json.反序列化<游戏状态>(期望快照);
+        Assert.True(游戏状态比较器.比较(期望回读, 回读).完全一致);
+        断言随机完整不变(原随机, 回读.随机数);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业零至七十九同步成长仍与DATA正式记录逐项相等()
+    {
+        var 模组 = 打开真实模组包();
+        var 基态 = 建立职业二五五无升级物品状态(模组, 87);
+        var 原人物 = 基态.队伍与人物.人物[0];
+        var 原单位 = Assert.Single(基态.战场.单位);
+
+        for (var 职业号 = 0; 职业号 < 80; 职业号++)
+        {
+            var 人物 = 原人物 with { 职业号 = 职业号, 等级 = 39, 经验 = 0 };
+            var 单位 = 原单位 with { 职业号 = 职业号, 等级 = 40, 经验 = 0 };
+            var 职业 = 模组.DATA.职业详细[职业号];
+            var 同步后 = 第一阶段行动效果规则.同步人物成长(模组, 人物, 单位);
+
+            Assert.Equal(unchecked((uint)(人物.长期HP + 职业.HP成长)), 同步后.长期HP);
+            Assert.Equal(unchecked((byte)(人物.长期MP + 职业.MP成长)), 同步后.长期MP);
+            Assert.Equal((职业号, 40, 0), (同步后.职业号, 同步后.等级, 同步后.经验));
+        }
+    }
+
+    [Theory]
+    [InlineData(80, 9, 10)]
+    [InlineData(127, 2, 2)]
+    [InlineData(128, 10, 10)]
+    [InlineData(148, 255, 2)]
+    [InlineData(149, 0, 0)]
+    [InlineData(255, 0, 0)]
+    [Trait("类别", "真实模组")]
+    public void 高职业同步边界只冻结运行窗口原始HPMP成长BYTE(
+        int 职业号,
+        int 预期HP成长,
+        int 预期MP成长)
+    {
+        var 模组 = 打开真实模组包();
+        var 职业 = 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 职业号);
+
+        Assert.Equal(预期HP成长, 职业.HP成长);
+        Assert.Equal(预期MP成长, 职业.MP成长);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -537,6 +657,28 @@ public sealed class 原版重复职业进阶与装备复核测试
             },
         };
         return 写整数变量(状态, 4081, 整数四零八一);
+    }
+
+    private static 游戏状态 建立职业二五五无升级物品状态(只读模组包 模组, int 物品号)
+    {
+        var 状态 = 建立职业二五五跨两级状态(模组, 物品号, 0);
+        var 人物 = 状态.队伍与人物.人物.ToArray();
+        人物[0] = 人物[0] with
+        {
+            经验 = 0,
+            加入状态 = 人物加入状态.已加入,
+        };
+        var 单位 = 状态.战场.单位.ToArray();
+        单位[0] = 单位[0] with { 经验 = 0 };
+        return 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with
+            {
+                人物 = 人物,
+                当前队伍人物号 = [0],
+            },
+            战场 = 状态.战场 with { 单位 = 单位 },
+        };
     }
 
     private static 游戏状态 写整数变量(游戏状态 状态, int 编号, int 值) =>
