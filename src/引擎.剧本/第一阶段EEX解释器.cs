@@ -954,7 +954,11 @@ public sealed partial class 第一阶段EEX解释器
         var 对象 = 状态.R剧情场景.对象.ToList();
         var 已有 = 对象.FindIndex(项 => 项.静态人物号 == 人物号);
         var 新对象 = new R场景对象状态(
-            已有 >= 0 ? 对象[已有].对象ID : Guid.NewGuid(),
+            已有 >= 0
+                ? 对象[已有].对象ID
+                : 建立R场景对象ID(
+                    状态.身份与版本.本局ID,
+                    状态.身份与版本.状态代次),
             人物号,
             new 坐标(数值(命令, 1), 数值(命令, 2)),
             数值(命令, 3),
@@ -2696,6 +2700,21 @@ public sealed partial class 第一阶段EEX解释器
         值 is -1 or ushort.MaxValue ? 0 : 值;
 
     internal static Guid 建立战场实例ID(Guid 本局ID, long 命令执行前状态代次)
+        => 建立确定性实例ID(
+            "曹操兼容引擎/战场实例/v1",
+            本局ID,
+            命令执行前状态代次);
+
+    internal static Guid 建立R场景对象ID(Guid 本局ID, long 命令执行前状态代次)
+        => 建立确定性实例ID(
+            "曹操兼容引擎/R场景对象/v1",
+            本局ID,
+            命令执行前状态代次);
+
+    private static Guid 建立确定性实例ID(
+        string 域标签,
+        Guid 本局ID,
+        long 命令执行前状态代次)
     {
         if (本局ID == Guid.Empty)
         {
@@ -2711,7 +2730,7 @@ public sealed partial class 第一阶段EEX解释器
 
         var 原文 = string.Join(
             '\n',
-            "曹操兼容引擎/战场实例/v1",
+            域标签,
             本局ID.ToString("N").ToLowerInvariant(),
             命令执行前状态代次.ToString(CultureInfo.InvariantCulture));
         var 摘要 = SHA256.HashData(Encoding.UTF8.GetBytes(原文));

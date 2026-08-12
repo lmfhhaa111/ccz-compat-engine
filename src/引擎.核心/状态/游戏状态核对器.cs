@@ -308,6 +308,11 @@ public static class 游戏状态核对器
             "存在重复对象ID");
         foreach (var 对象 in 状态.对象)
         {
+            要求(
+                对象.对象ID != Guid.Empty,
+                $"R剧情场景.对象[{对象.静态人物号}].对象ID",
+                "非空GUID",
+                对象.对象ID.ToString());
             要求范围(
                 $"R剧情场景.对象[{对象.对象ID}].静态人物号",
                 对象.静态人物号,
