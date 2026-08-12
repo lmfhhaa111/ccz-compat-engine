@@ -225,7 +225,8 @@ public sealed class 第一阶段战场回合协调器
         && !状态.战场.事件扫描中
         && 状态.战场.事件扫描下一段 == 1
         && 状态.战场.回合 == 0
-        && string.Equals(状态.战场.阶段, "战前剧本", StringComparison.Ordinal)
+        && 状态.战场.结果 == 战斗结果.未结束
+        && string.Equals(状态.战场.阶段, "战场展示完成", StringComparison.Ordinal)
         && 状态.战场.单位.Count > 0;
 
     private static bool 是稳定Phase0玩家边界(游戏状态 状态) =>

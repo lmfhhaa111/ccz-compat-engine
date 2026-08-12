@@ -3021,6 +3021,29 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void T1未知战场展示完成阶段不能建立协调或进入普通战斗更新()
+    {
+        var 模组 = 打开真实模组包();
+        if (模组 is null)
+        {
+            return;
+        }
+
+        var 真实完成态 = 建立S00战前完成状态(模组);
+        var 未知阶段 = 真实完成态 with
+        {
+            战场 = 真实完成态.战场 with { 阶段 = "战场展示完城" },
+        };
+        var 战斗 = new 第一阶段战斗控制器(模组);
+        var 协调器 = new 第一阶段战场回合协调器(new 第一阶段EEX解释器(模组));
+
+        Assert.Throws<InvalidOperationException>(() => 战斗.建立战斗(未知阶段));
+        Assert.Throws<InvalidOperationException>(() => 协调器.推进(未知阶段));
+        Assert.False(兼容引擎游戏.应进入更新战斗(未知阶段));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void T1稳定玩家边界不能重复建立战斗或消费Phase0()
     {
         var 模组 = 打开真实模组包();
@@ -11294,10 +11317,7 @@ public sealed class 第一阶段战斗控制器测试
             $"S00战前推进失败：{结果.类型}，"
             + $"{结果.状态.错误与诊断.最近错误系统}："
             + 结果.状态.错误与诊断.最近错误说明);
-        return 结果.状态 with
-        {
-            战场 = 结果.状态.战场 with { 阶段 = "战前剧本" },
-        };
+        return 结果.状态;
     }
 
     internal static 游戏状态 建立S00首次推进前状态(只读模组包 模组) =>
