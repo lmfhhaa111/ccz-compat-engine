@@ -15,6 +15,7 @@ namespace 引擎.基础测试;
 /// </summary>
 public sealed class 原版人物绝技二十四至二十七正式账本与保存恢复测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     private sealed record 防具账本项(int 攻击轮次, int 目标序号, int 目标记录号, int 防具经验);
 
     private sealed record 玩家绝技账本期望(
@@ -212,9 +213,9 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
         finally
         {
             var 临时目录 = Path.GetDirectoryName(保存证据.存档文件);
-            if (!string.IsNullOrWhiteSpace(临时目录) && Directory.Exists(临时目录))
+            if (!string.IsNullOrWhiteSpace(临时目录))
             {
-                Directory.Delete(临时目录, recursive: true);
+                清理测试产物目录(临时目录, "phy-ult24-27-ledger-save-r1-");
             }
         }
         var 保存动作尾快照 = 模组包Json.反序列化<游戏状态>(保存证据.独立快照);
@@ -277,9 +278,7 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
         断言动作尾账本(保存前态, 保存生产, 期望, 绝技号);
         var 独立快照 = 模组包Json.序列化(保存生产.状态);
         var 旧根 = new WeakReference<游戏状态>(保存生产.状态);
-        var 临时目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"phy-ult24-27-ledger-save-r1-{绝技号}-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录($"phy-ult24-27-ledger-save-r1-{绝技号}-");
         var 写出 = 新引擎存档写入器.保存(
             保存生产.状态,
             模组,
@@ -306,6 +305,42 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
     private static bool 弱引用仍存活(WeakReference<游戏状态> 旧根) =>
         旧根.TryGetTarget(out _);
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static void 清理测试产物目录(string 目录, string 前缀)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 产物根 = 取得测试产物根();
+        if (Directory.Exists(完整目录)
+            && string.Equals(Path.GetDirectoryName(完整目录), 产物根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(前缀, StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
+    }
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
+    }
 
     private static void 断言动作尾账本(
         游戏状态 前态,

@@ -12,6 +12,7 @@ namespace 引擎.基础测试;
 
 public sealed class 原版EEX人物升级规则测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     private static readonly Guid 本局ID = Guid.Parse("7bdb0be5-77e1-4c2c-b6d0-6b39d7933f48");
     private static readonly DateTimeOffset 建立时间 = new(2026, 8, 8, 12, 0, 0, TimeSpan.Zero);
 
@@ -725,9 +726,7 @@ public sealed class 原版EEX人物升级规则测试
         var 升级后 = 原版EEX人物升级规则.执行(状态, 模组, 0, 1, 0, 0);
         var 期望JSON = 模组包Json.序列化(升级后);
         var 旧状态 = new WeakReference<游戏状态>(升级后);
-        var 临时目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-high-eex-upgrade-r1-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录("career-high-eex-upgrade-r1-");
         var 写出 = 新引擎存档写入器.保存(
             升级后,
             模组,
@@ -770,7 +769,7 @@ public sealed class 原版EEX人物升级规则测试
         Assert.Null(结果.错误);
         var 期望JSON = 模组包Json.序列化(结果.状态);
         var 旧状态 = new WeakReference<游戏状态>(结果.状态);
-        var 临时目录 = Path.Combine(Path.GetTempPath(), $"career-high-eex-38-r1-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录("career-high-eex-38-r1-");
         var 写出 = 新引擎存档写入器.保存(
             结果.状态,
             模组,
@@ -794,7 +793,7 @@ public sealed class 原版EEX人物升级规则测试
     private static void 清理正式存档临时目录(string 临时目录)
     {
         var 完整目录 = Path.GetFullPath(临时目录);
-        var 临时根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        var 临时根 = 取得测试产物根();
         var 父目录 = Path.GetDirectoryName(完整目录);
         var 目录名 = Path.GetFileName(完整目录);
         var 是本测试目录 = 目录名.StartsWith(
@@ -809,5 +808,29 @@ public sealed class 原版EEX人物升级规则测试
         {
             Directory.Delete(完整目录, recursive: true);
         }
+    }
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
     }
 }

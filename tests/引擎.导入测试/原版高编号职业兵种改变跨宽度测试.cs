@@ -14,6 +14,7 @@ namespace 引擎.导入测试;
 
 public sealed class 原版高编号职业兵种改变跨宽度测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     private static readonly Guid 固定本局ID = Guid.Parse("52524081-ffff-0000-0000-000000000001");
     private static readonly DateTimeOffset 固定时间 = DateTimeOffset.UnixEpoch;
 
@@ -28,9 +29,7 @@ public sealed class 原版高编号职业兵种改变跨宽度测试
         const int 期望长期MP = 254;
         var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
         Assert.False(string.IsNullOrWhiteSpace(模组目录));
-        var 包目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-eex-52-4081-width-package-r1-{Guid.NewGuid():N}");
+        var 包目录 = 建立测试产物目录("career-eex-52-4081-width-package-r1-");
         try
         {
             var 导入 = 新金庸第一阶段导入器.尝试从目录导入(模组目录!);
@@ -268,9 +267,7 @@ public sealed class 原版高编号职业兵种改变跨宽度测试
         断言完整随机相等(原随机, 结果.状态.随机数);
         var 期望JSON = 模组包Json.序列化(结果.状态);
         var 旧状态 = new WeakReference<游戏状态>(结果.状态);
-        var 临时目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-eex-52-4081-width-save-r1-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录("career-eex-52-4081-width-save-r1-");
         var 写出 = 新引擎存档写入器.保存(
             结果.状态,
             模组,
@@ -418,7 +415,7 @@ public sealed class 原版高编号职业兵种改变跨宽度测试
     private static void 清理受限临时目录(string 目录, string 前缀)
     {
         var 完整目录 = Path.GetFullPath(目录);
-        var 临时根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        var 临时根 = 取得测试产物根();
         var 父目录 = Path.GetDirectoryName(完整目录);
         var 目录名 = Path.GetFileName(完整目录);
         if (Directory.Exists(完整目录)
@@ -427,5 +424,29 @@ public sealed class 原版高编号职业兵种改变跨宽度测试
         {
             Directory.Delete(完整目录, recursive: true);
         }
+    }
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
     }
 }

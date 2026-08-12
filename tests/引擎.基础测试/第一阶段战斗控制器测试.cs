@@ -11,6 +11,7 @@ namespace 引擎.基础测试;
 
 public sealed class 第一阶段战斗控制器测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     [Fact]
     [Trait("类别", "真实模组")]
     public void 四三B一七二控制器直接消费FF预算权威路径到X四()
@@ -3207,9 +3208,7 @@ public sealed class 第一阶段战斗控制器测试
     public void S00正式终局缺失精确R01时不得跳到仍存在的R02()
     {
         var 原模组 = 打开真实模组包() ?? throw new InvalidOperationException();
-        var 临时模组目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"曹操传兼容引擎E5精确R交接测试-{Guid.NewGuid():N}");
+        var 临时模组目录 = 建立测试产物目录("曹操传兼容引擎E5精确R交接测试-");
         try
         {
             复制目录(原模组.根目录, 临时模组目录);
@@ -11673,18 +11672,50 @@ public sealed class 第一阶段战斗控制器测试
         var 完整路径 = Path.GetFullPath(目录);
         var 临时根 = Path.GetFullPath(Path.GetTempPath())
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string[] 允许前缀 =
-        [
+        var 父目录 = Path.GetDirectoryName(完整路径);
+        var 目录名 = Path.GetFileName(完整路径);
+        var 是旧AI测试目录 = 目录名.StartsWith(
             "曹操传兼容引擎AI模式0职业绝技9测试-",
+            StringComparison.Ordinal);
+        var 是新E5测试目录 = 目录名.StartsWith(
             "曹操传兼容引擎E5精确R交接测试-",
-        ];
+            StringComparison.Ordinal);
+        var 允许删除 = (是旧AI测试目录
+                && string.Equals(
+                    父目录,
+                    临时根,
+                    StringComparison.OrdinalIgnoreCase))
+            || (是新E5测试目录
+                && string.Equals(父目录, 取得测试产物根(), StringComparison.OrdinalIgnoreCase));
         if (Directory.Exists(完整路径)
-            && 允许前缀.Any(前缀 => 完整路径.StartsWith(
-                $"{临时根}{Path.DirectorySeparatorChar}{前缀}",
-                StringComparison.OrdinalIgnoreCase)))
+            && 允许删除)
         {
             Directory.Delete(完整路径, recursive: true);
         }
+    }
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
     }
 
     private static 只读模组包? 打开真实模组包()

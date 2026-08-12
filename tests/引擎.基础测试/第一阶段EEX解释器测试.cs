@@ -15,6 +15,7 @@ namespace 引擎.基础测试;
 
 public sealed class 第一阶段EEX解释器测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     [Fact]
     [Trait("类别", "真实模组")]
     public void 战场恢复行动权只清活动二人物的零六并保留其他位()
@@ -4221,7 +4222,7 @@ public sealed class 第一阶段EEX解释器测试
         var 重建后 = 解释器.应用0x52兵种改变(状态, 0, 148);
         var 期望JSON = 模组包Json.序列化(重建后);
         var 旧状态 = new WeakReference<游戏状态>(重建后);
-        var 临时目录 = Path.Combine(Path.GetTempPath(), $"career-high-eex-52-r1-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录("career-high-eex-52-r1-");
         var 写出 = 新引擎存档写入器.保存(
             重建后, 模组, 临时目录, null, "0x52 4081重建账本", "", 固定时间,
             Guid.Parse("52524081-0000-0000-0000-000000000052"));
@@ -4238,9 +4239,7 @@ public sealed class 第一阶段EEX解释器测试
         var 兵种改变后 = 解释器.应用0x52兵种改变(状态, 0, 148);
         var 期望JSON = 模组包Json.序列化(兵种改变后);
         var 旧状态 = new WeakReference<游戏状态>(兵种改变后);
-        var 临时目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-high-eex-52-r1-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录("career-high-eex-52-r1-");
         var 写出 = 新引擎存档写入器.保存(
             兵种改变后,
             模组,
@@ -4264,7 +4263,7 @@ public sealed class 第一阶段EEX解释器测试
     private static void 清理兵种改变存档目录(string 临时目录)
     {
         var 完整目录 = Path.GetFullPath(临时目录);
-        var 临时根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        var 临时根 = 取得测试产物根();
         var 父目录 = Path.GetDirectoryName(完整目录);
         var 目录名 = Path.GetFileName(完整目录);
         if (Directory.Exists(完整目录)
@@ -4273,6 +4272,30 @@ public sealed class 第一阶段EEX解释器测试
         {
             Directory.Delete(完整目录, recursive: true);
         }
+    }
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
     }
 
     private static IReadOnlyList<byte> 建立占用表(

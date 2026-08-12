@@ -12,6 +12,7 @@ namespace 引擎.导入测试;
 
 public sealed class 原版静态人物装入测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     private static readonly Guid 固定本局ID = Guid.Parse("8d7dfd73-b4f5-4fa8-88dd-f285efbe9f2d");
     private static readonly DateTimeOffset 固定建立时间 = DateTimeOffset.UnixEpoch;
 
@@ -30,9 +31,7 @@ public sealed class 原版静态人物装入测试
     {
         var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
         Assert.False(string.IsNullOrWhiteSpace(模组目录));
-        var 临时根目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-high-newgame-static-r1-{Guid.NewGuid():N}");
+        var 临时根目录 = 建立测试产物目录("career-high-newgame-static-r1-");
         var 职业八十目录 = Path.Combine(临时根目录, "职业80");
         var 控制目录 = Path.Combine(临时根目录, "职业79控制");
         try
@@ -147,11 +146,44 @@ public sealed class 原版静态人物装入测试
         }
         finally
         {
-            if (Directory.Exists(临时根目录))
-            {
-                Directory.Delete(临时根目录, recursive: true);
-            }
+            清理测试产物目录(临时根目录, "career-high-newgame-static-r1-");
         }
+    }
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static void 清理测试产物目录(string 目录, string 前缀)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 产物根 = 取得测试产物根();
+        if (Directory.Exists(完整目录)
+            && string.Equals(Path.GetDirectoryName(完整目录), 产物根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(前缀, StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
+    }
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
     }
 
     private static 新金庸第一阶段数据集 建立受控人物数据集(

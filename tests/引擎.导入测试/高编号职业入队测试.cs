@@ -12,6 +12,7 @@ namespace 引擎.导入测试;
 
 public sealed class 高编号职业入队测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     private static readonly Guid 固定本局ID = Guid.Parse("6a98ea65-a5ad-46b9-a718-16fbdd2540c5");
     private static readonly DateTimeOffset 固定建立时间 = DateTimeOffset.UnixEpoch;
 
@@ -23,9 +24,7 @@ public sealed class 高编号职业入队测试
         Assert.False(第一阶段命令目录.尝试取得(未登记指令号, out _));
         var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
         Assert.False(string.IsNullOrWhiteSpace(模组目录));
-        var 临时目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-high-enlist-unknown-r1-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录("career-high-enlist-unknown-r1-");
         try
         {
             var 导入 = 新金庸第一阶段导入器.尝试从目录导入(模组目录!);
@@ -70,10 +69,7 @@ public sealed class 高编号职业入队测试
         }
         finally
         {
-            if (Directory.Exists(临时目录))
-            {
-                Directory.Delete(临时目录, recursive: true);
-            }
+            清理测试产物目录(临时目录, "career-high-enlist-unknown-r1-");
         }
     }
 
@@ -83,9 +79,7 @@ public sealed class 高编号职业入队测试
     {
         var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
         Assert.False(string.IsNullOrWhiteSpace(模组目录));
-        var 临时目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-high-enlist-r1-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录("career-high-enlist-r1-");
         try
         {
             var 导入 = 新金庸第一阶段导入器.尝试从目录导入(模组目录!);
@@ -210,10 +204,7 @@ public sealed class 高编号职业入队测试
         }
         finally
         {
-            if (Directory.Exists(临时目录))
-            {
-                Directory.Delete(临时目录, recursive: true);
-            }
+            清理测试产物目录(临时目录, "career-high-enlist-r1-");
         }
     }
 
@@ -229,9 +220,7 @@ public sealed class 高编号职业入队测试
     {
         var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
         Assert.False(string.IsNullOrWhiteSpace(模组目录));
-        var 临时目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career-high-enlist-way1-r1-{分支}-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录($"career-high-enlist-way1-r1-{分支}-");
         try
         {
             var 导入 = 新金庸第一阶段导入器.尝试从目录导入(模组目录!);
@@ -354,10 +343,7 @@ public sealed class 高编号职业入队测试
         }
         finally
         {
-            if (Directory.Exists(临时目录))
-            {
-                Directory.Delete(临时目录, recursive: true);
-            }
+            清理测试产物目录(临时目录, $"career-high-enlist-way1-r1-{分支}-");
         }
     }
 
@@ -370,7 +356,7 @@ public sealed class 高编号职业入队测试
         const int 修正值 = 321;
         var 模组目录 = Environment.GetEnvironmentVariable("E5_TEST_MOD_DIR");
         Assert.False(string.IsNullOrWhiteSpace(模组目录));
-        var 临时目录 = Path.Combine(Path.GetTempPath(), $"career-high-enlist-word-r1-{人物号}-{Guid.NewGuid():N}");
+        var 临时目录 = 建立测试产物目录($"career-high-enlist-word-r1-{人物号}-");
         try
         {
             var 导入 = 新金庸第一阶段导入器.尝试从目录导入(模组目录!);
@@ -441,11 +427,44 @@ public sealed class 高编号职业入队测试
         }
         finally
         {
-            if (Directory.Exists(临时目录))
-            {
-                Directory.Delete(临时目录, recursive: true);
-            }
+            清理测试产物目录(临时目录, $"career-high-enlist-word-r1-{人物号}-");
         }
+    }
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static void 清理测试产物目录(string 目录, string 前缀)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 产物根 = 取得测试产物根();
+        if (Directory.Exists(完整目录)
+            && string.Equals(Path.GetDirectoryName(完整目录), 产物根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(前缀, StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
+    }
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
     }
 
     private static int 计算期望入队等级(游戏状态 状态, int 等级编码)

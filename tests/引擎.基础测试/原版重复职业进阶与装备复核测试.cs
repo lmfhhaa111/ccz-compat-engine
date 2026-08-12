@@ -12,6 +12,7 @@ namespace 引擎.基础测试;
 /// </summary>
 public sealed class 原版重复职业进阶与装备复核测试
 {
+    private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     [Fact]
     [Trait("类别", "真实模组")]
     public void 职业二五五无升级物品动作经正式同步和保存恢复保持长期账本()
@@ -718,9 +719,7 @@ public sealed class 原版重复职业进阶与装备复核测试
         只读模组包 模组,
         string 保存原因)
     {
-        var 目录 = Path.Combine(
-            Path.GetTempPath(),
-            $"career255-movement-window-r1-{Guid.NewGuid():N}");
+        var 目录 = 建立测试产物目录("career255-movement-window-r1-");
         var 写出 = 新引擎存档写入器.保存(
             状态,
             模组,
@@ -743,15 +742,39 @@ public sealed class 原版重复职业进阶与装备复核测试
     private static void 清理正式存档临时目录(string 目录)
     {
         var 完整目录 = Path.GetFullPath(目录);
-        var 临时根 = Path.GetFullPath(Path.GetTempPath());
+        var 临时根 = 取得测试产物根();
         if (Directory.Exists(完整目录)
-            && 完整目录.StartsWith(临时根, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Path.GetDirectoryName(完整目录), 临时根, StringComparison.OrdinalIgnoreCase)
             && Path.GetFileName(完整目录).StartsWith(
                 "career255-movement-window-r1-",
                 StringComparison.Ordinal))
         {
             Directory.Delete(完整目录, recursive: true);
         }
+    }
+
+    private static string 建立测试产物目录(string 前缀) =>
+        Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static string 取得测试产物根()
+    {
+        var 原始根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(原始根) || !Path.IsPathFullyQualified(原始根))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR必须是唯一产物根内的绝对路径。");
+        }
+
+        var 完整根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(原始根));
+        var 祖先 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物祖先));
+        var 祖先前缀 = 祖先 + Path.DirectorySeparatorChar;
+        if (!string.Equals(完整根, 祖先, StringComparison.OrdinalIgnoreCase)
+            && !完整根.StartsWith(祖先前缀, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("E5_TEST_ARTIFACT_DIR越出唯一产物根。");
+        }
+
+        Directory.CreateDirectory(完整根);
+        return 完整根;
     }
 
     private static 只读模组包 打开真实模组包()
