@@ -14,6 +14,8 @@ namespace 引擎.基础测试;
 
 public sealed class MonoGame运行外壳测试
 {
+    private const string 唯一产物根 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
+
     [Fact]
     [Trait("类别", "真实模组")]
     public void State5旧4065扫描读档只确认候选零HP并保留候选持久Barrier()
@@ -1675,15 +1677,11 @@ public sealed class MonoGame运行外壳测试
 
     private static bool 是唯一产物根内路径(string 路径)
     {
-        for (DirectoryInfo? 当前 = new(路径); 当前 is not null; 当前 = 当前.Parent)
-        {
-            if (string.Equals(当前.Name, "TTTTTTTTTT", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var 完整路径 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(路径));
+        var 完整唯一根 = Path.TrimEndingDirectorySeparator(Path.GetFullPath(唯一产物根));
+        var 唯一根前缀 = 完整唯一根 + Path.DirectorySeparatorChar;
+        return string.Equals(完整路径, 完整唯一根, StringComparison.OrdinalIgnoreCase)
+            || 完整路径.StartsWith(唯一根前缀, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void 安全删除本切片目录(string 目录)

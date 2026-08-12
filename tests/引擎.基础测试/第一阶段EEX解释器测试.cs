@@ -196,10 +196,7 @@ public sealed class 第一阶段EEX解释器测试
         Assert.Equal(44, 重复.状态.身份与版本.状态代次);
         断言完整随机相等(原随机, 重复.状态.随机数);
 
-        var 回读 = 存档回归工具.写出销毁并读回(
-            重复.状态,
-            模组,
-            "0x30既有R对象身份保留");
+        var 回读 = 写出销毁并读回R人物身份(重复.状态, 模组);
         Assert.Equal(
             重复对象.对象ID,
             Assert.Single(
@@ -4384,6 +4381,44 @@ public sealed class 第一阶段EEX解释器测试
 
     private static string 建立测试产物目录(string 前缀) =>
         Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private static 游戏状态 写出销毁并读回R人物身份(
+        游戏状态 状态,
+        只读模组包 模组)
+    {
+        const string 前缀 = "postbattle-r-object-id-r1-";
+        var 产物根 = 取得测试产物根();
+        var 目录 = Path.Combine(产物根, $"{前缀}{Guid.NewGuid():N}");
+        try
+        {
+            var 写出 = 新引擎存档写入器.保存(
+                状态,
+                模组,
+                目录,
+                null,
+                "0x30既有R对象身份保留",
+                "",
+                固定时间,
+                Guid.NewGuid());
+            var 回读 = 新引擎存档读取器.尝试读取(写出.文件路径, 模组);
+            Assert.True(回读.成功, 回读.错误?.说明);
+            Assert.NotNull(回读.状态);
+            Assert.True(游戏状态比较器.比较(状态, 回读.状态!).完全一致);
+            return 回读.状态!;
+        }
+        finally
+        {
+            var 完整目录 = Path.GetFullPath(目录);
+            var 父目录 = Path.GetDirectoryName(完整目录);
+            var 目录名 = Path.GetFileName(完整目录);
+            if (Directory.Exists(完整目录)
+                && string.Equals(父目录, 产物根, StringComparison.OrdinalIgnoreCase)
+                && 目录名.StartsWith(前缀, StringComparison.Ordinal))
+            {
+                Directory.Delete(完整目录, recursive: true);
+            }
+        }
+    }
 
     private static string 取得测试产物根()
     {
