@@ -692,6 +692,95 @@ public sealed class MonoGame运行外壳测试
 
     [Fact]
     [Trait("类别", "真实模组")]
+    public void S00战利品产生的持久R01请求经正式宿主存读后只装入一次并与直线全等()
+    {
+        var 模组 = 打开本切片真实格式二模组();
+        var 战利品等待 = 建立S00段九战利品等待状态(模组);
+        var 请求态结果 = 推进S00胜利终局到剧本请求(模组, 战利品等待);
+        var 原始请求态 = 请求态结果.状态;
+        var 请求态 = 结清请求态的持久表现队列(模组, 原始请求态);
+        var 期望请求 = new 剧本请求(剧本类别.R剧情, 1);
+        Assert.Equal(剧本推进结果类型.请求切换剧本, 请求态结果.类型);
+        Assert.Equal(期望请求, 请求态.全局剧情.下一剧本);
+        Assert.Equal(期望请求, 请求态.剧本解释器.下一剧本);
+        Assert.False(请求态.战场.进行中);
+        Assert.Empty(请求态.战场.表现事件);
+        Assert.Empty(请求态.战场.雷具表现事件);
+        Assert.Null(请求态.战场.离场表现屏障);
+        断言随机十字段与二百项表全等(原始请求态.随机数, 请求态.随机数);
+
+        var 存档目录 = Path.Combine(
+            取得本切片产物根(),
+            $"postbattle-r-host-e2e-r1-{Guid.NewGuid():N}");
+        try
+        {
+            游戏状态 直线状态;
+            using (var 直线宿主 = 兼容引擎游戏.建立模式中立规则状态宿主(
+                       模组,
+                       请求态,
+                       战斗表现宿主模式.完整,
+                       null,
+                       out var 直线接管))
+            {
+                Assert.Equal(剧本推进结果类型.请求切换剧本, 直线接管.类型);
+                Assert.Equal(期望请求, 直线接管.状态.全局剧情.下一剧本);
+                直线状态 = 推进宿主到R01首个稳定边界(直线宿主);
+            }
+
+            string 存档路径;
+            using (var 旧宿主 = 兼容引擎游戏.建立模式中立规则状态宿主(
+                       模组,
+                       请求态,
+                       战斗表现宿主模式.完整,
+                       存档目录,
+                       out var 旧宿主接管))
+            {
+                Assert.Equal(剧本推进结果类型.请求切换剧本, 旧宿主接管.类型);
+                Assert.Equal(期望请求, 旧宿主接管.状态.全局剧情.下一剧本);
+                Assert.True(旧宿主.正式保存当前规则状态(
+                    "S00战利品后持久R01请求",
+                    out var 正式路径));
+                存档路径 = Assert.IsType<string>(正式路径);
+                Assert.True(游戏状态比较器.比较(
+                    请求态,
+                    旧宿主.取得无画面宿主当前可保存规则状态()).完全一致);
+            }
+
+            using var 新宿主 = 兼容引擎游戏.建立正式存档回读宿主(
+                模组,
+                存档路径,
+                战斗表现宿主模式.完整,
+                out var 读档成功);
+            Assert.True(读档成功);
+            Assert.True(游戏状态比较器.比较(
+                请求态,
+                新宿主.取得无画面宿主当前可保存规则状态()).完全一致);
+
+            var 读档帧 = 新宿主.执行一次模式中立战斗宿主原子步();
+            Assert.True(读档帧.是正式读档接管帧);
+            Assert.True(读档帧.必须结束当前宿主原子步);
+            Assert.True(游戏状态比较器.比较(
+                请求态,
+                Assert.IsType<游戏状态>(读档帧.步后可保存规则状态)).完全一致);
+
+            var 恢复状态 = 推进宿主到R01首个稳定边界(新宿主);
+
+            var 差异 = 游戏状态比较器.比较(直线状态, 恢复状态);
+            Assert.True(
+                差异.完全一致,
+                string.Join(
+                    Environment.NewLine,
+                    差异.差异.Take(20).Select(项 => $"{项.字段路径}: {项.甲值} -> {项.乙值}")));
+            断言随机十字段与二百项表全等(直线状态.随机数, 恢复状态.随机数);
+        }
+        finally
+        {
+            安全删除本切片目录(存档目录);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
     public void 战中正式读档接管当帧不消费表现或改写规则状态()
     {
         var (模组, _, 待读回) = 建立正式离场屏障();
@@ -1399,6 +1488,218 @@ public sealed class MonoGame运行外壳测试
         Assert.Equal(2, 布局.整数倍);
         Assert.Equal(new Microsoft.Xna.Framework.Rectangle(0, 0, 1728, 2440), 布局.窗口内画面);
         Assert.Equal(new Microsoft.Xna.Framework.Point(360, 764), 布局.换算鼠标(720, 1528));
+    }
+
+    private static 只读模组包 打开本切片真实格式二模组()
+    {
+        var 路径 = Environment.GetEnvironmentVariable("E5_TEST_PACKAGE_DIR");
+        Assert.False(string.IsNullOrWhiteSpace(路径));
+        var 模组 = 只读模组包.打开(路径!);
+        Assert.Equal(2, 模组.清单.格式版本);
+        Assert.True(模组.包含剧本("S_00.EEX"));
+        Assert.True(模组.包含剧本("R_01.EEX"));
+        Assert.True(模组.包含剧本("R_02.EEX"));
+        return 模组;
+    }
+
+    private static 剧本推进结果 建立S00段九战利品等待状态(只读模组包 模组)
+    {
+        var 开局 = 第一阶段战斗控制器测试.建立S00首回合状态(模组);
+        var 常量 = 模组.读取已核对Json<当前版本战斗常量>(
+            "数据/当前版本战斗常量.json");
+        var (地图宽, 地图高) = 模组.取得战场地图尺寸(开局.战场.地图号);
+        var 终局准备 = 开局;
+        foreach (var 记录号 in 终局准备.战场.单位
+                     .Where(项 => 项.原版活动类型 == 2
+                         && 项.原版阵营分类 is 2 or 3)
+                     .Select(项 => 项.记录号)
+                     .ToArray())
+        {
+            var 离场 = 原版战场离场规则.执行(
+                终局准备.队伍与人物,
+                终局准备.战场.单位,
+                终局准备.战场.表现事件,
+                终局准备.战场.原版地图占用表,
+                地图宽,
+                地图高,
+                记录号,
+                0,
+                0,
+                常量.剧本方针转运行方针,
+                null);
+            终局准备 = 终局准备 with
+            {
+                队伍与人物 = 离场.队伍与人物,
+                战场 = 终局准备.战场 with
+                {
+                    单位 = 离场.单位,
+                    表现事件 = 离场.表现事件,
+                    原版地图占用表 = 离场.地图占用表,
+                },
+            };
+        }
+
+        var 扫描前 = 终局准备 with
+        {
+            战场 = 终局准备.战场 with
+            {
+                战场回合阶段S = new 战场回合阶段S状态(战场回合阶段S阶段.扫描中),
+                事件扫描中 = true,
+                事件扫描下一段 = 10,
+            },
+        };
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 直接场景 = 解释器.开始场景(
+            扫描前,
+            2,
+            9,
+            "POSTBATTLE-R-HOST-E2E-R1正式执行S_00场景2段9");
+        var 结果 = 解释器.推进(直接场景);
+        Assert.Equal(剧本推进结果类型.等待, 结果.类型);
+        Assert.Equal("战利品", 结果.等待?.用途);
+        return 结果;
+    }
+
+    private static 剧本推进结果 推进S00胜利终局到剧本请求(
+        只读模组包 模组,
+        剧本推进结果 结果)
+    {
+        var 协调器 = new 第一阶段战场回合协调器(new 第一阶段EEX解释器(模组));
+        for (var i = 0; i < 2_000 && 结果.类型 == 剧本推进结果类型.等待; i += 1)
+        {
+            var 等待 = Assert.IsType<剧本等待请求>(结果.等待);
+            var 输入 = 等待.类型 switch
+            {
+                剧本等待类型.延时 => new 剧本输入(等待.任务ID, 经过兼容时间格: long.MaxValue),
+                剧本等待类型.文字 => new 剧本输入(等待.任务ID, 已确认: true),
+                _ => new 剧本输入(等待.任务ID, 外部任务已完成: true),
+            };
+            结果 = 协调器.推进(结果.状态, 输入);
+        }
+
+        Assert.Equal(剧本推进结果类型.请求切换剧本, 结果.类型);
+        return 结果;
+    }
+
+    private static 游戏状态 结清请求态的持久表现队列(
+        只读模组包 模组,
+        游戏状态 状态)
+    {
+        var 派发器 = new S战场事件派发器(new 第一阶段EEX解释器(模组));
+        var 期望请求 = 状态.全局剧情.下一剧本;
+        for (var i = 0; i < 256; i += 1)
+        {
+            var 步骤 = 战斗表现屏障接口.明确快跳一步(派发器, 状态);
+            if (步骤.本次消费批次 is null)
+            {
+                Assert.Equal(战斗表现屏障完成状态.已完成, 步骤.完成状态);
+                Assert.Equal(期望请求, 状态.全局剧情.下一剧本);
+                Assert.Equal(期望请求, 状态.剧本解释器.下一剧本);
+                return 状态;
+            }
+
+            状态 = 步骤.可保存规则状态;
+            Assert.Equal(期望请求, 状态.全局剧情.下一剧本);
+            Assert.Equal(期望请求, 状态.剧本解释器.下一剧本);
+        }
+
+        throw new Xunit.Sdk.XunitException("持久R01请求态的表现队列没有在256步内结清。");
+    }
+
+    private static 游戏状态 推进宿主到R01首个稳定边界(兼容引擎游戏 宿主)
+    {
+        var 请求消费次数 = 0;
+        var 上一步仍有请求 = true;
+        for (var i = 0; i < 2_048; i += 1)
+        {
+            var 宿主步 = 宿主.执行一次模式中立战斗宿主原子步();
+            var 状态 = Assert.IsType<游戏状态>(宿主步.步后可保存规则状态);
+            Assert.NotEqual("R_02.EEX", 状态.剧本解释器.剧本文件);
+            var 当前仍有请求 = 状态.全局剧情.下一剧本 is not null
+                || 状态.剧本解释器.下一剧本 is not null;
+            if (上一步仍有请求 && !当前仍有请求)
+            {
+                请求消费次数 += 1;
+            }
+
+            上一步仍有请求 = 当前仍有请求;
+            if (string.Equals(状态.剧本解释器.剧本文件, "R_01.EEX", StringComparison.OrdinalIgnoreCase)
+                && !当前仍有请求)
+            {
+                Assert.Equal(1, 请求消费次数);
+                Assert.NotEqual(剧本推进结果类型.请求切换剧本, 宿主步.剧本结果?.类型);
+                return 状态;
+            }
+        }
+
+        var 终态 = 宿主.取得无画面宿主当前可保存规则状态();
+        var 宿主结果 = 取得私有字段值(宿主, "剧本结果") as 剧本推进结果;
+        throw new Xunit.Sdk.XunitException(
+            "S00的持久R01请求没有在2,048个正式宿主原子步内到达R01首个稳定边界："
+            + $"剧本={终态.剧本解释器.剧本文件}，"
+            + $"全局请求={终态.全局剧情.下一剧本}，"
+            + $"解释器请求={终态.剧本解释器.下一剧本}，"
+            + $"宿主结果={宿主结果?.类型}/{宿主结果?.等待?.类型}，"
+            + $"普通FIFO={终态.战场.表现事件.Count}，"
+            + $"雷具FIFO={终态.战场.雷具表现事件.Count}，"
+            + $"Barrier={终态.战场.离场表现屏障 is not null}。");
+    }
+
+    private static void 断言随机十字段与二百项表全等(
+        随机数状态 期望,
+        随机数状态 实际)
+    {
+        Assert.Equal(期望.全局随机状态, 实际.全局随机状态);
+        Assert.Equal(200, 期望.当前回合概率表.Length);
+        Assert.Equal(期望.当前回合概率表, 实际.当前回合概率表);
+        Assert.Equal(期望.我方表位置, 实际.我方表位置);
+        Assert.Equal(期望.敌方表位置, 实际.敌方表位置);
+        Assert.Equal(期望.当前使用方, 实际.当前使用方);
+        Assert.Equal(期望.随机消耗序号, 实际.随机消耗序号);
+        Assert.Equal(期望.当前动作, 实际.当前动作);
+        Assert.Equal(期望.攻击轮次, 实际.攻击轮次);
+        Assert.Equal(期望.目标位置, 实际.目标位置);
+        Assert.Equal(期望.概率来源阶段, 实际.概率来源阶段);
+    }
+
+    private static string 取得本切片产物根()
+    {
+        var 根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        Assert.False(string.IsNullOrWhiteSpace(根));
+        Assert.True(Path.IsPathFullyQualified(根));
+        var 完整根 = Path.GetFullPath(根!);
+        Assert.True(是唯一产物根内路径(完整根));
+        Directory.CreateDirectory(完整根);
+        return 完整根;
+    }
+
+    private static bool 是唯一产物根内路径(string 路径)
+    {
+        for (DirectoryInfo? 当前 = new(路径); 当前 is not null; 当前 = 当前.Parent)
+        {
+            if (string.Equals(当前.Name, "TTTTTTTTTT", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void 安全删除本切片目录(string 目录)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 产物根 = $"{Path.GetFullPath(取得本切片产物根())
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)}"
+            + Path.DirectorySeparatorChar;
+        if (Directory.Exists(完整目录)
+            && 完整目录.StartsWith(产物根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(
+                "postbattle-r-host-e2e-r1-",
+                StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
     }
 
     private static (只读模组包 模组, S战场事件派发器 派发器, 游戏状态 状态)

@@ -115,6 +115,114 @@ public sealed class 第一阶段EEX解释器测试
     }
 
     [Fact]
+    public void R场景对象ID固定向量跨文化稳定且与战场实例域隔离()
+    {
+        var 本局ID = Guid.Parse("71111111-1111-1111-1111-111111111111");
+        var 期望 = Guid.Parse("69171cfd-4c6d-8728-9021-ca18f6ed96ee");
+        var 原文化 = CultureInfo.CurrentCulture;
+        var 原界面文化 = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ar-SA");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar-SA");
+            Assert.Equal(期望, 第一阶段EEX解释器.建立R场景对象ID(本局ID, 42));
+
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            Assert.Equal(期望, 第一阶段EEX解释器.建立R场景对象ID(本局ID, 42));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = 原文化;
+            CultureInfo.CurrentUICulture = 原界面文化;
+        }
+
+        Assert.Equal(期望, 第一阶段EEX解释器.建立R场景对象ID(本局ID, 42));
+        Assert.NotEqual(期望, 第一阶段EEX解释器.建立R场景对象ID(本局ID, 43));
+        Assert.NotEqual(
+            第一阶段EEX解释器.建立战场实例ID(本局ID, 42),
+            期望);
+        Assert.NotEqual(Guid.Empty, 期望);
+        Assert.Equal('8', 期望.ToString("N")[12]);
+        Assert.Contains(期望.ToString("N")[16], "89ab");
+        Assert.Throws<ArgumentException>(
+            () => 第一阶段EEX解释器.建立R场景对象ID(Guid.Empty, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => 第一阶段EEX解释器.建立R场景对象ID(本局ID, -1));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void R人物首次显示按命令前代次建立对象ID而重复显示和存档保留身份()
+    {
+        var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var (场景号, 段号, 命令) = 查找真实命令(
+            模组.取得剧本("R_00.EEX"),
+            项 => 项.指令号 == 0x30);
+        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        状态 = 解释器.装入剧本(
+            状态,
+            new 剧本请求(剧本类别.R剧情, 0),
+            "0x30确定性R对象身份核对");
+        状态 = 定位到命令(状态, 场景号, 段号, 命令) with
+        {
+            身份与版本 = 状态.身份与版本 with { 状态代次 = 42 },
+        };
+        var 原随机 = 状态.随机数;
+
+        var 首次 = 解释器.执行当前已装入命令(状态);
+
+        Assert.Null(首次.错误);
+        var 人物号 = 命令.参数[0].数值!.Value;
+        var 首次对象 = Assert.Single(
+            首次.状态.R剧情场景.对象,
+            项 => 项.静态人物号 == 人物号);
+        Assert.Equal(
+            第一阶段EEX解释器.建立R场景对象ID(固定本局ID, 42),
+            首次对象.对象ID);
+        Assert.Equal(43, 首次.状态.身份与版本.状态代次);
+        断言完整随机相等(原随机, 首次.状态.随机数);
+
+        var 重复输入 = 定位到命令(首次.状态, 场景号, 段号, 命令);
+        var 重复 = 解释器.执行当前已装入命令(重复输入);
+
+        Assert.Null(重复.错误);
+        var 重复对象 = Assert.Single(
+            重复.状态.R剧情场景.对象,
+            项 => 项.静态人物号 == 人物号);
+        Assert.Equal(首次对象.对象ID, 重复对象.对象ID);
+        Assert.Equal(44, 重复.状态.身份与版本.状态代次);
+        断言完整随机相等(原随机, 重复.状态.随机数);
+
+        var 回读 = 存档回归工具.写出销毁并读回(
+            重复.状态,
+            模组,
+            "0x30既有R对象身份保留");
+        Assert.Equal(
+            重复对象.对象ID,
+            Assert.Single(
+                回读.R剧情场景.对象,
+                项 => 项.静态人物号 == 人物号).对象ID);
+        Assert.True(游戏状态比较器.比较(重复.状态, 回读).完全一致);
+        断言完整随机相等(原随机, 回读.随机数);
+
+        var 空身份对象 = 重复对象 with { 对象ID = Guid.Empty };
+        var 空身份状态 = 重复.状态 with
+        {
+            R剧情场景 = 重复.状态.R剧情场景 with
+            {
+                对象 = 重复.状态.R剧情场景.对象
+                    .Select(项 => 项.静态人物号 == 人物号 ? 空身份对象 : 项)
+                    .ToArray(),
+            },
+        };
+        var 异常 = Assert.Throws<游戏状态核对异常>(
+            () => 游戏状态核对器.核对(空身份状态, 模组));
+        Assert.Contains("对象ID", 异常.字段路径, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("类别", "真实模组")]
     public void S00战斗初始化用命令前代次建立实例ID且保存和下一次初始化不重号()
     {
