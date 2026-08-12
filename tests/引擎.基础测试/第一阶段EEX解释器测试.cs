@@ -18,35 +18,195 @@ public sealed class 第一阶段EEX解释器测试
     private const string 唯一产物祖先 = "D:/BL/个人工具/曹操_新金庸/TTTTTTTTTT";
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 战场恢复行动权只清活动二人物的零六并保留其他位()
+    public void 战场恢复行动权正式命令只处理零至一一四内活动二并清行动异常补满生命()
     {
         var 模组 = 打开真实模组包()!;
-        var 状态 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
-        static 战场单位状态 建立(int 记录号, byte 活动类型, byte 行动位) =>
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 剧本 = 模组.取得剧本("S_00.EEX");
+        var (场景号, 段号, 命令) = 查找真实命令(剧本, 项 => 项.指令号 == 0x51);
+        var 初始 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 人物 = 初始.队伍与人物.人物.ToArray();
+        人物[1] = 人物[1] with { 长期HP = 人物[0].长期HP };
+        var 状态 = 解释器.装入剧本(
+            初始 with { 队伍与人物 = 初始.队伍与人物 with { 人物 = 人物 } },
+            new 剧本请求(剧本类别.S战场, 0),
+            "真实0x51完整副作用核对");
+        var 特殊效果 = new 当前版本特殊效果规则(模组);
+        static 战场单位状态 建立(
+            int 记录号,
+            int 静态人物号,
+            byte 活动类型,
+            byte 行动位,
+            int HP,
+            int 异常位,
+            int SP) =>
             new(
-                记录号, 记录号, 战场阵营.我军, new 坐标(记录号, 0), 0,
-                true, 100, 10, false, 0, 1, -1, -1, -1, "0", null, null,
-                0, 0, 0, [], 原版活动类型: 活动类型, 原版行动状态位: 行动位);
-        var 活动二 = 建立(0, 2, 0x0E);
-        var 活动一 = 建立(1, 1, 0x0E);
-        状态 = 状态 with
+                记录号, 静态人物号, 战场阵营.我军, new 坐标(记录号 % 20, 记录号 / 20), 0,
+                true, HP, 10, false, 0, 1, -1, -1, -1, "0", null, null,
+                0, SP, 0,
+                [new 命名整数状态("异常状态位", 异常位), new 命名整数状态("异常倒数:2", 7)],
+                原版活动类型: 活动类型, 原版行动状态位: 行动位);
+        var 活动二低HP = 建立(0, 0, 2, 0x0E, 1, 0x123F, 人物[0].SP);
+        var 活动二高HP = 建立(114, 1, 2, 0x0E, 60_000, 0x123F, 人物[1].SP);
+        var 超范围活动二 = 建立(115, 1, 2, 0x0E, 60_000, 0x123F, 人物[1].SP);
+        var 活动一 = 建立(1, 2, 1, 0x0E, 77, 0x123F, 人物[2].SP);
+        状态 = 定位到命令(状态, 场景号, 段号, 命令) with
         {
             战场 = 状态.战场 with
             {
-                单位 = [活动二, 活动一],
+                进行中 = true,
+                实例ID = Guid.Parse("51000000-0000-0000-0000-000000000001"),
+                单位 = [活动二低HP, 活动二高HP, 超范围活动二, 活动一],
+                原版地图占用表 = 原版战场占用表规则.建立空表(),
+                临时全局值 = [new 命名整数状态("天气类别", 0)],
                 动作阶段 = "剧本动作中",
             },
         };
+        var 低HP最大值 = 特殊效果.计算最大HP(活动二低HP, 人物[0]);
+        var 高HP最大值 = 特殊效果.计算最大HP(活动二高HP, 人物[1]);
+        Assert.Equal(低HP最大值, 高HP最大值);
+        Assert.True(低HP最大值 > 活动二低HP.HP);
+        Assert.True(活动二高HP.HP > 高HP最大值);
+        var 原随机 = 状态.随机数;
 
-        var 结果 = 第一阶段EEX解释器.应用战场恢复行动权(状态);
+        var 单步 = 解释器.执行当前已装入命令(状态);
 
+        Assert.Null(单步.错误);
+        Assert.Equal(0x51, 单步.命令.指令号);
+        var 结果 = 单步.状态;
         Assert.Equal("无", 结果.战场.动作阶段);
-        var 新活动二 = 结果.战场.单位.Single(项 => 项.记录号 == 0);
-        var 新活动一 = 结果.战场.单位.Single(项 => 项.记录号 == 1);
-        Assert.Equal(0x08, 新活动二.原版行动状态位);
-        Assert.False(新活动二.可以行动);
-        Assert.Equal(0x0E, 新活动一.原版行动状态位);
-        Assert.False(新活动一.可以行动);
+        var 新低HP = 结果.战场.单位.Single(项 => 项.记录号 == 0);
+        var 新高HP = 结果.战场.单位.Single(项 => 项.记录号 == 114);
+        Assert.Equal((0x08, 低HP最大值), (新低HP.原版行动状态位, 新低HP.HP));
+        Assert.Equal((0x08, 高HP最大值), (新高HP.原版行动状态位, 新高HP.HP));
+        Assert.Equal(0x1221, 新低HP.临时状态.Single(项 => 项.名称 == "异常状态位").值);
+        Assert.Equal(0x1221, 新高HP.临时状态.Single(项 => 项.名称 == "异常状态位").值);
+        Assert.Equal(7, 新低HP.临时状态.Single(项 => 项.名称 == "异常倒数:2").值);
+        Assert.Equal(超范围活动二, 结果.战场.单位.Single(项 => 项.记录号 == 115));
+        Assert.Equal(活动一, 结果.战场.单位.Single(项 => 项.记录号 == 1));
+        断言完整随机相等(原随机, 结果.随机数);
+
+        var 可保存结果 = 结果 with
+        {
+            战场 = 结果.战场 with
+            {
+                单位 = 结果.战场.单位.Where(项 => 项.记录号 <= 114).ToArray(),
+            },
+        };
+        var 可保存快照 = 模组包Json.序列化(可保存结果);
+        var 保存证据 = 写出EEX51状态并释放旧根(可保存快照, 模组);
+        断言旧EEX51状态根已回收(保存证据.旧根);
+        游戏状态 回读;
+        try
+        {
+            var 读取 = 新引擎存档读取器.尝试读取(保存证据.存档文件, 模组);
+            Assert.True(读取.成功, 读取.错误?.说明);
+            回读 = Assert.IsType<游戏状态>(读取.状态);
+        }
+        finally
+        {
+            安全删除EEX51存档目录(保存证据.存档目录);
+            Assert.False(Directory.Exists(保存证据.存档目录));
+        }
+        var 独立快照 = 模组包Json.反序列化<游戏状态>(保存证据.独立快照);
+        Assert.True(游戏状态比较器.比较(独立快照, 回读).完全一致);
+        断言完整随机相等(原随机, 回读.随机数);
+        foreach (var 回读单位 in 回读.战场.单位.Where(项 => 项.记录号 is 0 or 114))
+        {
+            var 回读人物 = 回读.队伍与人物.人物.Single(
+                项 => 项.静态人物号 == 回读单位.静态人物号);
+            Assert.Equal(
+                new 当前版本特殊效果规则(模组).计算最大HP(回读单位, 回读人物),
+                回读单位.HP);
+        }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 战场恢复行动权人物列表重排仍按静态人物号匹配()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var 基础 = 新游戏状态工厂.建立(模组, 固定本局ID, 固定时间);
+        var 目标人物 = 基础.队伍与人物.人物.Single(项 => 项.静态人物号 == 1) with
+        {
+            长期HP = 321,
+        };
+        var 重排人物 = 基础.队伍与人物.人物
+            .Select(项 => 项.静态人物号 == 1 ? 目标人物 : 项)
+            .Reverse()
+            .ToArray();
+        var 单位 = new 战场单位状态(
+            0, 1, 战场阵营.我军, new 坐标(0, 0), 0, true, 1, 10, false,
+            0, 1, -1, -1, -1, "0", null, null, 0, 目标人物.SP, 0,
+            [new 命名整数状态("异常状态位", 0x1E)],
+            原版活动类型: 2, 原版行动状态位: 0x06);
+        var 状态 = 基础 with
+        {
+            队伍与人物 = 基础.队伍与人物 with { 人物 = 重排人物 },
+            战场 = 基础.战场 with { 单位 = [单位], 动作阶段 = "剧本动作中" },
+        };
+        var 原随机 = 状态.随机数;
+
+        var 结果 = 解释器.应用战场恢复行动权(状态);
+
+        Assert.Equal(321, Assert.Single(结果.战场.单位).HP);
+        Assert.Equal(0x00, Assert.Single(结果.战场.单位).原版行动状态位);
+        Assert.Equal(0, Assert.Single(结果.战场.单位)
+            .临时状态.Single(项 => 项.名称 == "异常状态位").值);
+        断言完整随机相等(原随机, 结果.随机数);
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 战场恢复行动权人物映射缺失或重复必须正式停止并报告且输入和随机不变()
+    {
+        var 模组 = 打开真实模组包()!;
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        var (场景号, 段号, 命令) = 查找真实命令(
+            模组.取得剧本("S_00.EEX"),
+            项 => 项.指令号 == 0x51);
+        var 基础 = 解释器.装入剧本(
+            新游戏状态工厂.建立(模组, 固定本局ID, 固定时间),
+            new 剧本请求(剧本类别.S战场, 0),
+            "真实0x51唯一人物映射失败核对");
+        var 单位 = new 战场单位状态(
+            0, 0, 战场阵营.我军, new 坐标(0, 0), 0, true, 1, 10, false,
+            0, 1, -1, -1, -1, "0", null, null, 0, 基础.队伍与人物.人物[0].SP, 0,
+            [new 命名整数状态("异常状态位", 0x1E)],
+            原版活动类型: 2, 原版行动状态位: 0x06);
+        var 原随机 = 基础.随机数;
+
+        foreach (var 人物 in new[]
+        {
+            基础.队伍与人物.人物.Select(项 => 项.静态人物号 == 0 ? 项 with { 静态人物号 = 200 } : 项).ToArray(),
+            基础.队伍与人物.人物.Concat([基础.队伍与人物.人物[0]]).ToArray(),
+        })
+        {
+            var 状态 = 定位到命令(
+                基础 with { 队伍与人物 = 基础.队伍与人物 with { 人物 = 人物 } },
+                场景号,
+                段号,
+                命令) with
+            {
+                战场 = 基础.战场 with { 单位 = [单位], 动作阶段 = "剧本动作中" },
+            };
+            var 输入JSON = 模组包Json.序列化(状态);
+
+            var 单步 = 解释器.执行当前已装入命令(状态);
+
+            Assert.Contains("必须唯一匹配", 单步.错误, StringComparison.Ordinal);
+            Assert.Equal("数据错误", 单步.跟踪.结果);
+            Assert.Equal(输入JSON, 模组包Json.序列化(单步.状态));
+            断言完整随机相等(原随机, 单步.状态.随机数);
+
+            var 推进 = 解释器.推进(状态, 最大命令数: 1);
+            Assert.Equal(剧本推进结果类型.错误, 推进.类型);
+            Assert.False(推进.状态.错误与诊断.可以继续运行);
+            Assert.Equal("EEX解释器", 推进.状态.错误与诊断.最近错误系统);
+            Assert.Contains("必须唯一匹配", 推进.状态.错误与诊断.最近错误说明, StringComparison.Ordinal);
+            断言完整随机相等(原随机, 推进.状态.随机数);
+        }
     }
 
     [Theory]
@@ -4381,6 +4541,56 @@ public sealed class 第一阶段EEX解释器测试
 
     private static string 建立测试产物目录(string 前缀) =>
         Path.Combine(取得测试产物根(), $"{前缀}{Guid.NewGuid():N}");
+
+    private const string EEX51存档目录前缀 = "eex-51-full-side-effect-r1-";
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    private static (byte[] 独立快照, string 存档文件, string 存档目录, WeakReference<游戏状态> 旧根)
+        写出EEX51状态并释放旧根(
+            byte[] 独立快照,
+            只读模组包 模组)
+    {
+        var 状态 = 模组包Json.反序列化<游戏状态>(独立快照);
+        var 旧根 = new WeakReference<游戏状态>(状态);
+        var 目录 = 建立测试产物目录(EEX51存档目录前缀);
+        var 写出 = 新引擎存档写入器.保存(
+            状态,
+            模组,
+            目录,
+            null,
+            "EEX51完整副作用",
+            "",
+            固定时间,
+            Guid.Parse("51000000-0000-0000-0000-000000000051"));
+        return (独立快照, 写出.文件路径, 目录, 旧根);
+    }
+
+    private static void 断言旧EEX51状态根已回收(WeakReference<游戏状态> 旧根)
+    {
+        for (var 次数 = 0; 次数 < 5 && EEX51旧根仍存活(旧根); 次数 += 1)
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        }
+        Assert.False(EEX51旧根仍存活(旧根), "正式读取前必须已经回收EEX51旧游戏状态根对象。");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    private static bool EEX51旧根仍存活(WeakReference<游戏状态> 旧根) =>
+        旧根.TryGetTarget(out _);
+
+    private static void 安全删除EEX51存档目录(string 目录)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 产物根 = 取得测试产物根();
+        if (Directory.Exists(完整目录)
+            && string.Equals(Path.GetDirectoryName(完整目录), 产物根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(EEX51存档目录前缀, StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
+    }
 
     private static 游戏状态 写出销毁并读回R人物身份(
         游戏状态 状态,
