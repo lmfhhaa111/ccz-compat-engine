@@ -38,8 +38,9 @@ public sealed class 原版部署记录生成测试
         Assert.DoesNotContain(暂存态.战场.原版部署暂存表, 项 => 项.暂存槽号 > 114);
 
         var 实现化后 = 执行首个绘图并开始战场操作(解释器, 暂存态, 命令);
-        var 开局 = new 第一阶段战斗控制器(模组).建立战斗(实现化后);
-        var 敌军记录 = 开局.战场.单位
+        // S09这个截取点只有79名敌军，尚未建立我方单位。这里锁的是
+        // 0x43BB06把暂存表实现化为战场记录，不得提前交给要求双方完整的战斗控制器。
+        var 敌军记录 = 实现化后.战场.单位
             .Where(项 => 项.原版阵营分类 == 2)
             .OrderBy(项 => 项.记录号)
             .ToArray();
@@ -47,8 +48,7 @@ public sealed class 原版部署记录生成测试
         Assert.Equal(79, 敌军记录.Length);
         Assert.Equal(Enumerable.Range(35, 79), 敌军记录.Select(项 => 项.记录号));
         Assert.Equal(62, 敌军记录[0].静态人物号);
-        Assert.DoesNotContain(开局.战场.单位, 项 => 项.记录号 > 114);
-        游戏状态核对器.核对(开局, 模组);
+        Assert.DoesNotContain(实现化后.战场.单位, 项 => 项.记录号 > 114);
     }
 
     [Fact]
