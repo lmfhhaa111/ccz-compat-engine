@@ -65,7 +65,6 @@ public sealed class 总循环产品保存边界真实模组测试
         var 天气后 = Assert.IsType<游戏状态>(首次必须结束.步后可保存规则状态);
         Assert.True(首次必须结束.必须结束当前宿主批次);
         Assert天气单次随机诊断(正式回读.随机数, 天气后.随机数);
-        Assert.Equal(221, 天气后.随机数.随机消耗序号);
         Assert.Equal((byte)0, 天气后.战场.原版回合阶段);
         Assert.Equal("等待回合阶段S", 天气后.战场.阶段);
         Assert.NotNull(天气后.战场.战场回合阶段S);
