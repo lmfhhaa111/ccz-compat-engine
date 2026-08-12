@@ -2352,10 +2352,10 @@ public sealed partial class 第一阶段EEX解释器
 
         var 人物名 = 文字[..分隔];
         var 招式名 = 文字[(分隔 + 4)..];
-        var 人物号 = 状态.队伍与人物.人物
+        var 人物位置 = 状态.队伍与人物.人物
             .Select((人物, 位置) => (人物, 位置))
             .FirstOrDefault(项 => string.Equals(项.人物.姓名, 人物名, StringComparison.Ordinal)).位置;
-        if (人物号 < 0 || !string.Equals(状态.队伍与人物.人物[人物号].姓名, 人物名, StringComparison.Ordinal))
+        if (人物位置 < 0 || !string.Equals(状态.队伍与人物.人物[人物位置].姓名, 人物名, StringComparison.Ordinal))
         {
             throw new InvalidOperationException($"找不到学习招式的人物“{人物名}”。");
         }
@@ -2363,17 +2363,35 @@ public sealed partial class 第一阶段EEX解释器
         var 招式 = 模组.DATA.招式.SingleOrDefault(项 => string.Equals(项.名称, 招式名, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"找不到招式“{招式名}”。");
         var 人物 = 状态.队伍与人物.人物.ToArray();
-        if (人物[人物号].已学招式.All(项 => 项.招式号 != 招式.招式号))
+        var 静态人物号 = 人物[人物位置].静态人物号;
+        if (人物[人物位置].已学招式.All(项 => 项.招式号 != 招式.招式号))
         {
-            人物[人物号] = 人物[人物号] with
+            人物[人物位置] = 人物[人物位置] with
             {
-                已学招式 = 人物[人物号].已学招式
+                已学招式 = 人物[人物位置].已学招式
                     .Append(new 已学招式状态(招式.招式号, $"EEX:{命令.剧本文件}@0x{命令.文件内偏移:X}"))
                     .ToArray(),
             };
         }
 
-        return 继续(状态 with { 队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 } }, $"{人物名}已经学会{招式名}");
+        var 战场单位 = 状态.战场.单位
+            .Select(单位 => 单位.静态人物号 == 静态人物号 && 单位.原版活动类型 != 0
+                ? 单位 with
+                {
+                    剧情已学招式号 = (单位.剧情已学招式号 ?? [])
+                        .Append(招式.招式号)
+                        .Distinct()
+                        .ToArray(),
+                }
+                : 单位)
+            .ToArray();
+        return 继续(
+            状态 with
+            {
+                队伍与人物 = 状态.队伍与人物 with { 人物 = 人物 },
+                战场 = 状态.战场 with { 单位 = 战场单位 },
+            },
+            $"{人物名}已经学会{招式名}");
     }
 
     private int 读取人物属性(游戏状态 状态, int 人物号, int 属性)
