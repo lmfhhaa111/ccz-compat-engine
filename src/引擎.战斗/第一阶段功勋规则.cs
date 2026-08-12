@@ -215,11 +215,60 @@ public sealed class 第一阶段功勋规则
         {
             throw new InvalidDataException($"人物{人物.静态人物号}缺少0x508000五维剧情修正WORD。");
         }
+        var 基本值 = 读取基本能力BYTE(人物, 能力位置);
+        var 修正 = unchecked((ushort)人物.五维剧情修正WORD[能力位置]);
+        var 原版WORD = unchecked((ushort)(
+            基本值
+            + 计算累计成长(人物, 能力位置)
+            + 修正));
+        return (ushort)Math.Min(9999, (int)原版WORD);
+    }
+
+    private int 计算累计成长(人物运行状态 人物, int 能力位置)
+    {
         var 职业号 = unchecked((byte)人物.职业号);
-        if (职业号 >= 模组.DATA.职业详细.Count)
+        var 等级 = unchecked((byte)人物.等级);
+        if (unchecked((sbyte)职业号) > 0 || 职业号 % 3 == 0)
         {
-            throw new InvalidDataException($"人物{人物.静态人物号}的职业号{职业号}越界。");
+            return 等级 * 计算每级成长(人物, 职业号, 能力位置);
         }
+
+        if (职业号 % 3 == 1)
+        {
+            var 前段等级 = Math.Min((int)等级, 60);
+            var 当前段等级 = Math.Max(0, 等级 - 60);
+            return 前段等级 * 计算每级成长(
+                    人物,
+                    unchecked((byte)(职业号 - 1)),
+                    能力位置)
+                + 当前段等级 * 计算每级成长(人物, 职业号, 能力位置);
+        }
+
+        if (等级 < 60)
+        {
+            return 等级 * 计算每级成长(人物, 职业号, 能力位置);
+        }
+        if (等级 < 120)
+        {
+            return 60 * 计算每级成长(
+                    人物,
+                    unchecked((byte)(职业号 - 1)),
+                    能力位置)
+                + (等级 - 60) * 计算每级成长(人物, 职业号, 能力位置);
+        }
+        return 60 * 计算每级成长(
+                人物,
+                unchecked((byte)(职业号 - 1)),
+                能力位置)
+            + 60 * 计算每级成长(
+                人物,
+                unchecked((byte)(职业号 - 2)),
+                能力位置)
+            + (等级 - 120) * 计算每级成长(人物, 职业号, 能力位置);
+    }
+
+    private int 计算每级成长(人物运行状态 人物, int 职业号, int 能力位置)
+    {
         var 基本值 = 读取基本能力BYTE(人物, 能力位置);
         // 0x4072F2以有符号BYTE选资质档；正常兑换值不超过55，但仍保留
         // 原版宽度，避免异常存档被按无符号最高档解释。
@@ -232,14 +281,9 @@ public sealed class 第一阶段功勋规则
             < 50 => 4,
             _ => 5,
         };
-        var 职业成长档 = 模组.DATA.职业详细[职业号].五项能力成长等级[能力位置];
-        var 每级成长 = unchecked((byte)(职业成长档 + 资质档)) >> 1;
-        var 修正 = unchecked((ushort)人物.五维剧情修正WORD[能力位置]);
-        var 原版WORD = unchecked((ushort)(
-            基本值
-            + unchecked((byte)人物.等级) * 每级成长
-            + 修正));
-        return (ushort)Math.Min(9999, (int)原版WORD);
+        var 职业 = 原版重复职业进阶与装备复核规则.读取运行时职业(模组, 职业号);
+        var 职业成长档 = 职业.五项能力成长等级[能力位置];
+        return unchecked((byte)(职业成长档 + 资质档)) >> 1;
     }
 
     private static byte 读取基本能力BYTE(人物运行状态 人物, int 能力位置) =>

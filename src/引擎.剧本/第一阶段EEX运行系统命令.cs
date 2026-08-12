@@ -1394,17 +1394,13 @@ public sealed partial class 第一阶段EEX解释器
             4 => 人物.士气,
             _ => throw new ArgumentOutOfRangeException(nameof(位置)),
         };
-        var 资质档 = unchecked((sbyte)(byte)基础值) switch
-        {
-            < 35 => 1,
-            < 40 => 2,
-            < 45 => 3,
-            < 50 => 4,
-            _ => 5,
-        };
-        var 职业成长档 = 模组.DATA.职业详细[人物.职业号].五项能力成长等级[位置];
-        var 每级成长 = unchecked((byte)(职业成长档 + 资质档)) >> 1;
-        return 基础值 + unchecked((byte)人物.等级) * 每级成长;
+        return 基础值 + 原版重复职业进阶与装备复核规则.计算重建累计成长(
+            模组,
+            [人物.武力, 人物.统帅, 人物.智力, 人物.敏捷, 人物.士气],
+            人物.职业号,
+            人物.等级,
+            位置,
+            基础BYTE按有符号解释: true);
     }
 
     private 单步结果 提升人物等级(游戏状态 状态, EEX命令 命令)

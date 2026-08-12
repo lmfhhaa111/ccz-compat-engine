@@ -1,7 +1,11 @@
+using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.数据.当前版本;
+using 引擎.数据.模组包;
 using 引擎.战斗;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace 引擎.基础测试;
 
@@ -205,6 +209,128 @@ public sealed class 第一阶段功勋规则测试
                 模式一.单位[0].临时状态.Single(
                     项 => 项.名称 == $"{人物长期能力计算器.状态名称前缀}{兑换.能力位置}").值);
         }
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 职业二五五经正式四二AB三二规则入口兑换且输入保持不可变()
+    {
+        var 模组 = 打开真实模组包();
+        var (规则, 人物, 单位) = 建立功勋扫描夹具(
+            模组,
+            [39, 55, 55, 55, 55],
+            [100, 0, 0, 0, 0],
+            职业号: 255,
+            等级: 121);
+        var 输入人物 = JsonSerializer.SerializeToUtf8Bytes(人物);
+        var 输入单位 = JsonSerializer.SerializeToUtf8Bytes(单位);
+        原版功勋阈值扫描结果 结果;
+
+        try
+        {
+            结果 = 规则.结算战斗功勋阈值(人物, 单位, 0, 0, 1);
+        }
+        catch (InvalidDataException 异常)
+        {
+            Assert.Equal(输入人物, JsonSerializer.SerializeToUtf8Bytes(人物));
+            Assert.Equal(输入单位, JsonSerializer.SerializeToUtf8Bytes(单位));
+            throw new Xunit.Sdk.XunitException(
+                $"旧实现仍以80条DATA职业表重算职业255：{异常.Message}");
+        }
+
+        var 兑换 = Assert.Single(结果.兑换项);
+        Assert.Equal((0, 39, 40, 100, 0),
+            (兑换.能力位置, 兑换.原能力, 兑换.新能力, 兑换.原功勋, 兑换.新功勋));
+        Assert.Equal(40, 结果.人物[0].武力);
+        Assert.Equal(0, 结果.人物[0].五维功勋[0]);
+        Assert.Equal(
+            人物长期能力计算器.读取人物长期值(结果.人物[0], 0),
+            结果.单位[0].临时状态.Single(
+                项 => 项.名称 == $"{人物长期能力计算器.状态名称前缀}0").值);
+        Assert.Equal(输入人物, JsonSerializer.SerializeToUtf8Bytes(人物));
+        Assert.Equal(输入单位, JsonSerializer.SerializeToUtf8Bytes(单位));
+    }
+
+    [Theory]
+    [InlineData(148, 59, 396)]
+    [InlineData(148, 60, 402)]
+    [InlineData(148, 61, 403)]
+    [InlineData(148, 119, 461)]
+    [InlineData(148, 120, 462)]
+    [InlineData(148, 121, 463)]
+    [InlineData(149, 59, 101)]
+    [InlineData(149, 60, 102)]
+    [InlineData(149, 61, 103)]
+    [InlineData(149, 119, 161)]
+    [InlineData(149, 120, 462)]
+    [InlineData(149, 121, 463)]
+    [InlineData(80, 121, 768)]
+    [InlineData(127, 121, 768)]
+    [InlineData(128, 121, 529)]
+    [InlineData(255, 121, 163)]
+    [Trait("类别", "真实模组")]
+    public void 高职业按冻结运行窗口常量覆盖有符号分界与五十九六十一百一十九一二一边界(
+        int 职业号,
+        int 等级,
+        int 期望长期)
+    {
+        var 模组 = 打开真实模组包();
+        Assert.Equal(
+            "c5e7642f2f277f043d0dee40d10367843a71b817424869f3509c690feef2da1f",
+            模组.职业兼容窗口.窗口SHA256);
+        var (规则, 人物, 单位) = 建立功勋扫描夹具(
+            模组,
+            [39, 55, 55, 55, 55],
+            [100, 0, 0, 0, 0],
+            职业号: 职业号,
+            等级: 等级);
+
+        var 结果 = 规则.结算战斗功勋阈值(人物, 单位, 0, 0x100, 0x101);
+
+        var 兑换 = Assert.Single(结果.兑换项);
+        Assert.Equal(期望长期, 兑换.新长期能力);
+        Assert.Equal(期望长期, 人物长期能力计算器.读取人物长期值(结果.人物[0], 0));
+        Assert.Equal(
+            期望长期,
+            结果.单位[0].临时状态.Single(
+                项 => 项.名称 == $"{人物长期能力计算器.状态名称前缀}0").值);
+        Assert.Equal((40, 0), (结果.人物[0].武力, 结果.人物[0].五维功勋[0]));
+    }
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 高职业功勋结果正式保存销毁读回且规则入口无随机依赖()
+    {
+        var 模组 = 打开真实模组包();
+        var (快照, 旧对象, 存档文件, 临时目录) = 写出高职业功勋快照(模组);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        游戏状态 回读;
+        try
+        {
+            var 读取 = 新引擎存档读取器.尝试读取(存档文件, 模组);
+            Assert.True(读取.成功, 读取.错误?.说明);
+            回读 = Assert.IsType<游戏状态>(读取.状态);
+        }
+        finally
+        {
+            if (Directory.Exists(临时目录))
+            {
+                Directory.Delete(临时目录, recursive: true);
+            }
+        }
+
+        if (旧对象.TryGetTarget(out var 仍存活旧对象))
+        {
+            Assert.NotSame(仍存活旧对象, 回读);
+        }
+        Assert.False(
+            旧对象.TryGetTarget(out var 弱引用对象)
+                && ReferenceEquals(弱引用对象, 回读));
+        var 期望 = 模组包Json.反序列化<游戏状态>(快照);
+        Assert.True(游戏状态比较器.比较(期望, 回读).完全一致);
     }
 
     [Fact]
@@ -834,7 +960,9 @@ public sealed class 第一阶段功勋规则测试
             只读模组包 模组,
             IReadOnlyList<int> 基本五维,
             IReadOnlyList<int> 五维功勋,
-            int HP = 100)
+            int HP = 100,
+            int? 职业号 = null,
+            int? 等级 = null)
     {
         var 状态 = 新游戏状态工厂.建立(
             模组,
@@ -849,6 +977,8 @@ public sealed class 第一阶段功勋规则测试
             敏捷 = 基本五维[3],
             士气 = 基本五维[4],
             五维功勋 = 五维功勋.ToArray(),
+            职业号 = 职业号 ?? 状态.队伍与人物.人物[0].职业号,
+            等级 = 等级 ?? 状态.队伍与人物.人物[0].等级,
         };
         var 单位 = 建立功勋战场单位(
             人物,
@@ -862,4 +992,79 @@ public sealed class 第一阶段功勋规则测试
 
     private static int[] 读取五维(人物运行状态 人物) =>
         [人物.武力, 人物.统帅, 人物.智力, 人物.敏捷, 人物.士气];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (byte[] 快照, WeakReference<游戏状态> 旧对象, string 存档文件, string 临时目录)
+        写出高职业功勋快照(只读模组包 模组)
+    {
+        var (规则, 人物, 单位) = 建立功勋扫描夹具(
+            模组,
+            [39, 55, 55, 55, 55],
+            [100, 0, 0, 0, 0],
+            职业号: 255,
+            等级: 121);
+        var 结果 = 规则.结算战斗功勋阈值(人物, 单位, 0, 0, 1);
+        var 状态 = 新游戏状态工厂.建立(
+            模组,
+            Guid.Parse("84555555-5555-5555-5555-555555555555"),
+            DateTimeOffset.UnixEpoch);
+        var 全人物 = 状态.队伍与人物.人物.ToArray();
+        var 人物位置 = Array.FindIndex(全人物, 项 => 项.静态人物号 == 结果.人物[0].静态人物号);
+        if (人物位置 < 0)
+        {
+            throw new InvalidDataException("高职业功勋结果人物不在正式人物表中。");
+        }
+        全人物[人物位置] = 结果.人物[0];
+        状态 = 状态 with
+        {
+            队伍与人物 = 状态.队伍与人物 with { 人物 = 全人物 },
+            战场 = 状态.战场 with
+            {
+                进行中 = true,
+                实例ID = Guid.Parse("42ab3201-0000-0000-0000-000000000001"),
+                单位 = 结果.单位,
+                原版地图占用表 = 原版战场占用表规则.建立空表(),
+                临时全局值 = 状态.战场.临时全局值
+                    .Where(项 => 项.名称 != "天气类别")
+                    .Append(new 命名整数状态("天气类别", 0))
+                    .ToArray(),
+            },
+            随机数 = new 随机数状态(
+                0x42AB3201,
+                Enumerable.Range(0, 200).Select(位置 => (位置 * 13 + 7) % 101).ToArray(),
+                17,
+                29,
+                战场阵营.敌军,
+                4213201,
+                "高职业功勋规则入口无随机依赖",
+                4,
+                new 坐标(8, 9),
+                7),
+        };
+        var 天气 = 状态.战场.临时全局值.Where(项 => 项.名称 == "天气类别").ToArray();
+        if (天气.Length != 1 || 天气[0].值 != 0 || 状态.战场.原版地图占用表.Count != 1600)
+        {
+            throw new InvalidDataException("高职业功勋保存夹具缺少唯一合法天气或正式占用表。");
+        }
+        var 快照 = 模组包Json.序列化(状态);
+        var 旧对象 = new WeakReference<游戏状态>(状态);
+        var 产物根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        if (string.IsNullOrWhiteSpace(产物根) || !Path.IsPathFullyQualified(产物根))
+        {
+            throw new InvalidOperationException("未设置绝对路径E5_TEST_ARTIFACT_DIR，功勋保存测试禁止写系统Temp。");
+        }
+        var 临时目录 = Path.Combine(
+            Path.GetFullPath(产物根),
+            $"career-high-merit-rebase-r1-{Guid.NewGuid():N}");
+        var 写出 = 新引擎存档写入器.保存(
+            状态,
+            模组,
+            临时目录,
+            null,
+            "高职业功勋阈值兑换",
+            "",
+            new DateTimeOffset(2026, 8, 11, 20, 0, 0, TimeSpan.Zero),
+            Guid.Parse("42ab3201-0000-0000-0000-000000000002"));
+        return (快照, 旧对象, 写出.文件路径, 临时目录);
+    }
 }
