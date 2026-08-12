@@ -417,14 +417,14 @@ public sealed class 第一阶段普通物理规则
         {
             var 人物长期值 = 运行人物?.专属剧情状态.FirstOrDefault(
                 项 => 项.名称 == $"人物属性:{目标位置}")?.值;
-            if (人物长期值 > 0)
+            if (人物长期值 is not null)
             {
                 return 人物长期值.Value;
             }
 
             var 单位长期值 = 单位.临时状态.FirstOrDefault(
                 项 => 项.名称 == $"{人物长期能力计算器.状态名称前缀}{目标位置}")?.值;
-            if (单位长期值 > 0)
+            if (单位长期值 is not null)
             {
                 return 单位长期值.Value;
             }
