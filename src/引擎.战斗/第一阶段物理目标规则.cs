@@ -22,15 +22,32 @@ public sealed class 第一阶段物理目标规则
     /// 对应原程序0x407826在普通AI评分期间的有效分支。
     /// 人物绝技24至27的上下文只在正式执行时建立，不能提前混入AI评分。
     /// </summary>
-    public int 取得AI评分穿透模板(战场单位状态 单位)
+    public int 取得AI评分穿透模板(战场单位状态 单位, int 规则模式4087)
     {
         var 含沙射影 = 特殊效果.取得装备效果值(单位, 0x33);
-        if (含沙射影 != 0)
+        return 取得穿透模板(
+            规则模式4087,
+            人物绝技模板: 0,
+            装备模板: 含沙射影,
+            职业模板: 取得职业穿透模板(单位.职业号));
+    }
+
+    internal static int 取得穿透模板(
+        int 规则模式4087,
+        int 人物绝技模板,
+        int 装备模板,
+        int 职业模板)
+    {
+        if (unchecked((byte)规则模式4087) != 0)
         {
-            return 含沙射影;
+            return 0;
         }
 
-        return 取得职业穿透模板(单位.职业号);
+        return 人物绝技模板 != 0
+            ? 人物绝技模板
+            : 装备模板 != 0
+                ? 装备模板
+                : 职业模板;
     }
 
     /// <summary>
@@ -48,7 +65,7 @@ public sealed class 第一阶段物理目标规则
     /// 只生成0x4389C9会交给0x438C05评分的附加目标，不包含主目标。
     /// 模板1和4的顺序分别来自0x42398A的四邻域表和0x435E37的方向分支。
     /// </summary>
-    public static IReadOnlyList<战场单位状态> 按AI原版顺序枚举穿透副目标(
+    public static IReadOnlyList<战场单位状态> 按原版顺序枚举穿透副目标(
         战场单位状态 攻击者,
         战场单位状态 主目标,
         int 模板号,
@@ -99,6 +116,13 @@ public sealed class 第一阶段物理目标规则
 
         return 结果;
     }
+
+    public static IReadOnlyList<战场单位状态> 按AI原版顺序枚举穿透副目标(
+        战场单位状态 攻击者,
+        战场单位状态 主目标,
+        int 模板号,
+        IEnumerable<战场单位状态> 候选) =>
+        按原版顺序枚举穿透副目标(攻击者, 主目标, 模板号, 候选);
 
     internal static uint 追加穿透评分(
         uint 主分,

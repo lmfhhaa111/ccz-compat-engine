@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using 引擎.核心.模组;
+using 引擎.核心.存档;
 using 引擎.核心.状态;
 using 引擎.数据.当前版本;
 using 引擎.数据.模组包;
@@ -31,6 +33,7 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
         27,
     };
 
+    // 原版0x4060C3第二轮尾ctx+0x608=1，并保留本次交锋的主目标上下文。
     private static 玩家绝技账本期望 取得期望(int 绝技号) => 绝技号 switch
     {
         24 => new(
@@ -43,7 +46,7 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
             100,
             20,
             new(551188310, Enumerable.Repeat(1, 200).ToArray(), 14, 0, 战场阵营.我军, 10,
-                "人物绝技24第2轮后连续判定", 0, null, 0)),
+                "人物绝技24第2轮后连续判定", 1, new 坐标(11, 10), 0)),
         25 => new(
             2,
             [35, 36],
@@ -54,7 +57,7 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
             100,
             14,
             new(3256818826, Enumerable.Repeat(1, 200).ToArray(), 5, 0, 战场阵营.我军, 6,
-                "人物绝技25第2轮后连续判定", 0, null, 0)),
+                "人物绝技25第2轮后连续判定", 1, new 坐标(11, 10), 0)),
         26 => new(
             2,
             [35, 36],
@@ -65,7 +68,7 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
             100,
             14,
             new(3256818826, Enumerable.Repeat(1, 200).ToArray(), 6, 0, 战场阵营.我军, 6,
-                "人物绝技26第2轮后连续判定", 0, null, 0)),
+                "人物绝技26第2轮后连续判定", 1, new 坐标(11, 10), 0)),
         27 => new(
             2,
             [35, 36, 37],
@@ -76,7 +79,7 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
             100,
             20,
             new(1157490780, Enumerable.Repeat(1, 200).ToArray(), 8, 0, 战场阵营.我军, 20,
-                "人物绝技27第2轮后连续判定", 0, null, 0)),
+                "人物绝技27第2轮后连续判定", 1, new 坐标(11, 10), 0)),
         _ => throw new ArgumentOutOfRangeException(nameof(绝技号)),
     };
 
@@ -144,10 +147,27 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
         Assert.Equal(200, 结果.随机数.当前回合概率表.Length);
     }
 
-    [Theory]
-    [MemberData(nameof(当前模组玩家自然绝技))]
+    [Fact]
     [Trait("类别", "真实模组")]
-    public void 玩家动作尾正式写出销毁读回后与直线继续全等(int 绝技号)
+    public void 保存恢复绝技二十四() =>
+        断言玩家动作尾正式写出销毁读回后与直线继续全等(24);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 保存恢复绝技二十五() =>
+        断言玩家动作尾正式写出销毁读回后与直线继续全等(25);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 保存恢复绝技二十六() =>
+        断言玩家动作尾正式写出销毁读回后与直线继续全等(26);
+
+    [Fact]
+    [Trait("类别", "真实模组")]
+    public void 保存恢复绝技二十七() =>
+        断言玩家动作尾正式写出销毁读回后与直线继续全等(27);
+
+    private static void 断言玩家动作尾正式写出销毁读回后与直线继续全等(int 绝技号)
     {
         var 模组 = 打开真实模组包();
         var 分配 = 模组
@@ -158,9 +178,9 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
             .First();
         var (冻结前态, _, _) = 建立玩家入口(模组, 分配.人物号);
         var 直线前态 = 正式深复制(冻结前态);
-        var 保存前态 = 正式深复制(冻结前态);
         var 重复前态 = 正式深复制(冻结前态);
-        断言状态引用隔离(冻结前态, 直线前态, 保存前态, 重复前态);
+        断言状态引用隔离(冻结前态, 直线前态, 重复前态);
+        var 期望 = 取得期望(绝技号);
 
         var 直线生产 = 执行玩家(
             模组,
@@ -168,31 +188,38 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
             直线前态.战场.单位.Single(项 => 项.记录号 == 0),
             直线前态.战场.单位.Single(项 => 项.记录号 == 35),
             绝技号);
-        var 保存生产 = 执行玩家(
-            模组,
-            保存前态,
-            保存前态.战场.单位.Single(项 => 项.记录号 == 0),
-            保存前态.战场.单位.Single(项 => 项.记录号 == 35),
-            绝技号);
         var 重复生产 = 执行玩家(
             模组,
             重复前态,
             重复前态.战场.单位.Single(项 => 项.记录号 == 0),
             重复前态.战场.单位.Single(项 => 项.记录号 == 35),
             绝技号);
-        var 期望 = 取得期望(绝技号);
         断言动作尾账本(直线前态, 直线生产, 期望, 绝技号);
-        断言动作尾账本(保存前态, 保存生产, 期望, 绝技号);
         断言动作尾账本(重复前态, 重复生产, 期望, 绝技号);
-        断言状态引用隔离(直线生产.状态, 保存生产.状态, 重复生产.状态);
+        断言状态引用隔离(直线生产.状态, 重复生产.状态);
         Assert.True(游戏状态比较器.比较(直线生产.状态, 重复生产.状态).完全一致);
 
-        var 恢复动作尾 = 存档回归工具.写出销毁并读回(
-            保存生产.状态,
-            模组,
-            $"人物绝技{绝技号}玩家动作尾");
-        Assert.True(游戏状态比较器.比较(保存生产.状态, 恢复动作尾).完全一致);
-        断言状态引用隔离(保存生产.状态, 恢复动作尾);
+        var 保存证据 = 写出玩家绝技动作尾存档(模组, 冻结前态, 期望, 绝技号);
+        断言旧根已回收(保存证据.旧根);
+
+        游戏状态 恢复动作尾;
+        try
+        {
+            var 读取 = 新引擎存档读取器.尝试读取(保存证据.存档文件, 模组);
+            Assert.True(读取.成功, 读取.错误?.说明);
+            恢复动作尾 = Assert.IsType<游戏状态>(读取.状态);
+        }
+        finally
+        {
+            var 临时目录 = Path.GetDirectoryName(保存证据.存档文件);
+            if (!string.IsNullOrWhiteSpace(临时目录) && Directory.Exists(临时目录))
+            {
+                Directory.Delete(临时目录, recursive: true);
+            }
+        }
+        var 保存动作尾快照 = 模组包Json.反序列化<游戏状态>(保存证据.独立快照);
+        Assert.True(游戏状态比较器.比较(保存动作尾快照, 恢复动作尾).完全一致);
+        断言状态引用隔离(保存动作尾快照, 恢复动作尾);
 
         // 三轨各自新建解释器和正式派发器；恢复轨不复用其他轨服务或状态引用。
         var 直线 = new S战场事件派发器(new 第一阶段EEX解释器(模组))
@@ -231,6 +258,54 @@ public sealed class 原版人物绝技二十四至二十七正式账本与保存
         Assert.Equal(0, 直线单位.SP);
         Assert.Equal(0, 恢复单位.SP);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    private static (byte[] 独立快照, string 存档文件, WeakReference<游戏状态> 旧根)
+        写出玩家绝技动作尾存档(
+            只读模组包 模组,
+            游戏状态 冻结前态,
+            玩家绝技账本期望 期望,
+            int 绝技号)
+    {
+        var 保存前态 = 正式深复制(冻结前态);
+        var 保存生产 = 执行玩家(
+            模组,
+            保存前态,
+            保存前态.战场.单位.Single(项 => 项.记录号 == 0),
+            保存前态.战场.单位.Single(项 => 项.记录号 == 35),
+            绝技号);
+        断言动作尾账本(保存前态, 保存生产, 期望, 绝技号);
+        var 独立快照 = 模组包Json.序列化(保存生产.状态);
+        var 旧根 = new WeakReference<游戏状态>(保存生产.状态);
+        var 临时目录 = Path.Combine(
+            Path.GetTempPath(),
+            $"phy-ult24-27-ledger-save-r1-{绝技号}-{Guid.NewGuid():N}");
+        var 写出 = 新引擎存档写入器.保存(
+            保存生产.状态,
+            模组,
+            临时目录,
+            null,
+            $"人物绝技{绝技号}玩家动作尾",
+            "",
+            new DateTimeOffset(2026, 8, 12, 12, 0, 0, TimeSpan.Zero),
+            Guid.NewGuid());
+        return (独立快照, 写出.文件路径, 旧根);
+    }
+
+    private static void 断言旧根已回收(WeakReference<游戏状态> 旧根)
+    {
+        for (var 次数 = 0; 次数 < 5 && 弱引用仍存活(旧根); 次数 += 1)
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        }
+        Assert.False(弱引用仍存活(旧根), "正式读取前必须已经销毁且回收旧游戏状态根对象。");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+    private static bool 弱引用仍存活(WeakReference<游戏状态> 旧根) =>
+        旧根.TryGetTarget(out _);
 
     private static void 断言动作尾账本(
         游戏状态 前态,
