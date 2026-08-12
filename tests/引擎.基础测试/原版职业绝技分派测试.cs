@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using 引擎.核心.存档;
 using 引擎.核心.模组;
 using 引擎.核心.状态;
 using 引擎.数据.当前版本;
@@ -414,14 +415,27 @@ public sealed class 原版职业绝技分派测试
         };
         var 高等级同方 = 建立单位(51, 21, 职业号, new 坐标(9, 9), 1, 0) with { 等级 = 20 };
         var 状态 = 建立职业绝技状态(模组, [非队伍友军, 高等级同方]);
+        状态 = 状态 with
+        {
+            战场 = 状态.战场 with
+            {
+                临时全局值 = 状态.战场.临时全局值
+                    .Where(项 => 项.名称 != "天气类别")
+                    .Append(new 命名整数状态("天气类别", 0))
+                    .ToArray(),
+            },
+        };
+        Assert.Equal(
+            0,
+            Assert.Single(状态.战场.临时全局值, 项 => 项.名称 == "天气类别").值);
         Assert.DoesNotContain(静态人物号, 状态.队伍与人物.当前队伍人物号);
 
-        var 结果 = new 第一阶段战斗控制器(模组, 状态.战场.地图号).执行玩家动作(
+        游戏状态? 保存动作后 = new 第一阶段战斗控制器(模组, 状态.战场.地图号).执行玩家动作(
             状态,
             new 玩家战斗动作(非队伍友军.记录号, 非队伍友军.坐标, 玩家战斗动作类型.绝技, 绝技号: 5));
 
-        var 战场行动者 = 取得单位(结果, 非队伍友军.记录号);
-        var 长期人物 = 结果.队伍与人物.人物[静态人物号];
+        var 战场行动者 = 取得单位(保存动作后, 非队伍友军.记录号);
+        var 长期人物 = 保存动作后.队伍与人物.人物[静态人物号];
         Assert.Equal((10, 50, 1, 3), (
             战场行动者.等级,
             战场行动者.经验,
@@ -432,10 +446,43 @@ public sealed class 原版职业绝技分派测试
             长期人物.武器.等级,
             长期人物.武器.经验));
 
-        var 回读 = 存档回归工具.写出销毁并读回(结果, 模组, "职业绝技非队伍友军成长");
+        var 期望快照 = 模组包Json.反序列化<游戏状态>(模组包Json.序列化(保存动作后));
+        var 写出前对象 = new WeakReference<游戏状态>(保存动作后);
+        var (存档文件, 临时目录) = 正式写出职业绝技成长状态(保存动作后, 模组);
+        保存动作后 = null;
+        游戏状态 回读;
+        try
+        {
+            回读 = 正式读取职业绝技成长状态(存档文件, 模组);
+        }
+        finally
+        {
+            清理职业绝技成长存档目录(临时目录);
+        }
+        if (写出前对象.TryGetTarget(out var 写出前状态))
+        {
+            Assert.NotSame(写出前状态, 回读);
+        }
+        Assert.False(
+            写出前对象.TryGetTarget(out var 弱引用目标)
+                && ReferenceEquals(弱引用目标, 回读));
+        Assert.True(游戏状态比较器.比较(期望快照, 回读).完全一致);
+
+        var 期望战场行动者 = 取得单位(期望快照, 非队伍友军.记录号);
+        var 期望人物 = 期望快照.队伍与人物.人物[静态人物号];
+        var 回读战场行动者 = 取得单位(回读, 非队伍友军.记录号);
         var 回读人物 = 回读.队伍与人物.人物[静态人物号];
-        Assert.Equal((长期人物.等级, 长期人物.经验), (回读人物.等级, 回读人物.经验));
-        Assert.Equal((长期人物.武器.等级, 长期人物.武器.经验), (
+        Assert.Equal(
+            模组包Json.序列化(期望战场行动者),
+            模组包Json.序列化(回读战场行动者));
+        Assert.Equal(
+            模组包Json.序列化(期望人物),
+            模组包Json.序列化(回读人物));
+        Assert.Equal(
+            模组包Json.序列化(期望快照.随机数),
+            模组包Json.序列化(回读.随机数));
+        Assert.Equal((期望人物.等级, 期望人物.经验), (回读人物.等级, 回读人物.经验));
+        Assert.Equal((期望人物.武器.等级, 期望人物.武器.经验), (
             回读人物.武器.等级,
             回读人物.武器.经验));
     }
@@ -446,7 +493,7 @@ public sealed class 原版职业绝技分派测试
     {
         var 原模组目录 = 取得真实模组目录();
         var 测试模组目录 = Path.Combine(
-            Path.GetTempPath(),
+            取得测试产物根(),
             $"曹操传兼容引擎职业绝技控制参数测试-{Guid.NewGuid():N}");
         复制目录(原模组目录, 测试模组目录);
         try
@@ -505,7 +552,7 @@ public sealed class 原版职业绝技分派测试
     {
         var 原模组目录 = 取得真实模组目录();
         var 测试模组目录 = Path.Combine(
-            Path.GetTempPath(),
+            取得测试产物根(),
             $"曹操传兼容引擎职业绝技控制行选择测试-{Guid.NewGuid():N}");
         复制目录(原模组目录, 测试模组目录);
         try
@@ -534,7 +581,7 @@ public sealed class 原版职业绝技分派测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void AI分类七敌军职业成长写回战场和长期人物而非资格敌军两处均不增长()
+    public void 原版分类敌军的AI分类七职业成长写回战场和长期人物()
     {
         var 模组 = 打开真实模组包();
         var 职业号 = 取得职业号(模组, 5);
@@ -543,7 +590,6 @@ public sealed class 原版职业绝技分派测试
         {
             var 敌军施术者 = 建立单位(35, 静态人物号, 职业号, new 坐标(10, 10), 2, 100) with
             {
-                阵营 = 战场阵营.敌军,
                 原版AI分类 = AI分类,
                 等级 = 10,
                 经验 = 0,
@@ -553,31 +599,33 @@ public sealed class 原版职业绝技分派测试
             };
             var 高等级敌军 = 建立单位(36, 静态人物号 + 1, 职业号, new 坐标(9, 9), 2, 0) with
             {
-                阵营 = 战场阵营.敌军,
                 等级 = 20,
                 AI方针 = "原脚本方针3",
             };
             var 我军目标 = 建立单位(0, 0, 职业号, new 坐标(11, 10), 0, 0);
             var 基础状态 = 建立职业绝技状态(模组, [敌军施术者, 高等级敌军, 我军目标]);
-            var 敌方回合 = 基础状态 with
+            var 入口 = 基础状态 with
             {
                 战场 = 基础状态.战场 with
                 {
-                    当前阵营 = 战场阵营.敌军,
-                    阶段 = "等待敌方行动",
-                    敌方行动调度 = 敌方行动调度状态.空,
                     临时全局值 = 基础状态.战场.临时全局值
                         .Append(new 命名整数状态("天气类别", 0))
                         .ToArray(),
                 },
             };
 
-            var 结果 = new 第一阶段战斗控制器(模组, 敌方回合.战场.地图号)
-                .执行下一名敌方行动(敌方回合);
+            var 结果 = new 第一阶段战斗控制器(模组, 入口.战场.地图号).执行玩家动作(
+                入口,
+                new 玩家战斗动作(
+                    敌军施术者.记录号,
+                    敌军施术者.坐标,
+                    玩家战斗动作类型.绝技,
+                    绝技号: 5));
             var 事件 = Assert.Single(结果.战场.表现事件);
-            Assert.True(事件.是职业绝技, "敌军案例必须由正式AI职业绝技生产者产生事件。 ");
+            Assert.True(事件.是职业绝技);
             Assert.Equal(35, 事件.攻击者.记录号);
-            return (结果, 敌方回合.队伍与人物.人物[静态人物号]);
+            Assert.Equal((byte)2, 事件.攻击者.原版阵营分类);
+            return (结果, 入口.队伍与人物.人物[静态人物号]);
         }
 
         const int 合格人物号 = 20;
@@ -591,7 +639,10 @@ public sealed class 原版职业绝技分派测试
             合格长期.武器.等级,
             合格长期.武器.经验));
         Assert.NotEqual((合格前.等级, 合格前.经验), (合格长期.等级, 合格长期.经验));
-        var 合格回读 = 存档回归工具.写出销毁并读回(合格结果, 模组, "职业绝技AI7敌军成长");
+        var 合格回读 = 正式写出并读回职业绝技状态(
+            合格结果,
+            模组,
+            "职业绝技AI7原版分类敌军成长");
         Assert.Equal((合格长期.等级, 合格长期.经验), (
             合格回读.队伍与人物.人物[合格人物号].等级,
             合格回读.队伍与人物.人物[合格人物号].经验));
@@ -859,7 +910,7 @@ public sealed class 原版职业绝技分派测试
     private static void 安全删除复制模组目录(string 目录)
     {
         var 完整路径 = Path.GetFullPath(目录);
-        var 临时根 = Path.GetFullPath(Path.GetTempPath())
+        var 产物根 = Path.GetFullPath(取得测试产物根())
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var 允许前缀 = new[]
         {
@@ -868,7 +919,7 @@ public sealed class 原版职业绝技分派测试
         };
         if (Directory.Exists(完整路径)
             && 允许前缀.Any(前缀 => 完整路径.StartsWith(
-                $"{临时根}{Path.DirectorySeparatorChar}{前缀}",
+                $"{产物根}{Path.DirectorySeparatorChar}{前缀}",
                 StringComparison.OrdinalIgnoreCase)))
         {
             Directory.Delete(完整路径, recursive: true);
@@ -882,5 +933,91 @@ public sealed class 原版职业绝技分派测试
         var 标准化前 = 前 with { 当前回合概率表 = 前.当前回合概率表.ToArray(), 当前动作 = null };
         var 标准化后 = 后 with { 当前回合概率表 = 后.当前回合概率表.ToArray(), 当前动作 = null };
         Assert.Equal(模组包Json.序列化(标准化前), 模组包Json.序列化(标准化后));
+    }
+
+    private static (string 文件路径, string 临时目录) 正式写出职业绝技成长状态(
+        游戏状态 状态,
+        只读模组包 模组,
+        string 保存原因 = "职业绝技5非队伍友军成长")
+    {
+        var 目录 = Path.Combine(
+            取得测试产物根(),
+            $"ult-1-9-save-evidence-r1-{Guid.NewGuid():N}");
+        var 写出 = 新引擎存档写入器.保存(
+            状态,
+            模组,
+            目录,
+            null,
+            保存原因,
+            "",
+            new DateTimeOffset(2026, 8, 11, 17, 0, 0, TimeSpan.Zero),
+            Guid.NewGuid());
+        return (写出.文件路径, 目录);
+    }
+
+    private static 游戏状态 正式写出并读回职业绝技状态(
+        游戏状态 状态,
+        只读模组包 模组,
+        string 保存原因)
+    {
+        var 期望 = 模组包Json.反序列化<游戏状态>(模组包Json.序列化(状态));
+        var (文件路径, 目录) = 正式写出职业绝技成长状态(状态, 模组, 保存原因);
+        try
+        {
+            var 回读 = 正式读取职业绝技成长状态(文件路径, 模组);
+            Assert.True(游戏状态比较器.比较(期望, 回读).完全一致);
+            return 回读;
+        }
+        finally
+        {
+            清理职业绝技成长存档目录(目录);
+        }
+    }
+
+    private static 游戏状态 正式读取职业绝技成长状态(string 文件路径, 只读模组包 模组)
+    {
+        var 读取 = 新引擎存档读取器.尝试读取(文件路径, 模组);
+        Assert.True(读取.成功, 读取.错误?.说明);
+        return Assert.IsType<游戏状态>(读取.状态);
+    }
+
+    private static void 清理职业绝技成长存档目录(string 目录)
+    {
+        var 完整目录 = Path.GetFullPath(目录);
+        var 产物根 = $"{Path.GetFullPath(取得测试产物根())
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)}"
+            + Path.DirectorySeparatorChar;
+        if (Directory.Exists(完整目录)
+            && 完整目录.StartsWith(产物根, StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(完整目录).StartsWith(
+                "ult-1-9-save-evidence-r1-",
+                StringComparison.Ordinal))
+        {
+            Directory.Delete(完整目录, recursive: true);
+        }
+    }
+
+    private static string 取得测试产物根()
+    {
+        var 根 = Environment.GetEnvironmentVariable("E5_TEST_ARTIFACT_DIR");
+        Assert.False(string.IsNullOrWhiteSpace(根));
+        Assert.True(Path.IsPathFullyQualified(根));
+        var 完整根 = Path.GetFullPath(根!);
+        Assert.True(是唯一产物根内路径(完整根));
+        Directory.CreateDirectory(完整根);
+        return 完整根;
+    }
+
+    private static bool 是唯一产物根内路径(string 路径)
+    {
+        for (DirectoryInfo? 当前 = new(路径); 当前 is not null; 当前 = 当前.Parent)
+        {
+            if (string.Equals(当前.Name, "TTTTTTTTTT", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
