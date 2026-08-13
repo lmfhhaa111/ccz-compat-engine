@@ -9002,6 +9002,8 @@ public sealed class 第一阶段战斗控制器测试
             var (状态, 行动者, 目标) = 建立人物绝技测试状态(模组, 控制器, 人物号);
             状态 = 控制器.选择待执行动作(状态, 玩家战斗动作类型.绝技, 绝技号);
             Assert.Contains(目标.坐标, 控制器.取得当前可选目标格(状态));
+            var 行动前SP = 人物共享SP规则.读取(状态, 行动者);
+            Assert.Equal(100, 行动前SP);
             状态 = 控制器.执行玩家动作(
                 状态,
                 new 玩家战斗动作(
@@ -9014,6 +9016,7 @@ public sealed class 第一阶段战斗控制器测试
             var 结果行动者 = 状态.战场.单位.Single(项 => 项.记录号 == 行动者.记录号);
             var 结果目标 = 状态.战场.单位.Single(项 => 项.记录号 == 目标.记录号);
             Assert.Equal(0, 结果行动者.SP);
+            Assert.Equal(0, 人物共享SP规则.读取(状态.队伍与人物, 行动者.静态人物号));
             Assert.True((结果目标.临时状态.Single(项 => 项.名称 == "异常状态位").值 & 位) != 0);
             Assert.True(结果目标.HP < 目标.HP);
             Assert.NotEmpty(状态.战场.表现事件);
@@ -9023,9 +9026,10 @@ public sealed class 第一阶段战斗控制器测试
                 {
                     Assert.Equal(绝技号, 表现.绝技号);
                     Assert.False(表现.是职业绝技);
+                    Assert.Equal(行动前SP, 表现.攻击者.SP);
                 });
             var 最后一击 = 状态.战场.表现事件[^1];
-            Assert.Equal(0, 最后一击.攻击者结算后?.SP);
+            Assert.Equal(行动前SP, 最后一击.攻击者结算后?.SP);
             Assert.Contains(
                 new[] { 最后一击.目标结算后 }
                     .Concat((最后一击.副目标 ?? []).Select(项 => 项.目标结算后)),
