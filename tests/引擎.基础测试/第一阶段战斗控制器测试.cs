@@ -763,7 +763,7 @@ public sealed class 第一阶段战斗控制器测试
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 快速宿主更新对合法Phase0待S先消费雷具FIFO再恰推进协调器一次()
+    public void 快速宿主更新对合法Phase0待S本次只消费雷具FIFO并保留协调器边界()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
         var 雷具动作后 = 建立正式玩家踩雷动作后状态(模组);
@@ -782,63 +782,57 @@ public sealed class 第一阶段战斗控制器测试
         Assert.NotNull(phase0待S.战场.战场回合阶段S);
         Assert.Single(phase0待S.战场.雷具表现事件);
 
-        var 已消费 = 战斗表现模式规则.消费表现队列(
-            phase0待S,
-            战斗表现模式.快速);
-        var 期望 = new 第一阶段战场回合协调器(
-            new 第一阶段EEX解释器(模组)).推进(已消费).状态;
+        var 期望 = 战斗表现屏障接口.明确快跳一步(
+            new S战场事件派发器(new 第一阶段EEX解释器(模组)),
+            phase0待S).可保存规则状态;
 
         var 实际 = 执行快速宿主更新一次(phase0待S, 模组);
 
-        Assert.True(游戏状态比较器.比较(期望, 实际).完全一致);
+        断言状态一致(期望, 实际);
         Assert.Empty(实际.战场.雷具表现事件);
         Assert.Empty(实际.战场.表现事件);
     }
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 快速宿主更新消费正式玩家踩雷FIFO后只继续原动作尾一次()
+    public void 快速宿主更新消费正式玩家踩雷FIFO后保留原动作尾给下一宿主步()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
         var 动作后 = 建立正式玩家踩雷动作后状态(模组);
         Assert.NotNull(动作后.战场.动作收尾);
         Assert.Single(动作后.战场.雷具表现事件);
         Assert.Empty(动作后.战场.表现事件);
-        var 已消费 = 战斗表现模式规则.消费表现队列(
-            动作后,
-            战斗表现模式.快速);
-        var 期望 = new 第一阶段战场回合协调器(
-            new 第一阶段EEX解释器(模组)).推进(已消费).状态;
+        var 期望 = 战斗表现屏障接口.明确快跳一步(
+            new S战场事件派发器(new 第一阶段EEX解释器(模组)),
+            动作后).可保存规则状态;
 
         var 实际 = 执行快速宿主更新一次(动作后, 模组);
 
-        Assert.True(游戏状态比较器.比较(期望, 实际).完全一致);
+        断言状态一致(期望, 实际);
         Assert.Empty(实际.战场.雷具表现事件);
         Assert.Empty(实际.战场.表现事件);
     }
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 无画面宿主更新消费正式玩家踩雷FIFO后只继续原动作尾一次()
+    public void 无画面宿主更新消费正式玩家踩雷FIFO后保留原动作尾给下一宿主步()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
         var 动作后 = 建立正式玩家踩雷动作后状态(模组);
-        var 已消费 = 战斗表现模式规则.消费表现队列(
-            动作后,
-            战斗表现模式.快速);
-        var 期望 = new 第一阶段战场回合协调器(
-            new 第一阶段EEX解释器(模组)).推进(已消费).状态;
+        var 期望 = 战斗表现屏障接口.明确快跳一步(
+            new S战场事件派发器(new 第一阶段EEX解释器(模组)),
+            动作后).可保存规则状态;
 
         var 实际 = 执行快速宿主更新一次(动作后, 模组, 无画面: true);
 
-        Assert.True(游戏状态比较器.比较(期望, 实际).完全一致);
+        断言状态一致(期望, 实际);
         Assert.Empty(实际.战场.雷具表现事件);
         Assert.Empty(实际.战场.表现事件);
     }
 
     [Fact]
     [Trait("类别", "真实模组")]
-    public void 快速宿主更新在Phase1继续点雷具协议边界不误入玩家动作选择()
+    public void 快速宿主更新在Phase1继续点本次只消费雷具FIFO且不误入玩家动作选择()
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
         var 雷具动作后 = 建立正式玩家踩雷动作后状态(模组);
@@ -853,15 +847,13 @@ public sealed class 第一阶段战斗控制器测试
         };
         Assert.Equal(战场总循环继续点.Phase1阶段S, phase1.战场.总循环继续点);
         Assert.Null(phase1.战场.动作收尾);
-        var 已消费 = 战斗表现模式规则.消费表现队列(
-            phase1,
-            战斗表现模式.快速);
-        var 期望 = new 第一阶段战场回合协调器(
-            new 第一阶段EEX解释器(模组)).推进(已消费).状态;
+        var 期望 = 战斗表现屏障接口.明确快跳一步(
+            new S战场事件派发器(new 第一阶段EEX解释器(模组)),
+            phase1).可保存规则状态;
 
         var 实际 = 执行快速宿主更新一次(phase1, 模组);
 
-        Assert.True(游戏状态比较器.比较(期望, 实际).完全一致);
+        断言状态一致(期望, 实际);
         Assert.Empty(实际.战场.雷具表现事件);
         Assert.Empty(实际.战场.表现事件);
     }
@@ -872,7 +864,7 @@ public sealed class 第一阶段战斗控制器测试
     {
         var 模组 = 打开真实模组包() ?? throw new InvalidOperationException();
         var 控制器 = new 第一阶段战斗控制器(模组);
-        var 基础 = 建立S00首回合状态(模组);
+        var 基础 = 建立S00Phase2自动边界(模组);
         var 地图 = 第一阶段战场地图.读取(模组, 基础.战场.地图号);
         var 选择器 = new 第一阶段敌方行动选择(模组, 地图);
         var 移动规则 = new 第一阶段移动规则(模组);
@@ -938,12 +930,6 @@ public sealed class 第一阶段战斗控制器测试
                 当前阵营 = 战场阵营.敌军,
                 单位 = [我方, 待执行敌人],
                 原版地图占用表 = 占用表,
-                敌方行动调度 = new 敌方行动调度状态(
-                    true,
-                    0,
-                    false,
-                    0,
-                    原版自动记录区规则.普通敌方自动区参数),
             },
             随机数 = 基础.随机数 with { 概率来源阶段 = 1 },
         };
@@ -966,6 +952,16 @@ public sealed class 第一阶段战斗控制器测试
                     .ToArray(),
             },
         };
+        状态 = 控制器.建立自动区调度(状态);
+        Assert.Equal((byte)2, 状态.战场.原版回合阶段);
+        Assert.Equal(战场阵营.敌军, 状态.战场.当前阵营);
+        Assert.Equal(
+            战场总循环继续点.Phase2自动调度,
+            状态.战场.总循环继续点);
+        Assert.True(状态.战场.敌方行动调度.已生成);
+        Assert.Equal(
+            原版自动记录区规则.普通敌方自动区参数,
+            状态.战场.敌方行动调度.原版自动记录区参数);
 
         var 结果 = 控制器.执行下一名敌方行动(状态);
         var 移动后 = 结果.战场.单位.First(项 => 项.记录号 == 待执行敌人.记录号);
@@ -11219,6 +11215,16 @@ public sealed class 第一阶段战斗控制器测试
         return 结果;
     }
 
+    private static void 断言状态一致(游戏状态 期望, 游戏状态 实际)
+    {
+        var 差分 = 游戏状态比较器.比较(期望, 实际);
+        Assert.True(
+            差分.完全一致,
+            string.Join(
+                Environment.NewLine,
+                差分.差异.Take(10).Select(项 => $"{项.字段路径}: {项.甲值} != {项.乙值}")));
+    }
+
     private static 游戏状态 执行快速宿主更新一次(
         游戏状态 状态,
         只读模组包 模组,
@@ -11234,12 +11240,20 @@ public sealed class 第一阶段战斗控制器测试
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var 类型 = typeof(兼容引擎游戏);
         类型.GetField("当前游戏", 私有实例)!.SetValue(宿主, 容器);
+        var 解释器 = new 第一阶段EEX解释器(模组);
+        类型.GetField("剧本解释器", 私有实例)!.SetValue(宿主, 解释器);
+        类型.GetField("自由R派发器", 私有实例)!.SetValue(
+            宿主,
+            new 自由R事件派发器(解释器));
+        类型.GetField("S战场派发器", 私有实例)!.SetValue(
+            宿主,
+            new S战场事件派发器(解释器));
+        类型.GetField("战场回合协调器", 私有实例)!.SetValue(
+            宿主,
+            new 第一阶段战场回合协调器(解释器));
         类型.GetField("战斗控制器", 私有实例)!.SetValue(
             宿主,
             new 第一阶段战斗控制器(模组, 状态.战场.地图号));
-        类型.GetField("战场回合协调器", 私有实例)!.SetValue(
-            宿主,
-            new 第一阶段战场回合协调器(new 第一阶段EEX解释器(模组)));
         类型.GetMethod("更新战斗", 私有实例)!.Invoke(宿主, null);
         return 容器.当前状态;
     }
